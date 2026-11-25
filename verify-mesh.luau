@@ -91,7 +91,9 @@ local catalogBytes = #fs.readFile("art/WorldCatalog.lua")
 -- largest island): ~+28k triangles, ~+300 KB; the cap rises to 1700 KB.
 -- §55: the re-authored organic world shapes (27 trees, rocks, ores, crops, plants, nodes) and, after QC H2,
 -- their far LODs (27 more, <= 1.2k each; the near shapes lightened to <= 4k) keep it under 2600 KB.
-check(catalogBytes <= 2600 * 1024, "world catalog download stays under 2600 KB (" .. catalogBytes .. " bytes)")
+-- §56: the last five legacy shapes (Glimmerbark, Sunwheat, the herb bed, the sky reef and wreck) re-authored
+-- to the strict bar with far LODs (~+16k triangles, ~+150 KB; the catalog is decoded lazily): 2750 KB.
+check(catalogBytes <= 2750 * 1024, "world catalog download stays under 2750 KB (" .. catalogBytes .. " bytes)")
 -- §55 QC H3: the world catalog decodes lazily (like the creature / outfit / terrain catalogs).
 do
 	local fresh = luau.load(fs.readFile("art/WorldCatalog.lua"), {injectGlobals = true})()
@@ -1579,7 +1581,10 @@ for name, b in pairs(Baseline) do
 	if dev98 <= 15 and sharp <= 0.02 then meeting += 1 end
 end
 -- §55 QC M1: the baseline only shrinks (tools/organic-baseline.cjs keeps existing names at min(old, new)).
-check(ratchet >= 60 and ratchet <= 69, "organic baseline holds only the shapes not yet re-authored (" .. ratchet .. ")")
+-- §56: every organic shape is re-authored (64 creatures and the last five legacy world
+-- shapes left it): the baseline is empty, so any organic shape must meet the strict bar.
+check(ratchet == 0, "organic baseline is empty: every organic shape meets the strict bar (" .. ratchet .. " left)")
+for name, b in pairs(Baseline) do check(b.catalog ~= "creature", name .. ": no creature shape is held to the baseline any more (§56)") end
 -- §55: every organic world / outfit shape outside the baseline meets the strict
 -- bar (the terrain checks above): dev98 <= 15, sharp <= 2 %, rings >= 16 and
 -- fine enough for meta.maxScale, blobs subdivided; a re-authored shape never
@@ -1634,8 +1639,8 @@ for _, pair in ipairs({{"world", World}, {"outfit", Outfits}, {"creature", Creat
 		end
 	end
 end
-check(strictOrganic >= 62, "re-authored organic shapes held to the strict bar (" .. strictOrganic .. ")")
-check(farLods >= 27, "organic world far LODs held to the far bar (" .. farLods .. ")")
+check(strictOrganic >= 131, "re-authored organic shapes held to the strict bar (" .. strictOrganic .. ")")
+check(farLods >= 32, "organic world far LODs held to the far bar (" .. farLods .. ")")
 check(World.shapes.CliffPiece.tris <= 2500 and World.shapes.TilledSoil.tris <= 1000 and World.shapes.FlowerPatch.tris <= 3000
 	and World.shapes.CropBloom.tris <= 3000 and World.shapes.CropGlowcap.tris <= 3000 and World.shapes.PalmTree.tris <= 4000 and World.shapes.AetherheartTree.tris <= 4000,
 	"§55 QC H2: the heaviest organic shapes are lightened")

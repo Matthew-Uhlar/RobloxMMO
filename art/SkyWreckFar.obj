@@ -1,0 +1,2816 @@
+# Original Aether Isles SkyWreckFar
+# smooth 50
+# tint 6E4A30
+mtllib AetherPalette.mtl
+v -0.673 3.938 -12
+v -0.935 4.602 -12
+v -1.109 4.854 -12
+v -1.208 4.926 -12
+v -1.274 4.932 -12
+v -1.328 4.892 -12
+v -1.373 4.778 -12
+v -1.386 4.472 -12
+v -1.256 3.77 -12
+v -0.927 2.873 -12
+v -0.68 2.37 -12
+v -0.548 2.18 -12
+v -0.472 2.143 -12
+v -0.428 2.214 -12
+v -0.417 2.445 -12
+v -0.475 3.003 -12
+v -0.284 4.118 -11.892
+v -0.699 4.966 -11.892
+v -1.029 5.266 -11.892
+v -1.236 5.339 -11.892
+v -1.388 5.328 -11.892
+v -1.523 5.256 -11.892
+v -1.66 5.085 -11.892
+v -1.78 4.655 -11.892
+v -1.681 3.716 -11.892
+v -1.178 2.563 -11.892
+v -0.754 1.933 -11.892
+v -0.502 1.708 -11.892
+v -0.339 1.678 -11.892
+v -0.216 1.79 -11.892
+v -0.123 2.115 -11.892
+v -0.097 2.874 -11.892
+v -0.11 4.199 -11.675
+v -0.593 5.13 -11.675
+v -0.993 5.451 -11.675
+v -1.249 5.524 -11.675
+v -1.439 5.505 -11.675
+v -1.61 5.42 -11.675
+v -1.789 5.223 -11.675
+v -1.956 4.738 -11.675
+v -1.872 3.692 -11.675
+v -1.291 2.424 -11.675
+v -0.786 1.738 -11.675
+v -0.482 1.496 -11.675
+v -0.279 1.469 -11.675
+v -0.121 1.6 -11.675
+v 0.009 1.967 -11.675
+v 0.072 2.816 -11.675
+v -0.023 4.239 -11.191
+v -0.54 5.211 -11.191
+v -0.975 5.544 -11.191
+v -1.255 5.616 -11.191
+v -1.465 5.594 -11.191
+v -1.654 5.502 -11.191
+v -1.853 5.292 -11.191
+v -2.045 4.779 -11.191
+v -1.967 3.68 -11.191
+v -1.348 2.355 -11.191
+v -0.803 1.64 -11.191
+v -0.472 1.39 -11.191
+v -0.249 1.365 -11.191
+v -0.073 1.505 -11.191
+v 0.075 1.893 -11.191
+v 0.157 2.787 -11.191
+v 1.718 4.126 -9.333
+v 1.442 4.617 -9.333
+v 0.871 5.021 -9.333
+v -0.075 5.241 -9.333
+v -1.321 5.096 -9.333
+v -2.455 4.557 -9.333
+v -3.14 3.868 -9.333
+v -3.408 3.222 -9.333
+v -3.382 2.66 -9.333
+v -3.073 2.055 -9.333
+v -2.434 1.414 -9.333
+v -1.372 0.794 -9.333
+v -0.054 0.689 -9.333
+v 1.007 1.478 -9.333
+v 1.577 2.567 -9.333
+v 1.777 3.45 -9.333
+v 2.736 4.007 -6.667
+v 2.515 4.397 -6.667
+v 1.992 4.762 -6.667
+v 0.841 5.016 -6.667
+v -1.225 4.762 -6.667
+v -3.111 3.88 -6.667
+v -3.952 3.052 -6.667
+v -4.201 2.466 -6.667
+v -4.181 2.019 -6.667
+v -3.936 1.545 -6.667
+v -3.365 1.01 -6.667
+v -2.099 0.358 -6.667
+v 0.076 0.236 -6.667
+v 1.853 1.495 -6.667
+v 2.58 2.72 -6.667
+v 2.78 3.476 -6.667
+v 3.316 3.925 -4
+v 3.116 4.277 -4
+v 2.621 4.621 -4
+v 1.399 4.885 -4
+v -1.167 4.559 -4
+v -3.515 3.472 -4
+v -4.41 2.599 -4
+v -4.646 2.045 -4
+v -4.629 1.64 -4
+v -4.408 1.214 -4
+v -3.871 0.724 -4
+v -2.539 0.079 -4
+v 0.155 -0.039 -4
+v 2.375 1.492 -4
+v 3.16 2.746 -4
+v 3.355 3.446 -4
+v 3.51 3.852 -1.333
+v 3.315 4.197 -1.333
+v 2.825 4.536 -1.333
+v 1.584 4.804 -1.333
+v -1.137 4.455 -1.333
+v -3.628 3.305 -1.333
+v -4.538 2.419 -1.333
+v -4.772 1.872 -1.333
+v -4.755 1.476 -1.333
+v -4.539 1.06 -1.333
+v -4.009 0.579 -1.333
+v -2.658 -0.066 -1.333
+v 0.196 -0.181 -1.333
+v 2.553 1.433 -1.333
+v 3.354 2.696 -1.333
+v 3.548 3.385 -1.333
+v 3.523 3.809 1.333
+v 3.326 4.155 1.333
+v 2.834 4.497 1.333
+v 1.59 4.764 1.333
+v -1.126 4.417 1.333
+v -3.612 3.269 1.333
+v -4.524 2.381 1.333
+v -4.76 1.83 1.333
+v -4.742 1.432 1.333
+v -4.525 1.013 1.333
+v -3.992 0.53 1.333
+v -2.639 -0.117 1.333
+v 0.211 -0.233 1.333
+v 2.563 1.379 1.333
+v 3.366 2.646 1.333
+v 3.561 3.339 1.333
+v 3.525 3.803 2.8
+v 3.328 4.149 2.8
+v 2.836 4.491 2.8
+v 1.591 4.759 2.8
+v -1.125 4.411 2.8
+v -3.61 3.263 2.8
+v -4.522 2.375 2.8
+v -4.758 1.824 2.8
+v -4.741 1.426 2.8
+v -4.523 1.007 2.8
+v -3.99 0.523 2.8
+v -2.636 -0.124 2.8
+v 0.213 -0.24 2.8
+v 2.565 1.371 2.8
+v 3.368 2.639 2.8
+v 3.563 3.332 2.8
+v 3.373 3.748 3.518
+v 3.186 4.074 3.518
+v 2.715 4.394 3.518
+v 1.52 4.64 3.518
+v -1.092 4.298 3.518
+v -3.487 3.201 3.518
+v -4.368 2.357 3.518
+v -4.598 1.836 3.518
+v -4.583 1.46 3.518
+v -4.376 1.066 3.518
+v -3.867 0.612 3.518
+v -2.569 0.009 3.518
+v 0.168 -0.086 3.518
+v 2.437 1.448 3.518
+v 3.216 2.649 3.518
+v 3.407 3.304 3.518
+v 3.07 3.639 3.839
+v 2.901 3.924 3.839
+v 2.472 4.2 3.839
+v 1.377 4.403 3.839
+v -1.027 4.07 3.839
+v -3.24 3.075 3.839
+v -4.06 2.321 3.839
+v -4.277 1.86 3.839
+v -4.268 1.529 3.839
+v -4.083 1.184 3.839
+v -3.62 0.79 3.839
+v -2.435 0.274 3.839
+v 0.08 0.224 3.839
+v 2.183 1.602 3.839
+v 2.913 2.669 3.839
+v 3.096 3.248 3.839
+v 2.393 3.395 4
+v 2.267 3.589 4
+v 1.932 3.767 4
+v 1.06 3.873 4
+v -0.88 3.562 4
+v -2.69 2.795 4
+v -3.372 2.242 4
+v -3.562 1.913 4
+v -3.565 1.682 4
+v -3.428 1.447 4
+v -3.069 1.188 4
+v -2.135 0.866 4
+v -0.119 0.913 4
+v 1.614 1.944 4
+v 2.235 2.713 4
+v 2.401 3.123 4
+v -5.113 3.427 5.6
+v -5.119 3.424 5.638
+v -5.137 3.412 5.67
+v -5.165 3.396 5.692
+v -5.197 3.376 5.699
+v -5.23 3.356 5.692
+v -5.257 3.339 5.67
+v -5.275 3.328 5.638
+v -5.282 3.324 5.6
+v -5.275 3.328 5.562
+v -5.257 3.339 5.53
+v -5.23 3.356 5.508
+v -5.197 3.376 5.501
+v -5.165 3.396 5.508
+v -5.137 3.412 5.53
+v -5.119 3.424 5.562
+v -5.066 3.438 5.6
+v -5.075 3.433 5.655
+v -5.102 3.416 5.702
+v -5.142 3.392 5.734
+v -5.189 3.363 5.745
+v -5.236 3.334 5.734
+v -5.277 3.309 5.702
+v -5.303 3.293 5.655
+v -5.313 3.287 5.6
+v -5.303 3.293 5.545
+v -5.277 3.309 5.498
+v -5.236 3.334 5.466
+v -5.189 3.363 5.455
+v -5.142 3.392 5.466
+v -5.102 3.416 5.498
+v -5.075 3.433 5.545
+v -5.029 3.407 5.6
+v -5.039 3.401 5.661
+v -5.069 3.383 5.713
+v -5.113 3.356 5.748
+v -5.165 3.324 5.76
+v -5.218 3.292 5.748
+v -5.262 3.265 5.713
+v -5.292 3.247 5.661
+v -5.302 3.24 5.6
+v -5.292 3.247 5.539
+v -5.262 3.265 5.487
+v -5.218 3.292 5.452
+v -5.165 3.324 5.44
+v -5.113 3.356 5.452
+v -5.069 3.383 5.487
+v -5.039 3.401 5.539
+v -3.982 1.685 5.6
+v -3.991 1.677 5.661
+v -4.014 1.651 5.713
+v -4.05 1.614 5.748
+v -4.092 1.569 5.76
+v -4.134 1.525 5.748
+v -4.17 1.487 5.713
+v -4.194 1.462 5.661
+v -4.202 1.453 5.6
+v -4.194 1.462 5.539
+v -4.17 1.487 5.487
+v -4.134 1.525 5.452
+v -4.092 1.569 5.44
+v -4.05 1.614 5.452
+v -4.014 1.651 5.487
+v -3.991 1.677 5.539
+v -2.147 0.669 5.6
+v -2.15 0.657 5.661
+v -2.16 0.624 5.713
+v -2.173 0.574 5.748
+v -2.189 0.515 5.76
+v -2.205 0.456 5.748
+v -2.219 0.405 5.713
+v -2.228 0.372 5.661
+v -2.231 0.36 5.6
+v -2.228 0.372 5.539
+v -2.219 0.405 5.487
+v -2.205 0.456 5.452
+v -2.189 0.515 5.44
+v -2.173 0.574 5.452
+v -2.16 0.624 5.487
+v -2.15 0.657 5.539
+v -0.018 0.609 5.6
+v -0.016 0.597 5.661
+v -0.009 0.563 5.713
+v 0.002 0.512 5.748
+v 0.014 0.452 5.76
+v 0.026 0.392 5.748
+v 0.036 0.341 5.713
+v 0.043 0.307 5.661
+v 0.046 0.295 5.6
+v 0.043 0.307 5.539
+v 0.036 0.341 5.487
+v 0.026 0.392 5.452
+v 0.014 0.452 5.44
+v 0.002 0.512 5.452
+v -0.009 0.563 5.487
+v -0.016 0.597 5.539
+v 1.839 1.479 5.6
+v 1.846 1.47 5.661
+v 1.868 1.443 5.713
+v 1.901 1.403 5.748
+v 1.939 1.355 5.76
+v 1.978 1.307 5.748
+v 2.01 1.267 5.713
+v 2.032 1.24 5.661
+v 2.04 1.231 5.6
+v 2.032 1.24 5.539
+v 2.01 1.267 5.487
+v 1.978 1.307 5.452
+v 1.939 1.355 5.44
+v 1.901 1.403 5.452
+v 1.868 1.443 5.487
+v 1.846 1.47 5.539
+v 2.933 2.994 5.6
+v 2.945 2.989 5.661
+v 2.977 2.978 5.713
+v 3.026 2.96 5.748
+v 3.083 2.939 5.76
+v 3.141 2.918 5.748
+v 3.19 2.9 5.713
+v 3.222 2.888 5.661
+v 3.234 2.884 5.6
+v 3.222 2.888 5.539
+v 3.19 2.9 5.487
+v 3.141 2.918 5.452
+v 3.083 2.939 5.44
+v 3.026 2.96 5.452
+v 2.977 2.978 5.487
+v 2.945 2.989 5.539
+v 2.99 4.681 5.6
+v 3.002 4.681 5.661
+v 3.037 4.68 5.713
+v 3.089 4.678 5.748
+v 3.15 4.675 5.76
+v 3.211 4.673 5.748
+v 3.263 4.671 5.713
+v 3.297 4.67 5.661
+v 3.31 4.669 5.6
+v 3.297 4.67 5.539
+v 3.263 4.671 5.487
+v 3.211 4.673 5.452
+v 3.15 4.675 5.44
+v 3.089 4.678 5.452
+v 3.037 4.68 5.487
+v 3.002 4.681 5.539
+v 3.007 4.726 5.6
+v 3.018 4.726 5.655
+v 3.049 4.725 5.702
+v 3.096 4.723 5.734
+v 3.152 4.721 5.745
+v 3.207 4.719 5.734
+v 3.254 4.717 5.702
+v 3.285 4.716 5.655
+v 3.296 4.715 5.6
+v 3.285 4.716 5.545
+v 3.254 4.717 5.498
+v 3.207 4.719 5.466
+v 3.152 4.721 5.455
+v 3.096 4.723 5.466
+v 3.049 4.725 5.498
+v 3.018 4.726 5.545
+v 3.053 4.74 5.6
+v 3.061 4.74 5.638
+v 3.082 4.739 5.67
+v 3.114 4.738 5.692
+v 3.152 4.736 5.699
+v 3.19 4.735 5.692
+v 3.222 4.733 5.67
+v 3.244 4.733 5.638
+v 3.251 4.732 5.6
+v 3.244 4.733 5.562
+v 3.222 4.733 5.53
+v 3.19 4.735 5.508
+v 3.152 4.736 5.501
+v 3.114 4.738 5.508
+v 3.082 4.739 5.53
+v 3.061 4.74 5.562
+v -5.197 3.376 5.6
+v 3.152 4.736 5.6
+v -0.75 4.402 -2.008
+v -0.784 4.422 -2.143
+v -0.867 4.43 -2.256
+v -0.986 4.425 -2.33
+v -1.124 4.408 -2.354
+v -1.258 4.381 -2.324
+v -1.37 4.349 -2.244
+v -1.441 4.316 -2.128
+v -1.461 4.287 -1.992
+v -1.427 4.267 -1.857
+v -1.344 4.259 -1.744
+v -1.224 4.263 -1.67
+v -1.087 4.28 -1.646
+v -0.953 4.307 -1.676
+v -0.841 4.34 -1.756
+v -0.77 4.373 -1.872
+v -1.327 7.557 -1.41
+v -1.354 7.577 -1.514
+v -1.419 7.59 -1.601
+v -1.513 7.593 -1.657
+v -1.621 7.587 -1.674
+v -1.726 7.572 -1.649
+v -1.813 7.551 -1.586
+v -1.869 7.527 -1.495
+v -1.884 7.503 -1.39
+v -1.857 7.483 -1.286
+v -1.791 7.471 -1.199
+v -1.698 7.467 -1.143
+v -1.59 7.473 -1.126
+v -1.485 7.488 -1.151
+v -1.397 7.509 -1.214
+v -1.342 7.533 -1.305
+v -1.317 8.932 -1.035
+v -1.337 8.953 -1.107
+v -1.384 8.972 -1.166
+v -1.451 8.986 -1.203
+v -1.528 8.993 -1.212
+v -1.604 8.993 -1.192
+v -1.666 8.984 -1.145
+v -1.705 8.969 -1.08
+v -1.716 8.949 -1.005
+v -1.696 8.928 -0.932
+v -1.649 8.909 -0.873
+v -1.581 8.895 -0.836
+v -1.504 8.888 -0.827
+v -1.429 8.889 -0.848
+v -1.367 8.897 -0.894
+v -1.328 8.912 -0.96
+v -1.324 8.976 -1.022
+v -1.343 8.996 -1.091
+v -1.388 9.014 -1.147
+v -1.452 9.027 -1.182
+v -1.525 9.034 -1.191
+v -1.597 9.034 -1.171
+v -1.655 9.025 -1.127
+v -1.693 9.011 -1.065
+v -1.703 8.992 -0.994
+v -1.684 8.973 -0.925
+v -1.639 8.955 -0.869
+v -1.575 8.941 -0.834
+v -1.502 8.934 -0.825
+v -1.431 8.935 -0.844
+v -1.372 8.943 -0.889
+v -1.334 8.958 -0.951
+v -1.343 8.997 -1.015
+v -1.36 9.014 -1.077
+v -1.4 9.03 -1.127
+v -1.457 9.042 -1.158
+v -1.523 9.049 -1.166
+v -1.586 9.048 -1.149
+v -1.639 9.041 -1.109
+v -1.672 9.028 -1.053
+v -1.681 9.011 -0.99
+v -1.664 8.994 -0.929
+v -1.624 8.978 -0.878
+v -1.567 8.966 -0.847
+v -1.502 8.959 -0.839
+v -1.438 8.96 -0.857
+v -1.386 8.967 -0.896
+v -1.352 8.98 -0.952
+v -1.388 9.008 -1.009
+v -1.4 9.021 -1.054
+v -1.43 9.033 -1.091
+v -1.471 9.042 -1.114
+v -1.519 9.046 -1.119
+v -1.566 9.046 -1.107
+v -1.604 9.041 -1.078
+v -1.629 9.031 -1.037
+v -1.635 9.019 -0.991
+v -1.623 9.006 -0.946
+v -1.594 8.994 -0.909
+v -1.552 8.986 -0.886
+v -1.504 8.981 -0.881
+v -1.458 8.982 -0.893
+v -1.419 8.987 -0.922
+v -1.395 8.996 -0.963
+v -1.512 9.014 -1
+v -1.325 5.107 -11.448
+v -1.247 5.114 -11.452
+v -1.173 5.091 -11.464
+v -1.114 5.043 -11.48
+v -1.079 4.976 -11.5
+v -1.073 4.901 -11.52
+v -1.098 4.829 -11.536
+v -1.148 4.77 -11.548
+v -1.218 4.735 -11.552
+v -1.295 4.728 -11.548
+v -1.369 4.75 -11.536
+v -1.428 4.799 -11.52
+v -1.463 4.866 -11.5
+v -1.469 4.941 -11.48
+v -1.445 5.013 -11.464
+v -1.394 5.071 -11.452
+v -1.419 5.435 -12.964
+v -1.365 5.44 -12.967
+v -1.313 5.425 -12.974
+v -1.272 5.391 -12.986
+v -1.247 5.344 -13
+v -1.243 5.291 -13.014
+v -1.26 5.241 -13.026
+v -1.296 5.2 -13.033
+v -1.344 5.175 -13.036
+v -1.399 5.17 -13.033
+v -1.45 5.186 -13.026
+v -1.492 5.22 -13.014
+v -1.516 5.267 -13
+v -1.52 5.319 -12.986
+v -1.503 5.37 -12.974
+v -1.468 5.411 -12.967
+v -1.512 5.756 -14.45
+v -1.48 5.759 -14.452
+v -1.451 5.75 -14.456
+v -1.427 5.731 -14.463
+v -1.413 5.704 -14.471
+v -1.411 5.674 -14.479
+v -1.421 5.645 -14.485
+v -1.441 5.622 -14.49
+v -1.469 5.608 -14.491
+v -1.5 5.605 -14.49
+v -1.529 5.614 -14.485
+v -1.553 5.633 -14.479
+v -1.567 5.66 -14.471
+v -1.569 5.69 -14.463
+v -1.56 5.719 -14.456
+v -1.539 5.742 -14.452
+v -1.512 5.757 -14.469
+v -1.482 5.76 -14.47
+v -1.454 5.751 -14.474
+v -1.432 5.733 -14.481
+v -1.418 5.708 -14.488
+v -1.416 5.679 -14.496
+v -1.426 5.652 -14.502
+v -1.445 5.63 -14.506
+v -1.471 5.616 -14.508
+v -1.501 5.614 -14.506
+v -1.529 5.622 -14.502
+v -1.551 5.64 -14.496
+v -1.564 5.666 -14.488
+v -1.567 5.694 -14.481
+v -1.557 5.722 -14.474
+v -1.538 5.744 -14.47
+v -1.51 5.752 -14.479
+v -1.484 5.754 -14.48
+v -1.459 5.746 -14.484
+v -1.439 5.73 -14.489
+v -1.427 5.707 -14.496
+v -1.425 5.682 -14.503
+v -1.433 5.657 -14.508
+v -1.45 5.638 -14.512
+v -1.474 5.626 -14.514
+v -1.5 5.623 -14.512
+v -1.525 5.631 -14.508
+v -1.545 5.647 -14.503
+v -1.557 5.67 -14.496
+v -1.559 5.695 -14.489
+v -1.551 5.72 -14.484
+v -1.534 5.74 -14.48
+v -1.506 5.736 -14.487
+v -1.486 5.737 -14.488
+v -1.468 5.732 -14.491
+v -1.453 5.72 -14.495
+v -1.445 5.703 -14.5
+v -1.443 5.685 -14.505
+v -1.449 5.667 -14.509
+v -1.462 5.652 -14.512
+v -1.479 5.644 -14.513
+v -1.498 5.642 -14.512
+v -1.517 5.647 -14.509
+v -1.531 5.659 -14.505
+v -1.54 5.676 -14.5
+v -1.541 5.695 -14.495
+v -1.535 5.713 -14.491
+v -1.523 5.727 -14.488
+v -1.492 5.69 -14.5
+usemtl Shade18
+f 1 2 18
+usemtl Shade18
+f 1 18 17
+usemtl Shade18
+f 3 19 18
+usemtl Shade18
+f 3 18 2
+usemtl Shade18
+f 3 4 20
+usemtl Shade18
+f 3 20 19
+usemtl Shade18
+f 5 21 20
+usemtl Shade18
+f 5 20 4
+usemtl Shade18
+f 5 6 22
+usemtl Shade18
+f 5 22 21
+usemtl Shade18
+f 7 23 22
+usemtl Shade18
+f 7 22 6
+usemtl Shade18
+f 7 8 24
+usemtl Shade18
+f 7 24 23
+usemtl Shade18
+f 9 25 24
+usemtl Shade18
+f 9 24 8
+usemtl Shade18
+f 9 10 26
+usemtl Shade18
+f 9 26 25
+usemtl Shade18
+f 11 27 26
+usemtl Shade18
+f 11 26 10
+usemtl Shade18
+f 11 12 28
+usemtl Shade18
+f 11 28 27
+usemtl Shade18
+f 13 29 28
+usemtl Shade18
+f 13 28 12
+usemtl Shade18
+f 13 14 30
+usemtl Shade18
+f 13 30 29
+usemtl Shade18
+f 15 31 30
+usemtl Shade18
+f 15 30 14
+usemtl Shade18
+f 15 16 32
+usemtl Shade18
+f 15 32 31
+usemtl Shade18
+f 1 17 32
+usemtl Shade18
+f 1 32 16
+usemtl Shade18
+f 18 34 33
+usemtl Shade18
+f 18 33 17
+usemtl Shade18
+f 18 19 35
+usemtl Shade18
+f 18 35 34
+usemtl Shade18
+f 20 36 35
+usemtl Shade18
+f 20 35 19
+usemtl Shade18
+f 20 21 37
+usemtl Shade18
+f 20 37 36
+usemtl Shade18
+f 22 38 37
+usemtl Shade18
+f 22 37 21
+usemtl Shade18
+f 22 23 39
+usemtl Shade18
+f 22 39 38
+usemtl Shade18
+f 24 40 39
+usemtl Shade18
+f 24 39 23
+usemtl Shade18
+f 24 25 41
+usemtl Shade18
+f 24 41 40
+usemtl Shade18
+f 26 42 41
+usemtl Shade18
+f 26 41 25
+usemtl Shade18
+f 26 27 43
+usemtl Shade18
+f 26 43 42
+usemtl Shade18
+f 28 44 43
+usemtl Shade18
+f 28 43 27
+usemtl Shade18
+f 28 29 45
+usemtl Shade18
+f 28 45 44
+usemtl Shade18
+f 30 46 45
+usemtl Shade18
+f 30 45 29
+usemtl Shade18
+f 30 31 47
+usemtl Shade18
+f 30 47 46
+usemtl Shade18
+f 32 48 47
+usemtl Shade18
+f 32 47 31
+usemtl Shade18
+f 32 17 33
+usemtl Shade18
+f 32 33 48
+usemtl Shade18
+f 33 34 50
+usemtl Shade18
+f 33 50 49
+usemtl Shade18
+f 35 51 50
+usemtl Shade18
+f 35 50 34
+usemtl Shade18
+f 35 36 52
+usemtl Shade18
+f 35 52 51
+usemtl Shade18
+f 37 53 52
+usemtl Shade18
+f 37 52 36
+usemtl Shade18
+f 37 38 54
+usemtl Shade18
+f 37 54 53
+usemtl Shade18
+f 39 55 54
+usemtl Shade18
+f 39 54 38
+usemtl Shade18
+f 39 40 56
+usemtl Shade18
+f 39 56 55
+usemtl Shade18
+f 41 57 56
+usemtl Shade18
+f 41 56 40
+usemtl Shade18
+f 41 42 58
+usemtl Shade18
+f 41 58 57
+usemtl Shade18
+f 43 59 58
+usemtl Shade18
+f 43 58 42
+usemtl Shade18
+f 43 44 60
+usemtl Shade18
+f 43 60 59
+usemtl Shade18
+f 45 61 60
+usemtl Shade18
+f 45 60 44
+usemtl Shade18
+f 45 46 62
+usemtl Shade18
+f 45 62 61
+usemtl Shade18
+f 47 63 62
+usemtl Shade18
+f 47 62 46
+usemtl Shade18
+f 47 48 64
+usemtl Shade18
+f 47 64 63
+usemtl Shade18
+f 33 49 64
+usemtl Shade18
+f 33 64 48
+usemtl Shade18
+f 50 66 65
+usemtl Shade18
+f 50 65 49
+usemtl Shade18
+f 50 51 67
+usemtl Shade18
+f 50 67 66
+usemtl Shade18
+f 52 68 67
+usemtl Shade18
+f 52 67 51
+usemtl Shade18
+f 52 53 69
+usemtl Shade18
+f 52 69 68
+usemtl Shade18
+f 54 70 69
+usemtl Shade18
+f 54 69 53
+usemtl Shade18
+f 54 55 71
+usemtl Shade18
+f 54 71 70
+usemtl Shade18
+f 56 72 71
+usemtl Shade18
+f 56 71 55
+usemtl Shade18
+f 56 57 73
+usemtl Shade18
+f 56 73 72
+usemtl Shade18
+f 58 74 73
+usemtl Shade18
+f 58 73 57
+usemtl Shade18
+f 58 59 75
+usemtl Shade18
+f 58 75 74
+usemtl Shade18
+f 60 76 75
+usemtl Shade18
+f 60 75 59
+usemtl Shade18
+f 60 61 77
+usemtl Shade18
+f 60 77 76
+usemtl Shade18
+f 62 78 77
+usemtl Shade18
+f 62 77 61
+usemtl Shade18
+f 62 63 79
+usemtl Shade18
+f 62 79 78
+usemtl Shade18
+f 64 80 79
+usemtl Shade18
+f 64 79 63
+usemtl Shade18
+f 64 49 65
+usemtl Shade18
+f 64 65 80
+usemtl Shade17
+f 65 66 82
+usemtl Shade17
+f 65 82 81
+usemtl Shade17
+f 67 83 82
+usemtl Shade17
+f 67 82 66
+usemtl Shade17
+f 67 68 84
+usemtl Shade17
+f 67 84 83
+usemtl Shade17
+f 69 85 84
+usemtl Shade17
+f 69 84 68
+usemtl Shade17
+f 69 70 86
+usemtl Shade17
+f 69 86 85
+usemtl Shade17
+f 71 87 86
+usemtl Shade17
+f 71 86 70
+usemtl Shade17
+f 71 72 88
+usemtl Shade17
+f 71 88 87
+usemtl Shade17
+f 73 89 88
+usemtl Shade17
+f 73 88 72
+usemtl Shade17
+f 73 74 90
+usemtl Shade17
+f 73 90 89
+usemtl Shade17
+f 75 91 90
+usemtl Shade17
+f 75 90 74
+usemtl Shade17
+f 75 76 92
+usemtl Shade17
+f 75 92 91
+usemtl Shade17
+f 77 93 92
+usemtl Shade17
+f 77 92 76
+usemtl Shade17
+f 77 78 94
+usemtl Shade17
+f 77 94 93
+usemtl Shade17
+f 79 95 94
+usemtl Shade17
+f 79 94 78
+usemtl Shade17
+f 79 80 96
+usemtl Shade17
+f 79 96 95
+usemtl Shade17
+f 65 81 96
+usemtl Shade17
+f 65 96 80
+usemtl Shade18
+f 82 98 97
+usemtl Shade18
+f 82 97 81
+usemtl Shade18
+f 82 83 99
+usemtl Shade18
+f 82 99 98
+usemtl Shade18
+f 84 100 99
+usemtl Shade18
+f 84 99 83
+usemtl Shade18
+f 84 85 101
+usemtl Shade18
+f 84 101 100
+usemtl Shade18
+f 86 102 101
+usemtl Shade18
+f 86 101 85
+usemtl Shade18
+f 86 87 103
+usemtl Shade18
+f 86 103 102
+usemtl Shade18
+f 88 104 103
+usemtl Shade18
+f 88 103 87
+usemtl Shade18
+f 88 89 105
+usemtl Shade18
+f 88 105 104
+usemtl Shade18
+f 90 106 105
+usemtl Shade18
+f 90 105 89
+usemtl Shade18
+f 90 91 107
+usemtl Shade18
+f 90 107 106
+usemtl Shade18
+f 92 108 107
+usemtl Shade18
+f 92 107 91
+usemtl Shade18
+f 92 93 109
+usemtl Shade18
+f 92 109 108
+usemtl Shade18
+f 94 110 109
+usemtl Shade18
+f 94 109 93
+usemtl Shade18
+f 94 95 111
+usemtl Shade18
+f 94 111 110
+usemtl Shade18
+f 96 112 111
+usemtl Shade18
+f 96 111 95
+usemtl Shade18
+f 96 81 97
+usemtl Shade18
+f 96 97 112
+usemtl Shade18
+f 97 98 114
+usemtl Shade18
+f 97 114 113
+usemtl Shade18
+f 99 115 114
+usemtl Shade18
+f 99 114 98
+usemtl Shade18
+f 99 100 116
+usemtl Shade18
+f 99 116 115
+usemtl Shade18
+f 101 117 116
+usemtl Shade18
+f 101 116 100
+usemtl Shade18
+f 101 102 118
+usemtl Shade18
+f 101 118 117
+usemtl Shade18
+f 103 119 118
+usemtl Shade18
+f 103 118 102
+usemtl Shade18
+f 103 104 120
+usemtl Shade18
+f 103 120 119
+usemtl Shade18
+f 105 121 120
+usemtl Shade18
+f 105 120 104
+usemtl Shade18
+f 105 106 122
+usemtl Shade18
+f 105 122 121
+usemtl Shade18
+f 107 123 122
+usemtl Shade18
+f 107 122 106
+usemtl Shade18
+f 107 108 124
+usemtl Shade18
+f 107 124 123
+usemtl Shade18
+f 109 125 124
+usemtl Shade18
+f 109 124 108
+usemtl Shade18
+f 109 110 126
+usemtl Shade18
+f 109 126 125
+usemtl Shade18
+f 111 127 126
+usemtl Shade18
+f 111 126 110
+usemtl Shade18
+f 111 112 128
+usemtl Shade18
+f 111 128 127
+usemtl Shade18
+f 97 113 128
+usemtl Shade18
+f 97 128 112
+usemtl Shade18
+f 114 130 129
+usemtl Shade18
+f 114 129 113
+usemtl Shade18
+f 114 115 131
+usemtl Shade18
+f 114 131 130
+usemtl Shade18
+f 116 132 131
+usemtl Shade18
+f 116 131 115
+usemtl Shade18
+f 116 117 133
+usemtl Shade18
+f 116 133 132
+usemtl Shade18
+f 118 134 133
+usemtl Shade18
+f 118 133 117
+usemtl Shade18
+f 118 119 135
+usemtl Shade18
+f 118 135 134
+usemtl Shade18
+f 120 136 135
+usemtl Shade18
+f 120 135 119
+usemtl Shade18
+f 120 121 137
+usemtl Shade18
+f 120 137 136
+usemtl Shade18
+f 122 138 137
+usemtl Shade18
+f 122 137 121
+usemtl Shade18
+f 122 123 139
+usemtl Shade18
+f 122 139 138
+usemtl Shade18
+f 124 140 139
+usemtl Shade18
+f 124 139 123
+usemtl Shade18
+f 124 125 141
+usemtl Shade18
+f 124 141 140
+usemtl Shade18
+f 126 142 141
+usemtl Shade18
+f 126 141 125
+usemtl Shade18
+f 126 127 143
+usemtl Shade18
+f 126 143 142
+usemtl Shade18
+f 128 144 143
+usemtl Shade18
+f 128 143 127
+usemtl Shade18
+f 128 113 129
+usemtl Shade18
+f 128 129 144
+usemtl Shade17
+f 129 130 146
+usemtl Shade17
+f 129 146 145
+usemtl Shade17
+f 131 147 146
+usemtl Shade17
+f 131 146 130
+usemtl Shade17
+f 131 132 148
+usemtl Shade17
+f 131 148 147
+usemtl Shade17
+f 133 149 148
+usemtl Shade17
+f 133 148 132
+usemtl Shade17
+f 133 134 150
+usemtl Shade17
+f 133 150 149
+usemtl Shade17
+f 135 151 150
+usemtl Shade17
+f 135 150 134
+usemtl Shade17
+f 135 136 152
+usemtl Shade17
+f 135 152 151
+usemtl Shade17
+f 137 153 152
+usemtl Shade17
+f 137 152 136
+usemtl Shade17
+f 137 138 154
+usemtl Shade17
+f 137 154 153
+usemtl Shade17
+f 139 155 154
+usemtl Shade17
+f 139 154 138
+usemtl Shade17
+f 139 140 156
+usemtl Shade17
+f 139 156 155
+usemtl Shade17
+f 141 157 156
+usemtl Shade17
+f 141 156 140
+usemtl Shade17
+f 141 142 158
+usemtl Shade17
+f 141 158 157
+usemtl Shade17
+f 143 159 158
+usemtl Shade17
+f 143 158 142
+usemtl Shade17
+f 143 144 160
+usemtl Shade17
+f 143 160 159
+usemtl Shade17
+f 129 145 160
+usemtl Shade17
+f 129 160 144
+usemtl Shade18
+f 146 162 161
+usemtl Shade18
+f 146 161 145
+usemtl Shade18
+f 146 147 163
+usemtl Shade18
+f 146 163 162
+usemtl Shade18
+f 148 164 163
+usemtl Shade18
+f 148 163 147
+usemtl Shade18
+f 148 149 165
+usemtl Shade18
+f 148 165 164
+usemtl Shade18
+f 150 166 165
+usemtl Shade18
+f 150 165 149
+usemtl Shade18
+f 150 151 167
+usemtl Shade18
+f 150 167 166
+usemtl Shade18
+f 152 168 167
+usemtl Shade18
+f 152 167 151
+usemtl Shade18
+f 152 153 169
+usemtl Shade18
+f 152 169 168
+usemtl Shade18
+f 154 170 169
+usemtl Shade18
+f 154 169 153
+usemtl Shade18
+f 154 155 171
+usemtl Shade18
+f 154 171 170
+usemtl Shade18
+f 156 172 171
+usemtl Shade18
+f 156 171 155
+usemtl Shade18
+f 156 157 173
+usemtl Shade18
+f 156 173 172
+usemtl Shade18
+f 158 174 173
+usemtl Shade18
+f 158 173 157
+usemtl Shade18
+f 158 159 175
+usemtl Shade18
+f 158 175 174
+usemtl Shade18
+f 160 176 175
+usemtl Shade18
+f 160 175 159
+usemtl Shade18
+f 160 145 161
+usemtl Shade18
+f 160 161 176
+usemtl Shade18
+f 161 162 178
+usemtl Shade18
+f 161 178 177
+usemtl Shade18
+f 163 179 178
+usemtl Shade18
+f 163 178 162
+usemtl Shade18
+f 163 164 180
+usemtl Shade18
+f 163 180 179
+usemtl Shade18
+f 165 181 180
+usemtl Shade18
+f 165 180 164
+usemtl Shade18
+f 165 166 182
+usemtl Shade18
+f 165 182 181
+usemtl Shade18
+f 167 183 182
+usemtl Shade18
+f 167 182 166
+usemtl Shade18
+f 167 168 184
+usemtl Shade18
+f 167 184 183
+usemtl Shade18
+f 169 185 184
+usemtl Shade18
+f 169 184 168
+usemtl Shade18
+f 169 170 186
+usemtl Shade18
+f 169 186 185
+usemtl Shade18
+f 171 187 186
+usemtl Shade18
+f 171 186 170
+usemtl Shade18
+f 171 172 188
+usemtl Shade18
+f 171 188 187
+usemtl Shade18
+f 173 189 188
+usemtl Shade18
+f 173 188 172
+usemtl Shade18
+f 173 174 190
+usemtl Shade18
+f 173 190 189
+usemtl Shade18
+f 175 191 190
+usemtl Shade18
+f 175 190 174
+usemtl Shade18
+f 175 176 192
+usemtl Shade18
+f 175 192 191
+usemtl Shade18
+f 161 177 192
+usemtl Shade18
+f 161 192 176
+usemtl Shade18
+f 178 194 193
+usemtl Shade18
+f 178 193 177
+usemtl Shade18
+f 178 179 195
+usemtl Shade18
+f 178 195 194
+usemtl Shade18
+f 180 196 195
+usemtl Shade18
+f 180 195 179
+usemtl Shade18
+f 180 181 197
+usemtl Shade18
+f 180 197 196
+usemtl Shade18
+f 182 198 197
+usemtl Shade18
+f 182 197 181
+usemtl Shade18
+f 182 183 199
+usemtl Shade18
+f 182 199 198
+usemtl Shade18
+f 184 200 199
+usemtl Shade18
+f 184 199 183
+usemtl Shade18
+f 184 185 201
+usemtl Shade18
+f 184 201 200
+usemtl Shade18
+f 186 202 201
+usemtl Shade18
+f 186 201 185
+usemtl Shade18
+f 186 187 203
+usemtl Shade18
+f 186 203 202
+usemtl Shade18
+f 188 204 203
+usemtl Shade18
+f 188 203 187
+usemtl Shade18
+f 188 189 205
+usemtl Shade18
+f 188 205 204
+usemtl Shade18
+f 190 206 205
+usemtl Shade18
+f 190 205 189
+usemtl Shade18
+f 190 191 207
+usemtl Shade18
+f 190 207 206
+usemtl Shade18
+f 192 208 207
+usemtl Shade18
+f 192 207 191
+usemtl Shade18
+f 192 177 193
+usemtl Shade18
+f 192 193 208
+usemtl Shade18
+f 16 2 1
+usemtl Shade18
+f 16 15 2
+usemtl Shade18
+f 15 3 2
+usemtl Shade18
+f 15 14 3
+usemtl Shade18
+f 14 4 3
+usemtl Shade18
+f 14 13 4
+usemtl Shade18
+f 13 5 4
+usemtl Shade18
+f 13 12 5
+usemtl Shade18
+f 12 6 5
+usemtl Shade18
+f 12 11 6
+usemtl Shade18
+f 11 7 6
+usemtl Shade18
+f 11 10 7
+usemtl Shade18
+f 10 8 7
+usemtl Shade18
+f 10 9 8
+usemtl Shade18
+f 193 194 208
+usemtl Shade18
+f 194 207 208
+usemtl Shade18
+f 194 195 207
+usemtl Shade18
+f 195 206 207
+usemtl Shade18
+f 195 196 206
+usemtl Shade18
+f 196 205 206
+usemtl Shade18
+f 196 197 205
+usemtl Shade18
+f 197 204 205
+usemtl Shade18
+f 197 198 204
+usemtl Shade18
+f 198 203 204
+usemtl Shade18
+f 198 199 203
+usemtl Shade18
+f 199 202 203
+usemtl Shade18
+f 199 200 202
+usemtl Shade18
+f 200 201 202
+usemtl Shade31
+f 209 210 226
+usemtl Shade31
+f 209 226 225
+usemtl Shade31
+f 211 227 226
+usemtl Shade31
+f 211 226 210
+usemtl Shade31
+f 211 212 228
+usemtl Shade31
+f 211 228 227
+usemtl Shade31
+f 213 229 228
+usemtl Shade31
+f 213 228 212
+usemtl Shade31
+f 213 214 230
+usemtl Shade31
+f 213 230 229
+usemtl Shade31
+f 215 231 230
+usemtl Shade31
+f 215 230 214
+usemtl Shade31
+f 215 216 232
+usemtl Shade31
+f 215 232 231
+usemtl Shade31
+f 217 233 232
+usemtl Shade31
+f 217 232 216
+usemtl Shade31
+f 217 218 234
+usemtl Shade31
+f 217 234 233
+usemtl Shade31
+f 219 235 234
+usemtl Shade31
+f 219 234 218
+usemtl Shade31
+f 219 220 236
+usemtl Shade31
+f 219 236 235
+usemtl Shade31
+f 221 237 236
+usemtl Shade31
+f 221 236 220
+usemtl Shade31
+f 221 222 238
+usemtl Shade31
+f 221 238 237
+usemtl Shade31
+f 223 239 238
+usemtl Shade31
+f 223 238 222
+usemtl Shade31
+f 223 224 240
+usemtl Shade31
+f 223 240 239
+usemtl Shade31
+f 209 225 240
+usemtl Shade31
+f 209 240 224
+usemtl Shade31
+f 226 242 241
+usemtl Shade31
+f 226 241 225
+usemtl Shade31
+f 226 227 243
+usemtl Shade31
+f 226 243 242
+usemtl Shade31
+f 228 244 243
+usemtl Shade31
+f 228 243 227
+usemtl Shade31
+f 228 229 245
+usemtl Shade31
+f 228 245 244
+usemtl Shade31
+f 230 246 245
+usemtl Shade31
+f 230 245 229
+usemtl Shade31
+f 230 231 247
+usemtl Shade31
+f 230 247 246
+usemtl Shade31
+f 232 248 247
+usemtl Shade31
+f 232 247 231
+usemtl Shade31
+f 232 233 249
+usemtl Shade31
+f 232 249 248
+usemtl Shade31
+f 234 250 249
+usemtl Shade31
+f 234 249 233
+usemtl Shade31
+f 234 235 251
+usemtl Shade31
+f 234 251 250
+usemtl Shade31
+f 236 252 251
+usemtl Shade31
+f 236 251 235
+usemtl Shade31
+f 236 237 253
+usemtl Shade31
+f 236 253 252
+usemtl Shade31
+f 238 254 253
+usemtl Shade31
+f 238 253 237
+usemtl Shade31
+f 238 239 255
+usemtl Shade31
+f 238 255 254
+usemtl Shade31
+f 240 256 255
+usemtl Shade31
+f 240 255 239
+usemtl Shade31
+f 240 225 241
+usemtl Shade31
+f 240 241 256
+usemtl Shade31
+f 241 242 258
+usemtl Shade31
+f 241 258 257
+usemtl Shade31
+f 243 259 258
+usemtl Shade31
+f 243 258 242
+usemtl Shade31
+f 243 244 260
+usemtl Shade31
+f 243 260 259
+usemtl Shade31
+f 245 261 260
+usemtl Shade31
+f 245 260 244
+usemtl Shade31
+f 245 246 262
+usemtl Shade31
+f 245 262 261
+usemtl Shade31
+f 247 263 262
+usemtl Shade31
+f 247 262 246
+usemtl Shade31
+f 247 248 264
+usemtl Shade31
+f 247 264 263
+usemtl Shade31
+f 249 265 264
+usemtl Shade31
+f 249 264 248
+usemtl Shade31
+f 249 250 266
+usemtl Shade31
+f 249 266 265
+usemtl Shade31
+f 251 267 266
+usemtl Shade31
+f 251 266 250
+usemtl Shade31
+f 251 252 268
+usemtl Shade31
+f 251 268 267
+usemtl Shade31
+f 253 269 268
+usemtl Shade31
+f 253 268 252
+usemtl Shade31
+f 253 254 270
+usemtl Shade31
+f 253 270 269
+usemtl Shade31
+f 255 271 270
+usemtl Shade31
+f 255 270 254
+usemtl Shade31
+f 255 256 272
+usemtl Shade31
+f 255 272 271
+usemtl Shade31
+f 241 257 272
+usemtl Shade31
+f 241 272 256
+usemtl Shade31
+f 258 274 273
+usemtl Shade31
+f 258 273 257
+usemtl Shade31
+f 258 259 275
+usemtl Shade31
+f 258 275 274
+usemtl Shade31
+f 260 276 275
+usemtl Shade31
+f 260 275 259
+usemtl Shade31
+f 260 261 277
+usemtl Shade31
+f 260 277 276
+usemtl Shade31
+f 262 278 277
+usemtl Shade31
+f 262 277 261
+usemtl Shade31
+f 262 263 279
+usemtl Shade31
+f 262 279 278
+usemtl Shade31
+f 264 280 279
+usemtl Shade31
+f 264 279 263
+usemtl Shade31
+f 264 265 281
+usemtl Shade31
+f 264 281 280
+usemtl Shade31
+f 266 282 281
+usemtl Shade31
+f 266 281 265
+usemtl Shade31
+f 266 267 283
+usemtl Shade31
+f 266 283 282
+usemtl Shade31
+f 268 284 283
+usemtl Shade31
+f 268 283 267
+usemtl Shade31
+f 268 269 285
+usemtl Shade31
+f 268 285 284
+usemtl Shade31
+f 270 286 285
+usemtl Shade31
+f 270 285 269
+usemtl Shade31
+f 270 271 287
+usemtl Shade31
+f 270 287 286
+usemtl Shade31
+f 272 288 287
+usemtl Shade31
+f 272 287 271
+usemtl Shade31
+f 272 257 273
+usemtl Shade31
+f 272 273 288
+usemtl Shade31
+f 273 274 290
+usemtl Shade31
+f 273 290 289
+usemtl Shade31
+f 275 291 290
+usemtl Shade31
+f 275 290 274
+usemtl Shade31
+f 275 276 292
+usemtl Shade31
+f 275 292 291
+usemtl Shade31
+f 277 293 292
+usemtl Shade31
+f 277 292 276
+usemtl Shade31
+f 277 278 294
+usemtl Shade31
+f 277 294 293
+usemtl Shade31
+f 279 295 294
+usemtl Shade31
+f 279 294 278
+usemtl Shade31
+f 279 280 296
+usemtl Shade31
+f 279 296 295
+usemtl Shade31
+f 281 297 296
+usemtl Shade31
+f 281 296 280
+usemtl Shade31
+f 281 282 298
+usemtl Shade31
+f 281 298 297
+usemtl Shade31
+f 283 299 298
+usemtl Shade31
+f 283 298 282
+usemtl Shade31
+f 283 284 300
+usemtl Shade31
+f 283 300 299
+usemtl Shade31
+f 285 301 300
+usemtl Shade31
+f 285 300 284
+usemtl Shade31
+f 285 286 302
+usemtl Shade31
+f 285 302 301
+usemtl Shade31
+f 287 303 302
+usemtl Shade31
+f 287 302 286
+usemtl Shade31
+f 287 288 304
+usemtl Shade31
+f 287 304 303
+usemtl Shade31
+f 273 289 304
+usemtl Shade31
+f 273 304 288
+usemtl Shade31
+f 290 306 305
+usemtl Shade31
+f 290 305 289
+usemtl Shade31
+f 290 291 307
+usemtl Shade31
+f 290 307 306
+usemtl Shade31
+f 292 308 307
+usemtl Shade31
+f 292 307 291
+usemtl Shade31
+f 292 293 309
+usemtl Shade31
+f 292 309 308
+usemtl Shade31
+f 294 310 309
+usemtl Shade31
+f 294 309 293
+usemtl Shade31
+f 294 295 311
+usemtl Shade31
+f 294 311 310
+usemtl Shade31
+f 296 312 311
+usemtl Shade31
+f 296 311 295
+usemtl Shade31
+f 296 297 313
+usemtl Shade31
+f 296 313 312
+usemtl Shade31
+f 298 314 313
+usemtl Shade31
+f 298 313 297
+usemtl Shade31
+f 298 299 315
+usemtl Shade31
+f 298 315 314
+usemtl Shade31
+f 300 316 315
+usemtl Shade31
+f 300 315 299
+usemtl Shade31
+f 300 301 317
+usemtl Shade31
+f 300 317 316
+usemtl Shade31
+f 302 318 317
+usemtl Shade31
+f 302 317 301
+usemtl Shade31
+f 302 303 319
+usemtl Shade31
+f 302 319 318
+usemtl Shade31
+f 304 320 319
+usemtl Shade31
+f 304 319 303
+usemtl Shade31
+f 304 289 305
+usemtl Shade31
+f 304 305 320
+usemtl Shade31
+f 305 306 322
+usemtl Shade31
+f 305 322 321
+usemtl Shade31
+f 307 323 322
+usemtl Shade31
+f 307 322 306
+usemtl Shade31
+f 307 308 324
+usemtl Shade31
+f 307 324 323
+usemtl Shade31
+f 309 325 324
+usemtl Shade31
+f 309 324 308
+usemtl Shade31
+f 309 310 326
+usemtl Shade31
+f 309 326 325
+usemtl Shade31
+f 311 327 326
+usemtl Shade31
+f 311 326 310
+usemtl Shade31
+f 311 312 328
+usemtl Shade31
+f 311 328 327
+usemtl Shade31
+f 313 329 328
+usemtl Shade31
+f 313 328 312
+usemtl Shade31
+f 313 314 330
+usemtl Shade31
+f 313 330 329
+usemtl Shade31
+f 315 331 330
+usemtl Shade31
+f 315 330 314
+usemtl Shade31
+f 315 316 332
+usemtl Shade31
+f 315 332 331
+usemtl Shade31
+f 317 333 332
+usemtl Shade31
+f 317 332 316
+usemtl Shade31
+f 317 318 334
+usemtl Shade31
+f 317 334 333
+usemtl Shade31
+f 319 335 334
+usemtl Shade31
+f 319 334 318
+usemtl Shade31
+f 319 320 336
+usemtl Shade31
+f 319 336 335
+usemtl Shade31
+f 305 321 336
+usemtl Shade31
+f 305 336 320
+usemtl Shade31
+f 322 338 337
+usemtl Shade31
+f 322 337 321
+usemtl Shade31
+f 322 323 339
+usemtl Shade31
+f 322 339 338
+usemtl Shade31
+f 324 340 339
+usemtl Shade31
+f 324 339 323
+usemtl Shade31
+f 324 325 341
+usemtl Shade31
+f 324 341 340
+usemtl Shade31
+f 326 342 341
+usemtl Shade31
+f 326 341 325
+usemtl Shade31
+f 326 327 343
+usemtl Shade31
+f 326 343 342
+usemtl Shade31
+f 328 344 343
+usemtl Shade31
+f 328 343 327
+usemtl Shade31
+f 328 329 345
+usemtl Shade31
+f 328 345 344
+usemtl Shade31
+f 330 346 345
+usemtl Shade31
+f 330 345 329
+usemtl Shade31
+f 330 331 347
+usemtl Shade31
+f 330 347 346
+usemtl Shade31
+f 332 348 347
+usemtl Shade31
+f 332 347 331
+usemtl Shade31
+f 332 333 349
+usemtl Shade31
+f 332 349 348
+usemtl Shade31
+f 334 350 349
+usemtl Shade31
+f 334 349 333
+usemtl Shade31
+f 334 335 351
+usemtl Shade31
+f 334 351 350
+usemtl Shade31
+f 336 352 351
+usemtl Shade31
+f 336 351 335
+usemtl Shade31
+f 336 321 337
+usemtl Shade31
+f 336 337 352
+usemtl Shade31
+f 337 338 354
+usemtl Shade31
+f 337 354 353
+usemtl Shade31
+f 339 355 354
+usemtl Shade31
+f 339 354 338
+usemtl Shade31
+f 339 340 356
+usemtl Shade31
+f 339 356 355
+usemtl Shade31
+f 341 357 356
+usemtl Shade31
+f 341 356 340
+usemtl Shade31
+f 341 342 358
+usemtl Shade31
+f 341 358 357
+usemtl Shade31
+f 343 359 358
+usemtl Shade31
+f 343 358 342
+usemtl Shade31
+f 343 344 360
+usemtl Shade31
+f 343 360 359
+usemtl Shade31
+f 345 361 360
+usemtl Shade31
+f 345 360 344
+usemtl Shade31
+f 345 346 362
+usemtl Shade31
+f 345 362 361
+usemtl Shade31
+f 347 363 362
+usemtl Shade31
+f 347 362 346
+usemtl Shade31
+f 347 348 364
+usemtl Shade31
+f 347 364 363
+usemtl Shade31
+f 349 365 364
+usemtl Shade31
+f 349 364 348
+usemtl Shade31
+f 349 350 366
+usemtl Shade31
+f 349 366 365
+usemtl Shade31
+f 351 367 366
+usemtl Shade31
+f 351 366 350
+usemtl Shade31
+f 351 352 368
+usemtl Shade31
+f 351 368 367
+usemtl Shade31
+f 337 353 368
+usemtl Shade31
+f 337 368 352
+usemtl Shade31
+f 354 370 369
+usemtl Shade31
+f 354 369 353
+usemtl Shade31
+f 354 355 371
+usemtl Shade31
+f 354 371 370
+usemtl Shade31
+f 356 372 371
+usemtl Shade31
+f 356 371 355
+usemtl Shade31
+f 356 357 373
+usemtl Shade31
+f 356 373 372
+usemtl Shade31
+f 358 374 373
+usemtl Shade31
+f 358 373 357
+usemtl Shade31
+f 358 359 375
+usemtl Shade31
+f 358 375 374
+usemtl Shade31
+f 360 376 375
+usemtl Shade31
+f 360 375 359
+usemtl Shade31
+f 360 361 377
+usemtl Shade31
+f 360 377 376
+usemtl Shade31
+f 362 378 377
+usemtl Shade31
+f 362 377 361
+usemtl Shade31
+f 362 363 379
+usemtl Shade31
+f 362 379 378
+usemtl Shade31
+f 364 380 379
+usemtl Shade31
+f 364 379 363
+usemtl Shade31
+f 364 365 381
+usemtl Shade31
+f 364 381 380
+usemtl Shade31
+f 366 382 381
+usemtl Shade31
+f 366 381 365
+usemtl Shade31
+f 366 367 383
+usemtl Shade31
+f 366 383 382
+usemtl Shade31
+f 368 384 383
+usemtl Shade31
+f 368 383 367
+usemtl Shade31
+f 368 353 369
+usemtl Shade31
+f 368 369 384
+usemtl Shade31
+f 385 210 209
+usemtl Shade31
+f 385 211 210
+usemtl Shade31
+f 385 212 211
+usemtl Shade31
+f 385 213 212
+usemtl Shade31
+f 385 214 213
+usemtl Shade31
+f 385 215 214
+usemtl Shade31
+f 385 216 215
+usemtl Shade31
+f 385 217 216
+usemtl Shade31
+f 385 218 217
+usemtl Shade31
+f 385 219 218
+usemtl Shade31
+f 385 220 219
+usemtl Shade31
+f 385 221 220
+usemtl Shade31
+f 385 222 221
+usemtl Shade31
+f 385 223 222
+usemtl Shade31
+f 385 224 223
+usemtl Shade31
+f 385 209 224
+usemtl Shade31
+f 386 369 370
+usemtl Shade31
+f 386 370 371
+usemtl Shade31
+f 386 371 372
+usemtl Shade31
+f 386 372 373
+usemtl Shade31
+f 386 373 374
+usemtl Shade31
+f 386 374 375
+usemtl Shade31
+f 386 375 376
+usemtl Shade31
+f 386 376 377
+usemtl Shade31
+f 386 377 378
+usemtl Shade31
+f 386 378 379
+usemtl Shade31
+f 386 379 380
+usemtl Shade31
+f 386 380 381
+usemtl Shade31
+f 386 381 382
+usemtl Shade31
+f 386 382 383
+usemtl Shade31
+f 386 383 384
+usemtl Shade31
+f 386 384 369
+usemtl Shade18
+f 387 388 404
+usemtl Shade18
+f 387 404 403
+usemtl Shade18
+f 389 405 404
+usemtl Shade18
+f 389 404 388
+usemtl Shade18
+f 389 390 406
+usemtl Shade18
+f 389 406 405
+usemtl Shade18
+f 391 407 406
+usemtl Shade18
+f 391 406 390
+usemtl Shade18
+f 391 392 408
+usemtl Shade18
+f 391 408 407
+usemtl Shade18
+f 393 409 408
+usemtl Shade18
+f 393 408 392
+usemtl Shade18
+f 393 394 410
+usemtl Shade18
+f 393 410 409
+usemtl Shade18
+f 395 411 410
+usemtl Shade18
+f 395 410 394
+usemtl Shade18
+f 395 396 412
+usemtl Shade18
+f 395 412 411
+usemtl Shade18
+f 397 413 412
+usemtl Shade18
+f 397 412 396
+usemtl Shade18
+f 397 398 414
+usemtl Shade18
+f 397 414 413
+usemtl Shade18
+f 399 415 414
+usemtl Shade18
+f 399 414 398
+usemtl Shade18
+f 399 400 416
+usemtl Shade18
+f 399 416 415
+usemtl Shade18
+f 401 417 416
+usemtl Shade18
+f 401 416 400
+usemtl Shade18
+f 401 402 418
+usemtl Shade18
+f 401 418 417
+usemtl Shade18
+f 387 403 418
+usemtl Shade18
+f 387 418 402
+usemtl Shade18
+f 404 420 419
+usemtl Shade18
+f 404 419 403
+usemtl Shade18
+f 404 405 421
+usemtl Shade18
+f 404 421 420
+usemtl Shade18
+f 406 422 421
+usemtl Shade18
+f 406 421 405
+usemtl Shade18
+f 406 407 423
+usemtl Shade18
+f 406 423 422
+usemtl Shade18
+f 408 424 423
+usemtl Shade18
+f 408 423 407
+usemtl Shade18
+f 408 409 425
+usemtl Shade18
+f 408 425 424
+usemtl Shade18
+f 410 426 425
+usemtl Shade18
+f 410 425 409
+usemtl Shade18
+f 410 411 427
+usemtl Shade18
+f 410 427 426
+usemtl Shade18
+f 412 428 427
+usemtl Shade18
+f 412 427 411
+usemtl Shade18
+f 412 413 429
+usemtl Shade18
+f 412 429 428
+usemtl Shade18
+f 414 430 429
+usemtl Shade18
+f 414 429 413
+usemtl Shade18
+f 414 415 431
+usemtl Shade18
+f 414 431 430
+usemtl Shade18
+f 416 432 431
+usemtl Shade18
+f 416 431 415
+usemtl Shade18
+f 416 417 433
+usemtl Shade18
+f 416 433 432
+usemtl Shade18
+f 418 434 433
+usemtl Shade18
+f 418 433 417
+usemtl Shade18
+f 418 403 419
+usemtl Shade18
+f 418 419 434
+usemtl Shade18
+f 419 420 436
+usemtl Shade18
+f 419 436 435
+usemtl Shade18
+f 421 437 436
+usemtl Shade18
+f 421 436 420
+usemtl Shade18
+f 421 422 438
+usemtl Shade18
+f 421 438 437
+usemtl Shade18
+f 423 439 438
+usemtl Shade18
+f 423 438 422
+usemtl Shade18
+f 423 424 440
+usemtl Shade18
+f 423 440 439
+usemtl Shade18
+f 425 441 440
+usemtl Shade18
+f 425 440 424
+usemtl Shade18
+f 425 426 442
+usemtl Shade18
+f 425 442 441
+usemtl Shade18
+f 427 443 442
+usemtl Shade18
+f 427 442 426
+usemtl Shade18
+f 427 428 444
+usemtl Shade18
+f 427 444 443
+usemtl Shade18
+f 429 445 444
+usemtl Shade18
+f 429 444 428
+usemtl Shade18
+f 429 430 446
+usemtl Shade18
+f 429 446 445
+usemtl Shade18
+f 431 447 446
+usemtl Shade18
+f 431 446 430
+usemtl Shade18
+f 431 432 448
+usemtl Shade18
+f 431 448 447
+usemtl Shade18
+f 433 449 448
+usemtl Shade18
+f 433 448 432
+usemtl Shade18
+f 433 434 450
+usemtl Shade18
+f 433 450 449
+usemtl Shade18
+f 419 435 450
+usemtl Shade18
+f 419 450 434
+usemtl Shade18
+f 436 452 451
+usemtl Shade18
+f 436 451 435
+usemtl Shade18
+f 436 437 453
+usemtl Shade18
+f 436 453 452
+usemtl Shade18
+f 438 454 453
+usemtl Shade18
+f 438 453 437
+usemtl Shade18
+f 438 439 455
+usemtl Shade18
+f 438 455 454
+usemtl Shade18
+f 440 456 455
+usemtl Shade18
+f 440 455 439
+usemtl Shade18
+f 440 441 457
+usemtl Shade18
+f 440 457 456
+usemtl Shade18
+f 442 458 457
+usemtl Shade18
+f 442 457 441
+usemtl Shade18
+f 442 443 459
+usemtl Shade18
+f 442 459 458
+usemtl Shade18
+f 444 460 459
+usemtl Shade18
+f 444 459 443
+usemtl Shade18
+f 444 445 461
+usemtl Shade18
+f 444 461 460
+usemtl Shade18
+f 446 462 461
+usemtl Shade18
+f 446 461 445
+usemtl Shade18
+f 446 447 463
+usemtl Shade18
+f 446 463 462
+usemtl Shade18
+f 448 464 463
+usemtl Shade18
+f 448 463 447
+usemtl Shade18
+f 448 449 465
+usemtl Shade18
+f 448 465 464
+usemtl Shade18
+f 450 466 465
+usemtl Shade18
+f 450 465 449
+usemtl Shade18
+f 450 435 451
+usemtl Shade18
+f 450 451 466
+usemtl Shade18
+f 451 452 468
+usemtl Shade18
+f 451 468 467
+usemtl Shade18
+f 453 469 468
+usemtl Shade18
+f 453 468 452
+usemtl Shade18
+f 453 454 470
+usemtl Shade18
+f 453 470 469
+usemtl Shade18
+f 455 471 470
+usemtl Shade18
+f 455 470 454
+usemtl Shade18
+f 455 456 472
+usemtl Shade18
+f 455 472 471
+usemtl Shade18
+f 457 473 472
+usemtl Shade18
+f 457 472 456
+usemtl Shade18
+f 457 458 474
+usemtl Shade18
+f 457 474 473
+usemtl Shade18
+f 459 475 474
+usemtl Shade18
+f 459 474 458
+usemtl Shade18
+f 459 460 476
+usemtl Shade18
+f 459 476 475
+usemtl Shade18
+f 461 477 476
+usemtl Shade18
+f 461 476 460
+usemtl Shade18
+f 461 462 478
+usemtl Shade18
+f 461 478 477
+usemtl Shade18
+f 463 479 478
+usemtl Shade18
+f 463 478 462
+usemtl Shade18
+f 463 464 480
+usemtl Shade18
+f 463 480 479
+usemtl Shade18
+f 465 481 480
+usemtl Shade18
+f 465 480 464
+usemtl Shade18
+f 465 466 482
+usemtl Shade18
+f 465 482 481
+usemtl Shade18
+f 451 467 482
+usemtl Shade18
+f 451 482 466
+usemtl Shade18
+f 483 467 468
+usemtl Shade18
+f 483 468 469
+usemtl Shade18
+f 483 469 470
+usemtl Shade18
+f 483 470 471
+usemtl Shade18
+f 483 471 472
+usemtl Shade18
+f 483 472 473
+usemtl Shade18
+f 483 473 474
+usemtl Shade18
+f 483 474 475
+usemtl Shade18
+f 483 475 476
+usemtl Shade18
+f 483 476 477
+usemtl Shade18
+f 483 477 478
+usemtl Shade18
+f 483 478 479
+usemtl Shade18
+f 483 479 480
+usemtl Shade18
+f 483 480 481
+usemtl Shade18
+f 483 481 482
+usemtl Shade18
+f 483 482 467
+usemtl Shade31
+f 484 485 501
+usemtl Shade31
+f 484 501 500
+usemtl Shade31
+f 486 502 501
+usemtl Shade31
+f 486 501 485
+usemtl Shade31
+f 486 487 503
+usemtl Shade31
+f 486 503 502
+usemtl Shade31
+f 488 504 503
+usemtl Shade31
+f 488 503 487
+usemtl Shade31
+f 488 489 505
+usemtl Shade31
+f 488 505 504
+usemtl Shade31
+f 490 506 505
+usemtl Shade31
+f 490 505 489
+usemtl Shade31
+f 490 491 507
+usemtl Shade31
+f 490 507 506
+usemtl Shade31
+f 492 508 507
+usemtl Shade31
+f 492 507 491
+usemtl Shade31
+f 492 493 509
+usemtl Shade31
+f 492 509 508
+usemtl Shade31
+f 494 510 509
+usemtl Shade31
+f 494 509 493
+usemtl Shade31
+f 494 495 511
+usemtl Shade31
+f 494 511 510
+usemtl Shade31
+f 496 512 511
+usemtl Shade31
+f 496 511 495
+usemtl Shade31
+f 496 497 513
+usemtl Shade31
+f 496 513 512
+usemtl Shade31
+f 498 514 513
+usemtl Shade31
+f 498 513 497
+usemtl Shade31
+f 498 499 515
+usemtl Shade31
+f 498 515 514
+usemtl Shade31
+f 484 500 515
+usemtl Shade31
+f 484 515 499
+usemtl Shade31
+f 501 517 516
+usemtl Shade31
+f 501 516 500
+usemtl Shade31
+f 501 502 518
+usemtl Shade31
+f 501 518 517
+usemtl Shade31
+f 503 519 518
+usemtl Shade31
+f 503 518 502
+usemtl Shade31
+f 503 504 520
+usemtl Shade31
+f 503 520 519
+usemtl Shade31
+f 505 521 520
+usemtl Shade31
+f 505 520 504
+usemtl Shade31
+f 505 506 522
+usemtl Shade31
+f 505 522 521
+usemtl Shade31
+f 507 523 522
+usemtl Shade31
+f 507 522 506
+usemtl Shade31
+f 507 508 524
+usemtl Shade31
+f 507 524 523
+usemtl Shade31
+f 509 525 524
+usemtl Shade31
+f 509 524 508
+usemtl Shade31
+f 509 510 526
+usemtl Shade31
+f 509 526 525
+usemtl Shade31
+f 511 527 526
+usemtl Shade31
+f 511 526 510
+usemtl Shade31
+f 511 512 528
+usemtl Shade31
+f 511 528 527
+usemtl Shade31
+f 513 529 528
+usemtl Shade31
+f 513 528 512
+usemtl Shade31
+f 513 514 530
+usemtl Shade31
+f 513 530 529
+usemtl Shade31
+f 515 531 530
+usemtl Shade31
+f 515 530 514
+usemtl Shade31
+f 515 500 516
+usemtl Shade31
+f 515 516 531
+usemtl Shade31
+f 516 517 533
+usemtl Shade31
+f 516 533 532
+usemtl Shade31
+f 518 534 533
+usemtl Shade31
+f 518 533 517
+usemtl Shade31
+f 518 519 535
+usemtl Shade31
+f 518 535 534
+usemtl Shade31
+f 520 536 535
+usemtl Shade31
+f 520 535 519
+usemtl Shade31
+f 520 521 537
+usemtl Shade31
+f 520 537 536
+usemtl Shade31
+f 522 538 537
+usemtl Shade31
+f 522 537 521
+usemtl Shade31
+f 522 523 539
+usemtl Shade31
+f 522 539 538
+usemtl Shade31
+f 524 540 539
+usemtl Shade31
+f 524 539 523
+usemtl Shade31
+f 524 525 541
+usemtl Shade31
+f 524 541 540
+usemtl Shade31
+f 526 542 541
+usemtl Shade31
+f 526 541 525
+usemtl Shade31
+f 526 527 543
+usemtl Shade31
+f 526 543 542
+usemtl Shade31
+f 528 544 543
+usemtl Shade31
+f 528 543 527
+usemtl Shade31
+f 528 529 545
+usemtl Shade31
+f 528 545 544
+usemtl Shade31
+f 530 546 545
+usemtl Shade31
+f 530 545 529
+usemtl Shade31
+f 530 531 547
+usemtl Shade31
+f 530 547 546
+usemtl Shade31
+f 516 532 547
+usemtl Shade31
+f 516 547 531
+usemtl Shade31
+f 533 549 548
+usemtl Shade31
+f 533 548 532
+usemtl Shade31
+f 533 534 550
+usemtl Shade31
+f 533 550 549
+usemtl Shade31
+f 535 551 550
+usemtl Shade31
+f 535 550 534
+usemtl Shade31
+f 535 536 552
+usemtl Shade31
+f 535 552 551
+usemtl Shade31
+f 537 553 552
+usemtl Shade31
+f 537 552 536
+usemtl Shade31
+f 537 538 554
+usemtl Shade31
+f 537 554 553
+usemtl Shade31
+f 539 555 554
+usemtl Shade31
+f 539 554 538
+usemtl Shade31
+f 539 540 556
+usemtl Shade31
+f 539 556 555
+usemtl Shade31
+f 541 557 556
+usemtl Shade31
+f 541 556 540
+usemtl Shade31
+f 541 542 558
+usemtl Shade31
+f 541 558 557
+usemtl Shade31
+f 543 559 558
+usemtl Shade31
+f 543 558 542
+usemtl Shade31
+f 543 544 560
+usemtl Shade31
+f 543 560 559
+usemtl Shade31
+f 545 561 560
+usemtl Shade31
+f 545 560 544
+usemtl Shade31
+f 545 546 562
+usemtl Shade31
+f 545 562 561
+usemtl Shade31
+f 547 563 562
+usemtl Shade31
+f 547 562 546
+usemtl Shade31
+f 547 532 548
+usemtl Shade31
+f 547 548 563
+usemtl Shade31
+f 548 549 565
+usemtl Shade31
+f 548 565 564
+usemtl Shade31
+f 550 566 565
+usemtl Shade31
+f 550 565 549
+usemtl Shade31
+f 550 551 567
+usemtl Shade31
+f 550 567 566
+usemtl Shade31
+f 552 568 567
+usemtl Shade31
+f 552 567 551
+usemtl Shade31
+f 552 553 569
+usemtl Shade31
+f 552 569 568
+usemtl Shade31
+f 554 570 569
+usemtl Shade31
+f 554 569 553
+usemtl Shade31
+f 554 555 571
+usemtl Shade31
+f 554 571 570
+usemtl Shade31
+f 556 572 571
+usemtl Shade31
+f 556 571 555
+usemtl Shade31
+f 556 557 573
+usemtl Shade31
+f 556 573 572
+usemtl Shade31
+f 558 574 573
+usemtl Shade31
+f 558 573 557
+usemtl Shade31
+f 558 559 575
+usemtl Shade31
+f 558 575 574
+usemtl Shade31
+f 560 576 575
+usemtl Shade31
+f 560 575 559
+usemtl Shade31
+f 560 561 577
+usemtl Shade31
+f 560 577 576
+usemtl Shade31
+f 562 578 577
+usemtl Shade31
+f 562 577 561
+usemtl Shade31
+f 562 563 579
+usemtl Shade31
+f 562 579 578
+usemtl Shade31
+f 548 564 579
+usemtl Shade31
+f 548 579 563
+usemtl Shade31
+f 580 564 565
+usemtl Shade31
+f 580 565 566
+usemtl Shade31
+f 580 566 567
+usemtl Shade31
+f 580 567 568
+usemtl Shade31
+f 580 568 569
+usemtl Shade31
+f 580 569 570
+usemtl Shade31
+f 580 570 571
+usemtl Shade31
+f 580 571 572
+usemtl Shade31
+f 580 572 573
+usemtl Shade31
+f 580 573 574
+usemtl Shade31
+f 580 574 575
+usemtl Shade31
+f 580 575 576
+usemtl Shade31
+f 580 576 577
+usemtl Shade31
+f 580 577 578
+usemtl Shade31
+f 580 578 579
+usemtl Shade31
+f 580 579 564

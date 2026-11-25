@@ -75,8 +75,22 @@ function rotation([rx,ry,rz]) {
 // Every primitive is closed and wound outward (right-hand rule: (b-a)x(c-a)
 // points out of the solid). Convex primitives fix each face against their own
 // centre; the rest flip as a whole when their signed volume is negative.
+// §56 (QC low): fairing (centripetal Catmull-Rom) may round a profile but must
+// not grow it: every faired lathe profile / tube path (with its radius) / loft
+// stays within FAIR_TOLERANCE of its authored bounds (relative to the authored
+// extent). Checked for every organic primitive; reported by tools and the build.
+const FAIR_TOLERANCE = .02, fairReport = [];
+const boundsOf = pts => { const k = pts[0].length, lo = Array(k).fill(Infinity), hi = Array(k).fill(-Infinity); for (const p of pts) for (let q = 0; q < k; q++) { lo[q] = Math.min(lo[q], p[q]); hi[q] = Math.max(hi[q], p[q]); } return [lo, hi]; };
+function fairGrowth(before, after) {
+  const [l0, h0] = boundsOf(before), [l1, h1] = boundsOf(after);
+  const extent = Math.max(1e-6, ...h0.map((x, q) => x - l0[q]));
+  let worst = 0;
+  for (let q = 0; q < l0.length; q++) worst = Math.max(worst, l0[q] - l1[q], h1[q] - h0[q]);
+  return worst / extent;
+}
 function shape(name, build, store = shapes, precision = 10000, organic = false) {
   const vertices=[], faces=[];
+  const fairNote=(prim,g)=>{if(g>1e-9)fairReport.push({name,prim,growth:g})};
   const stack=[];
   const v = p => {
     for(let i=stack.length-1;i>=0;i--)p=stack[i](p);
@@ -189,7 +203,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
     let src=profile.map((_,i)=>i);
     if(organic){
       n=Math.max(n,16);even=true;
-      const f=OK.fair(profile,turn);profile=f.points;src=f.src;
+      const f=OK.fair(profile,turn);fairNote('lathe',fairGrowth(profile,f.points));profile=f.points;src=f.src;
       const corner=(at,toward,sign)=>{
         const P=profile[at],Q=profile[toward],d=[Q[0]-P[0],Q[1]-P[1]],l=Math.hypot(...d)||1;
         if(P[0]*bevel<.006)return null;
@@ -281,6 +295,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
     if(organic){
       n=Math.max(n,16);
       const f=closed?{points:points.map((p,i)=>[...p,rad[i]]),src:points.map((_,i)=>i)}:OK.fair(points.map((p,i)=>[...p,rad[i]]),turn,{dims:4});
+      if(!closed){const sw=q=>q.flatMap(p=>[[p[0]-p[3],p[1]-p[3],p[2]-p[3]],[p[0]+p[3],p[1]+p[3],p[2]+p[3]]]);fairNote('tube',fairGrowth(sw(points.map((p,i)=>[...p,rad[i]])),sw(f.points)))}
       points=f.points.map(p=>p.slice(0,3));rad=f.points.map(p=>Math.max(p[3],.004));src=f.src;
       // Rounded rim: rings from (end, r - b) out to (end + b along the tube, r).
       const corner=(at,toward)=>{
@@ -346,6 +361,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
           out.push({z,points:pts});src.push(s+t);
         }
       }
+      {const pts=secs=>secs.flatMap(({z,points})=>points.map(([x,y])=>[x,y,z]));fairNote('loft',fairGrowth(pts(sections),pts(out)))}
       sections=out;srcS=src.map(x=>Math.floor(x+1e-9));
     }
     if(organic&&sections.length>1){
@@ -726,7 +742,7 @@ require('./world-organic-shapes.cjs')({world,C,PI,hash}); // §55 organic re-aut
 function creature(name,meta,build){
   if(shapes[name]||worldShapes[name]||creatureShapes[name])throw new Error(`Duplicate shape name ${name}`);
   if(!CREATURE_TRIANGLE_RANGE[meta.kind])throw new Error(`${name}: unknown creature kind ${meta.kind}`);
-  shape(name,build,creatureShapes,1000,false);creatureMeta[name]=meta; // §55: creatures keep their §48 build (organic baseline) until re-authored
+  shape(name,build,creatureShapes,1000,true);creatureMeta[name]=meta; // §56: creatures are organic (strict bar) within their rig budgets
 }
 const creatureKit=require('./creature-shapes.cjs')({creature,C,PI,hash,jitterOf});
 // NPC outfits (§52): forged on each client by npc.client.lua through the
@@ -912,7 +928,7 @@ for(const [name,data] of [...Object.entries(shapes),...Object.entries(worldShape
   if(!palette[shade-1])throw new Error(`${name} uses unknown shade ${shade}`);
 }
 // Tooling hook (survey / diagnostic scripts; unused by the build).
-if(global.__aetherShapes)global.__aetherShapes({shapes,worldShapes,worldMeta,creatureShapes,creatureMeta,outfitShapes,outfitMeta,terrainShapes,terrainMeta,palette,rigs:creatureKit.rigs});
+if(global.__aetherShapes)global.__aetherShapes({shapes,worldShapes,worldMeta,creatureShapes,creatureMeta,outfitShapes,outfitMeta,terrainShapes,terrainMeta,palette,rigs:creatureKit.rigs,fairReport});
 if(global.__aetherShapesOnly)return;
 const iconShapeLua = `
 -- Item icon art: Catalog.iconShape(itemDef) -> shape name for an AetherData item.
