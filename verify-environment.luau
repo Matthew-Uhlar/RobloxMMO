@@ -159,6 +159,7 @@ end
 local totals = {clutter = 0, rock = 0, tree = 0, cliff = 0, satellite = 0}
 local largestGround, largestHull = 0, 0
 local worstHullDev, worstHullDL = 0, 0
+local crackTotal = 0
 local function luma(r, g, b) return 0.2126 * r + 0.7152 * g + 0.0722 * b end
 -- Area-weighted 98th-percentile corner deviation of a flat-array mesh (its own smooth normals).
 local function meshDeviation(m)
@@ -314,9 +315,64 @@ for _, model in ipairs(islands) do
 			worstHullDL = math.max(worstHullDL, dl)
 		end
 	end
+	-- §56 cliff-wall detail: warped strata, ledges, crystal cracks.
+	do
+		local cracks = T.cracks(desc)
+		local n = math.clamp(math.floor(2 * math.pi * R / 40), 2, 8)
+		ok(#cracks <= n, model.Name .. " crack count (" .. #cracks .. ")")
+		crackTotal += #cracks
+		ok(T.cracks(desc) == cracks, "[§56] cracks are cached per island")
+		local depth = desc.drop + desc.wall
+		for _, c in ipairs(cracks) do
+			ok(c.y < -1.7 and c.y > -depth and c.length > 0 and c.length < depth, "[§56] " .. model.Name .. " crack inside the strata wall")
+			-- [L1] 2x the widest darkened band from every path / dock / landing.
+			ok(T.pathDistance(desc, cx + math.cos(c.angle) * (R - 1), cz + math.sin(c.angle) * (R - 1)) >= T.crackClear(desc), "[L1] " .. model.Name .. " crack clear of docks and landings")
+			ok(T.crackClear(desc) >= 2 * T.crackWidth(desc, T.Budgets.High.hullSeg), "[L1] clearance covers 2x the crack band")
+			ok(T.crackAt(desc, c.angle, c.y, 8) > 0.99, "[§56] the crack field peaks on its crack")
+		end
+		-- Ledges: up to 0.4 studs proud, present on the wall, absent in the soil band.
+		local shelves, top = 0, 0
+		for j = 0, 63 do
+			for k = 0, 23 do
+				local y = -1.7 - (depth - 1.7) * k / 23
+				local v = T.shelfAt(desc, j / 64 * 2 * math.pi * R, y)
+				ok(v >= 0 and v <= 0.4 + 1e-9, "[§56] ledge height in range")
+				if v > 0.15 then shelves += 1 end
+				top = math.max(top, v)
+			end
+			ok(T.shelfAt(desc, j / 64 * 2 * math.pi * R, -1.7) <= 0.4, "[§56] shelf bounded at the soil band")
+		end
+		ok(shelves > 0, "[§56] " .. model.Name .. " wall has ledges")
+		-- Strata bands are warped along the rim (never perfectly level).
+		local u0, spread = T.strataU(desc, 0, -6), 0
+		for j = 1, 16 do spread = math.max(spread, math.abs(T.strataU(desc, j * R * 0.4, -6) - u0)) end
+		ok(spread > 0.3, "[§56] " .. model.Name .. " strata bands are noise-warped")
+		-- [M1] the wall radius comes from the desc and the tier's levels alone:
+		-- building another tier's wall does not move it.
+		local a0, y0 = 1.234, -1.7 - (depth - 1.7) * 0.4
+		local before = T.wallRadiusAt(desc, a0, y0, T.Budgets.High.hullLevels)
+		T.hull(desc, T.Budgets.Lite.hullSeg, T.Budgets.Lite.hullLevels)
+		ok(T.wallRadiusAt(desc, a0, y0, T.Budgets.High.hullLevels) == before, "[M1] " .. model.Name .. " wall radius independent of the last hull built")
+		ok(desc._course == nil, "[M1] no course state is left on the desc")
+	end
 	-- M5: cliff dressing hangs from the forged wall's soil band, or the catalog rim.
+	-- §56: crack crystals sit in their crack on the forged wall (CrystalVein in the
+	-- region's crack tint, Neon on the client), or on the catalog rim far away.
 	for _, it in ipairs(items) do
-		if it.class == "cliff" then
+		if it.class == "cliff" and it.crack then
+			ok(it.shape == "CrackCrystal" and it.tint == (T.Regions[desc.region].crack or "9DF3D7"), "[M2] crack crystal shape (crystals only) and region tint")
+			-- [M1] on every tier's wall, at the crystal's own placed height.
+			for _, key in ipairs(T.TIER_ORDER) do
+				local lv = T.Budgets[key].hullLevels
+				local x, y, z = T.cliffPosition(it, true, lv)
+				local r = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
+				ok(y < desc.top - 1.7 and y > desc.top - desc.drop - desc.wall, "[§56] " .. model.Name .. " crack crystal sits on the strata wall")
+				local want = T.wallRadiusAt(desc, it.angle, y - desc.top, lv)
+				ok(math.abs(r - want) <= 0.1, string.format("[M1] %s %s crack crystal on the wall face (%.3f)", model.Name, key, r - want))
+			end
+			local fx, _, fz = T.cliffPosition(it, false)
+			ok(math.abs(math.sqrt((fx - cx) ^ 2 + (fz - cz) ^ 2) - (desc.foundationRadius * T.ATTACH.farScale + 0.05)) < 0.05, "[§56] " .. model.Name .. " far: on the catalog cliff rim")
+		elseif it.class == "cliff" then
 			local x, _, z = T.cliffPosition(it, true)
 			local r = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
 			ok(math.abs(r - (R + T.ATTACH.near[1])) < 1e-6 and T.ATTACH.near[2] < -0.8 and T.ATTACH.near[1] < 0.6, "[M5] " .. model.Name .. " cliff piece hangs from the soil band under the lip")
@@ -342,6 +398,27 @@ for _, model in ipairs(islands) do
 	end
 end
 ok(worstHullDL <= 0.08, string.format("wall colour steps stay continuous (%.3f)", worstHullDL))
+-- §56: every region names a crack-crystal tint; the client lights crack crystals.
+for name, art in pairs(T.Regions) do ok(type(art.crack) == "string" and #art.crack == 6, "[§56] " .. name .. " crack tint") end
+ok(string.find(clientSource, 'if item.crack and shape == "CrackCrystal" then', 1, true) ~= nil and select(2, string.gsub(clientSource, "Enum.Material.Neon", "")) == 1,
+	"[M2] only CrackCrystal clones are Neon on the client")
+ok(crackTotal >= 8, "[§56] the world's walls carry crystal cracks (" .. crackTotal .. ")")
+ok(Catalog.shapes.CrackCrystal ~= nil and Catalog.shapes.CrackCrystal.kind == "cliff", "[M2] CrackCrystal is a terrain cliff shape")
+do -- [M2] crystals only: no stone backing (every face is a crystal shade).
+	local stone = {[19] = true, [20] = true, [21] = true}
+	local any = false
+	for _, f in ipairs(Catalog.shapes.CrackCrystal.faces) do if stone[f[4]] then any = true end end
+	ok(not any, "[M2] CrackCrystal has no stone backing")
+end
+-- [L2] absorbing a path across a crack drops its crystal (and the lip dressing there).
+do
+	local d = {radius = 60, center = {0, 0, 0}, obstacles = {}, drop = 4, wall = 12, seed = 7, name = "L2"}
+	local item = {crack = true, angle = 0}
+	ok(T.cliffStillClear(d, item), "[L2] a crack with no path nearby stays")
+	table.insert(d.obstacles, {kind = "path", cx = 59, cz = 0, x0 = 57, x1 = 61, z0 = -2, z1 = 2, hx = 2, hz = 2, round = 2})
+	ok(not T.cliffStillClear(d, item), "[L2] a path laid across the crack removes its crystal")
+	ok(string.find(clientSource, "desc._cracks = nil", 1, true) ~= nil and string.find(clientSource, "T.cliffStillClear(desc, item)", 1, true) ~= nil, "[L2] absorb re-derives cracks and re-checks cliff items")
+end
 -- M1: oriented footprints (a rotated plank and a disc).
 do
 	local plank = roblox.Instance.new("Part")

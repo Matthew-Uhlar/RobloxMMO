@@ -75,8 +75,28 @@ function rotation([rx,ry,rz]) {
 // Every primitive is closed and wound outward (right-hand rule: (b-a)x(c-a)
 // points out of the solid). Convex primitives fix each face against their own
 // centre; the rest flip as a whole when their signed volume is negative.
+// §56 (QC low): fairing (centripetal Catmull-Rom) may round a profile but must
+// not grow it: every faired lathe profile / tube path (with its radius) / loft
+// stays within FAIR_TOLERANCE of its authored bounds (relative to the authored
+// extent). Checked for every organic primitive; reported by tools and the build.
+const FAIR_TOLERANCE = .02, fairReport = [];
+const boundsOf = pts => { const k = pts[0].length, lo = Array(k).fill(Infinity), hi = Array(k).fill(-Infinity); for (const p of pts) for (let q = 0; q < k; q++) { lo[q] = Math.min(lo[q], p[q]); hi[q] = Math.max(hi[q], p[q]); } return [lo, hi]; };
+// §56 QC L4: measured per axis against that axis's own extent, floored at 10 %
+// of the largest extent (and 1 cm) so a flat axis does not divide by ~0.
+function fairGrowth(before, after) {
+  const [l0, h0] = boundsOf(before), [l1, h1] = boundsOf(after);
+  const big = Math.max(1e-6, ...h0.map((x, q) => x - l0[q]));
+  let worst = 0;
+  for (let q = 0; q < l0.length; q++) worst = Math.max(worst, Math.max(l0[q] - l1[q], h1[q] - h0[q]) / Math.max(h0[q] - l0[q], .1 * big, .01));
+  return worst;
+}
+// QC L4 self-test: a thin axis is judged against its own extent (2 mm on a 2 cm
+// axis is 10 %, not 0.2 % of the shape).
+if (fairGrowth([[0, 0], [1, .1]], [[0, 0], [1, .12]]) < .15) throw new Error('fairGrowth must measure each axis against its own extent');
 function shape(name, build, store = shapes, precision = 10000, organic = false) {
   const vertices=[], faces=[];
+  let fairMax=0;
+  const fairNote=(prim,g)=>{if(g>1e-9){fairReport.push({name,prim,growth:g,call:calls.length});fairMax=Math.max(fairMax,g)}};
   const stack=[];
   const v = p => {
     for(let i=stack.length-1;i>=0;i--)p=stack[i](p);
@@ -189,7 +209,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
     let src=profile.map((_,i)=>i);
     if(organic){
       n=Math.max(n,16);even=true;
-      const f=OK.fair(profile,turn);profile=f.points;src=f.src;
+      const f=OK.fair(profile,turn);fairNote('lathe',fairGrowth(profile,f.points));profile=f.points;src=f.src;
       const corner=(at,toward,sign)=>{
         const P=profile[at],Q=profile[toward],d=[Q[0]-P[0],Q[1]-P[1]],l=Math.hypot(...d)||1;
         if(P[0]*bevel<.006)return null;
@@ -281,6 +301,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
     if(organic){
       n=Math.max(n,16);
       const f=closed?{points:points.map((p,i)=>[...p,rad[i]]),src:points.map((_,i)=>i)}:OK.fair(points.map((p,i)=>[...p,rad[i]]),turn,{dims:4});
+      if(!closed){const sw=q=>q.flatMap(p=>[[p[0]-p[3],p[1]-p[3],p[2]-p[3]],[p[0]+p[3],p[1]+p[3],p[2]+p[3]]]);fairNote('tube',fairGrowth(sw(points.map((p,i)=>[...p,rad[i]])),sw(f.points)))}
       points=f.points.map(p=>p.slice(0,3));rad=f.points.map(p=>Math.max(p[3],.004));src=f.src;
       // Rounded rim: rings from (end, r - b) out to (end + b along the tube, r).
       const corner=(at,toward)=>{
@@ -346,6 +367,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
           out.push({z,points:pts});src.push(s+t);
         }
       }
+      {const pts=secs=>secs.flatMap(({z,points})=>points.map(([x,y])=>[x,y,z]));fairNote('loft',fairGrowth(pts(sections),pts(out)))}
       sections=out;srcS=src.map(x=>Math.floor(x+1e-9));
     }
     if(organic&&sections.length>1){
@@ -397,7 +419,7 @@ function shape(name, build, store = shapes, precision = 10000, organic = false) 
   };
   build({loft:logged('loft',solid(loft)),box:logged('box',convex(box)),bevelBox:logged('bevelBox',convex(bevelBox)),spindle:logged('spindle',convex(spindle)),jewel:logged('jewel',convex(jewel)),ring:logged('ring',solid(ring)),lathe:logged('lathe',solid(lathe)),prism:logged('prism',solid(prism)),
     slab:logged('slab',convex(slab)),blob:logged('blob',solid(blob)),tube:logged('tube',solid(tube)),group});
-  store[name]={vertices,faces,calls};
+  store[name]={vertices,faces,calls,fair:Math.round(fairMax*1e5)/1e5};
 }
 // Deterministic pseudo-random jitter (no Math.random: output must be stable).
 const hash=(a,b,seed)=>{
@@ -726,7 +748,7 @@ require('./world-organic-shapes.cjs')({world,C,PI,hash}); // §55 organic re-aut
 function creature(name,meta,build){
   if(shapes[name]||worldShapes[name]||creatureShapes[name])throw new Error(`Duplicate shape name ${name}`);
   if(!CREATURE_TRIANGLE_RANGE[meta.kind])throw new Error(`${name}: unknown creature kind ${meta.kind}`);
-  shape(name,build,creatureShapes,1000,false);creatureMeta[name]=meta; // §55: creatures keep their §48 build (organic baseline) until re-authored
+  shape(name,build,creatureShapes,1000,true);creatureMeta[name]=meta; // §56: creatures are organic (strict bar) within their rig budgets
 }
 const creatureKit=require('./creature-shapes.cjs')({creature,C,PI,hash,jitterOf});
 // NPC outfits (§52): forged on each client by npc.client.lua through the
@@ -899,6 +921,8 @@ for(const [name,data] of Object.entries(terrainShapes)){
   if(om.sharp>ORGANIC_SHARP)rangeErrors.push(`${name} sharp edges ${(om.sharp*100).toFixed(1)}% > ${ORGANIC_SHARP*100}%`);
   rangeErrors.push(...subdivisionErrors(name,data,terrainMeta[name]));
 }
+// §56: fairing never grows a primitive beyond FAIR_TOLERANCE of its authored bounds.
+for(const r of fairReport)if(r.growth>FAIR_TOLERANCE)rangeErrors.push(`${r.name}: faired ${r.prim} (call ${r.call}) grows ${(r.growth*100).toFixed(2)}% beyond its authored bounds (limit ${FAIR_TOLERANCE*100}%)`);
 // Every rig names authored shapes only.
 for(const [kind,r] of Object.entries(creatureKit.rigs)){
   for(const seg of [{shape:r.core},...r.segs])if(!creatureShapes[seg.shape]||!['creature','pet','limb'].includes(creatureMeta[seg.shape].kind))throw new Error(`rig ${kind} names unknown shape ${seg.shape}`);
@@ -912,7 +936,7 @@ for(const [name,data] of [...Object.entries(shapes),...Object.entries(worldShape
   if(!palette[shade-1])throw new Error(`${name} uses unknown shade ${shade}`);
 }
 // Tooling hook (survey / diagnostic scripts; unused by the build).
-if(global.__aetherShapes)global.__aetherShapes({shapes,worldShapes,worldMeta,creatureShapes,creatureMeta,outfitShapes,outfitMeta,terrainShapes,terrainMeta,palette,rigs:creatureKit.rigs});
+if(global.__aetherShapes)global.__aetherShapes({shapes,worldShapes,worldMeta,creatureShapes,creatureMeta,outfitShapes,outfitMeta,terrainShapes,terrainMeta,palette,rigs:creatureKit.rigs,fairReport});
 if(global.__aetherShapesOnly)return;
 const iconShapeLua = `
 -- Item icon art: Catalog.iconShape(itemDef) -> shape name for an AetherData item.
@@ -1245,7 +1269,7 @@ return {palette=palette,families=${FAMILY_LUA},shapes=shapes,drop=drop,tintIndex
 // subdivision and size) and the colour families, for the mesh suites and renderers.
 const callLog={};
 for(const [cat,store,meta] of [['world',worldShapes,worldMeta],['creature',creatureShapes,creatureMeta],['outfit',outfitShapes,outfitMeta],['terrain',terrainShapes,terrainMeta]])
-  for(const [name,data] of Object.entries(store))callLog[name]={catalog:cat,kind:meta[name].kind,maxScale:meta[name].maxScale||1,calls:data.calls};
+  for(const [name,data] of Object.entries(store))callLog[name]={catalog:cat,kind:meta[name].kind,maxScale:meta[name].maxScale||1,fair:data.fair||0,calls:data.calls};
 fs.writeFileSync('art/ShapeCalls.json',JSON.stringify({families:FAMILY,shapes:callLog}));
 fs.writeFileSync('art/AetherPalette.mtl',palette.map((hex,i)=>`newmtl Shade${i+1}\nKd ${[0,2,4].map(n=>parseInt(hex.slice(n,n+2),16)/255).join(' ')}`).join('\n'));
 fs.writeFileSync('art/PropCatalog.lua','-- Generated by art/generate-props.cjs; shared original geometry.\nlocal palette='+luaTable(palette)+'\nlocal shapes={}\n'+entries+'\n'+iconShapeLua);

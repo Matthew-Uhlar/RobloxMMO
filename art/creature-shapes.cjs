@@ -1,8 +1,9 @@
-// Creatures (docs/DEPTH-CONTRACT.md §48): every monster, slayer / lair / raid /
-// world boss, dungeon guardian, Siege creature and pet companion is drawn by
-// creatures.client.lua from forged meshes authored here, never from blocks.
-// Loaded by art/generate-props.cjs; output goes to art/CreatureCatalog.lua
-// (ReplicatedStorage.AetherCreatureArt, its own download) plus one OBJ each.
+// Creatures (docs/DEPTH-CONTRACT.md §48, §56): every monster, slayer / lair /
+// raid / world boss, dungeon guardian, Siege creature and pet companion is
+// drawn by creatures.client.lua from forged meshes authored here, never from
+// blocks. Loaded by art/generate-props.cjs; output goes to
+// art/CreatureCatalog.lua (ReplicatedStorage.AetherCreatureArt, its own
+// download) plus one OBJ each.
 //
 // Frame ("rig space"): studs at creature scale 1, +Y up, the face looks down
 // -Z, the origin is the combat Root's centre and the ground is y = -hip (the
@@ -17,20 +18,37 @@
 // and fins, symmetric about their own plane), 'yaw' 180 degrees about Y (arms
 // and claws that are symmetric front to back).
 //
-// Every surface is a smooth-shaded lathe, loft, tube or subdivided ellipsoid
-// (crease 42-50 degrees, >= 10 segments): no boxes, prisms or facets. Dark sockets mark the
-// eyes; the client seats small Neon glow balls in them (glow list), so eyes,
-// cores and rune seams bloom. Region palettes come from the tint (the
-// creature's AetherData colour): backs take the dark tint, bellies the light
-// one, horns / claws / bone and glass stay fixed.
+// §56 organic re-authoring: creatures are organic shapes (the §55 kit: faired
+// profiles, rounded rims, >= 16 segments, blobs subdivided twice) held to the
+// strict bar (98 % of the area's corner normals within 15 degrees, <= 2 % of
+// shared edges over 35 degrees) inside the §48 rig budgets. The budget is
+// spent per shape: the big forms (bodies, heads, shells) are faired at 16-26
+// degrees a level on 16-28 segments, small details (eyes, claws, rivets, gems,
+// fins) are explicit pointed / domed profiles at <= 30 degrees a level with no
+// extra fairing (they are a small share of the area), horn and claw tips stay
+// open at a few millimetres (no cap fan), and surface detail (bands, spots,
+// seams, scales) is colour, not geometry. Dark sockets mark the eyes; the
+// client seats small Neon glow balls in them (glow list), so eyes, cores and
+// rune seams bloom. Region palettes come from the tint (the creature's
+// AetherData colour): backs take the dark tint, bellies the light one, horns /
+// claws / bone and glass stay fixed.
 'use strict';
-module.exports = ({ creature, C, PI, hash }) => {
+const OK = require('./organic-kit.cjs');
+module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
   const { TINT: T, TINT_DARK: TD, TINT_LIGHT: TL } = C;
   const rigs = {};
-  // Smoothing creases. Every ring, tube and loft in this file has >= 10
-  // segments (36 degrees), so 360 / n stays under every crease below: no
-  // surface reads as faceted (QC H4; verify-mesh measures the hard edges).
+  // Smoothing creases (every ring, tube and loft has >= 16 segments).
   const ORG = 50, HARD = 42, GLASS = 44;
+  const DEG = PI / 180;
+  // §56 lean organic defaults: cores and pets (big, mostly gentle forms) fair
+  // at <= 22 degrees a level, limbs and overlays (tight bends at unit size)
+  // at 16; rounded rims take three levels (30 degrees each).
+  const FINE = 30 * DEG;
+  const lean = (kit, turn) => ({ ...kit,
+    lathe: (p, o = {}) => kit.lathe(p, { turn, capSteps: 3, ...o }),
+    tube: (pts, r, o = {}) => kit.tube(pts, r, { turn, capSteps: 3, ...o }),
+    loft: (s, o = {}) => kit.loft(s, { turn, capSteps: 3, ...o }) });
+  const creature = (name, meta, build) => creatureRaw(name, meta, kit => build(lean(kit, (meta.kind === 'limb' || meta.kind === 'overlay' ? 16 : 22) * DEG)));
 
   // -------------------------------------------------------------------------
   // Helpers. Only smooth primitives are used here: lathes, tubes, lofts and
@@ -51,41 +69,59 @@ module.exports = ({ creature, C, PI, hash }) => {
   };
   // Ring bands for upright lathes and tubes: colour by level / ring index.
   const bands = (...cols) => level => cols[Math.max(0, Math.min(cols.length - 1, level))];
-  // Countershaded ellipsoid by face-centre height.
-  const ell = (kit, x, y, z, rx, ry, rz, col = [TD, T, TL], sub = 2, extra = {}) =>
-    kit.blob(x, y, z, rx, ry, rz, { sub, ...extra,
-      color: Array.isArray(col) ? (n, m) => m[1] > ry * .42 ? col[0] : m[1] < -ry * .38 ? col[2] : col[1] : () => col });
-  // Tapered horn / claw / tooth along a polyline (n >= 10 around).
-  const horn = (kit, pts, r, color = C.HORN, n = 10) => {
+  // Countershaded ellipsoid by face-centre height. Big masses are subdivided
+  // icospheres (sub >= 2); small ones (under half a stud) are lathe
+  // ellipsoids, 20 around and 18 degrees a level (`lo`: tiny details, 16
+  // around and 22.5 degrees).
+  const ell = (kit, x, y, z, rx, ry, rz, col = [TD, T, TL], sub = 2, extra = {}) => {
+    const pick = Array.isArray(col) ? h => h > .42 ? col[0] : h < -.38 ? col[2] : col[1] : () => col;
+    if (Math.max(rx, ry, rz) >= .5 && sub >= 2) return kit.blob(x, y, z, rx, ry, rz, { sub, ...extra, color: (nrm, ctr, f) => pick(ctr[1] / ry) });
+    const lo = extra.lo;
+    kit.group({ pos: [x, y, z] }, () => kit.lathe(OK.ellipsoid(rx, 0, ry, ry, lo ? 4 : 5), { n: lo ? 16 : 20, sz: rz / rx, turn: PI, color: (l, i, c) => pick(c[1] / ry) }));
+  };
+  // Tapered horn / claw / tooth along a polyline (16 around). The root sits
+  // inside its host (open); the tip closes at a few millimetres (open, no fan).
+  const horn = (kit, pts, r, color = C.HORN, n = 16, turn) => {
     const m = pts.length;
-    kit.tube(pts, i => Math.max(.018, r * (1 - i / (m - 1)) ** .85), { n, color });
+    kit.tube(pts, i => Math.max(.012, r * (1 - i / (m - 1)) ** .85), { n, color, capStart: false, capEnd: false, turn: turn ?? (r >= .12 ? 18 * DEG : r >= .08 ? 22 * DEG : FINE) });
   };
-  // Smooth bipyramid gem / rivet head (n = 10).
+  // Tooth / spine / thorn: a straight cone (one band), open millimetre tip.
+  const tooth = (kit, a, b, r, color = C.BONE) => kit.tube([a, b], [r, .012], { n: 16, color, capStart: false, capEnd: false, turn: PI });
+  // Smooth spindle gem / stud (pointed both ends, 22.5 degrees a level).
   const gem = (kit, x, y, z, r, h, color, rot = [0, 0, 0]) =>
-    kit.group({ pos: [x, y, z], rot }, () => kit.lathe([[0, -h], [r, 0], [0, h]], { n: 10, color }));
-  // Domed rivet facing local -Z of `rot`.
+    kit.group({ pos: [x, y, z], rot }, () => kit.lathe(OK.spindleProfile(r, -h, 0, h, 4), { n: 16, color, turn: PI }));
+  // Domed stud / set gem along local +Y of `rot` (its foot sits in the surface;
+  // rot [0, -a, -PI / 2] faces it outward at angle a around Y).
+  const stud = (kit, x, y, z, r, h, color, rot = [0, 0, 0], steps = 5) =>
+    kit.group({ pos: [x, y, z], rot }, () => kit.lathe([[r, -h * .3], ...OK.dome(r, 0, h, steps)], { n: 20, color, turn: PI }));
+  // Domed rivet facing local -Z of `rot` (its open foot sits in the plate).
   const rivet = (kit, x, y, z, r, color, yaw = 0, pitch = 0) =>
-    kit.group({ pos: [x, y, z], rot: [-PI / 2 + pitch, yaw, 0] }, () => kit.lathe([[r, 0], [r * .72, r * .42], [0, r * .6]], { n: 10, color, capStart: true }));
-  // Eye: a dark socket and a domed glassy iris; the client adds the Neon glow.
-  const eye = (kit, x, y, z, r, iris = C.GLINT) => {
-    ell(kit, x, y, z, r * 1.25, r, r * .9, C.SOCKET, 1);
-    along(kit, [x, y, z - r * .5], [[r * .62, 0], [r * .45, r * .26], [0, r * .37]], { n: 10, color: iris, capStart: true });
-  };
+    kit.group({ pos: [x, y, z], rot: [-PI / 2 + pitch, yaw, 0] }, () => kit.lathe([[r, -r * .2], [r * .96, r * .14], [r * .8, r * .38], [r * .5, r * .55], [0, r * .62]], { n: 16, color, turn: PI }));
+  // Eye: a domed lens set into the head (its foot sits inside), dark socket
+  // rim, glassy iris in front; the client adds the Neon glow.
+  const eye = (kit, x, y, z, r, iris = C.GLINT) =>
+    along(kit, [x, y, z - r * .25], [[r * 1.15, -r * .45], ...OK.dome(r, 0, r * .62, 3)], { n: 16, sx: 1.1, turn: PI, color: l => l >= 2 ? iris : C.SOCKET });
   const eyes = (kit, x, y, z, r, iris) => { eye(kit, -x, y, z, r, iris); eye(kit, x, y, z, r, iris) };
   const glowEyes = (x, y, z, r, color) => [{ kind: 'eye', at: [-x, y, z - r * .55], r: r * .62, color }, { kind: 'eye', at: [x, y, z - r * .55], r: r * .62, color }];
-  // Lofted, cambered blade with real thickness (fins, petals, feathers, crown
-  // spikes, swords): the span runs along local +Y from `pos`, the chord along
-  // X, the (lens) thickness along Z. `cols` colours by section from the root.
-  const blade = (kit, { pos = [0, 0, 0], rot = [0, 0, 0], len = 1, w = .4, th = .06, tip = .04, steps = 4, m = 10, belly = .3,
-    sweep = 0, camber = 0, cols = [T] }) =>
-    kit.group({ pos, rot }, () => kit.group({ rot: [-PI / 2, 0, 0] }, () => kit.loft(
-      Array.from({ length: steps + 1 }, (_, s) => {
-        const t = s / steps;
-        const prof = t < belly ? .5 + .5 * Math.sin(t / belly * PI / 2) : 1 - (1 - tip) * ((t - belly) / (1 - belly)) ** 1.25;
-        const wt = Math.max(w * prof, .014), tt = Math.max(th * Math.sqrt(prof), .007);
-        const ox = sweep * t * t, oy = camber * Math.sin(PI * t);
-        return { z: t * len, points: Array.from({ length: m }, (_, k) => { const a = k * 2 * PI / m; return [ox + Math.cos(a) * wt / 2, oy + Math.sin(a) * tt] }) };
-      }), { color: s => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(s * cols.length / (steps + 1))))] })));
+  // Thin sections (§56): a stadium (rounded-end) section, half-length h and
+  // half-thickness t, 20 points with the normal turning 22.5 degrees a point
+  // (kArc 6: 28 points, 15 degrees, for blades that are a big share of a shape)
+  // around the rounded ends (a lens sampled by normal angle would crowd its
+  // points into the millimetre-packed edge).
+  const stadium = (h, t, cx = 0, cy = 0, kArc = 4) => { t = Math.max(.012, t); return OK.roundRect(Math.max(h, t * 1.6), t, t, { kArc, kW: 2, cx, cy }); };
+  // Cambered blade with real thickness (fins, petals, feathers, crown spikes,
+  // plates): a loft of stadium sections, the span along local +Y from `pos`,
+  // the chord along X and the thickness (th each side) along Z; sweep bends
+  // the span toward +X, camber toward +Z. The root sits in its host and the
+  // narrow tip stays open (no cap fan). `cols` colours by section from the root.
+  const blade = (kit, { pos = [0, 0, 0], rot = [0, 0, 0], len = 1, w = .4, th = .06, tip = .04, belly = .3, sweep = 0, camber = 0, cols = [T], capStart = false, k = 4, turn = 40 * DEG }) => {
+    const prof = t => t < belly ? .8 + .2 * Math.sin(t / belly * PI / 2) : 1 - (1 - tip) * ((t - belly) / (1 - belly)) ** 1.25;
+    const ts = len * w < .04 ? [0, belly, belly + (1 - belly) * .55, 1] : [0, belly, belly + (1 - belly) * .4, belly + (1 - belly) * .72, 1];
+    kit.group({ pos, rot }, () => kit.group({ rot: [-PI / 2, 0, 0] }, () => kit.loft(ts.map(t => {
+      const p = prof(t), tt = Math.max(.012, th * Math.sqrt(p));
+      return { z: t * len, points: stadium(Math.max(w / 2 * p, tt * 1.6), tt, sweep * t * t, camber * Math.sin(PI * t), k) };
+    }), { capStart, capEnd: false, turn, color: k => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(k * cols.length / ts.length)))] })));
+  };
   // A ridge of cambered plates / spines along the back (x = 0), leaning back.
   const spines = (kit, list, color = TL, th = .07) => {
     for (const [y, z, h, l, lean] of list)
@@ -93,308 +129,267 @@ module.exports = ({ creature, C, PI, hash }) => {
   };
   // Flat wing / membrane lofted along +X (span 0..1): chord from lead(t) to
   // trail(t) along Z, lens thickness th(t) symmetric about y = 0 (so a roll
-  // mirror reuses it). `cols` colours by span section.
-  const membrane = (kit, { lead, trail, th = () => .03, steps = 10, m = 10, cols = [T], x0 = 0, x1 = 1 }) =>
+  // mirror reuses it), stadium sections; the root sits in the body and the
+  // tip stays open. `cols` colours by span section.
+  const membrane = (kit, { lead, trail, th = () => .03, steps = 10, cols = [T], x0 = 0, x1 = 1, capStart = false, turn = FINE }) =>
     kit.group({ rot: [0, PI / 2, 0] }, () => kit.loft(
       Array.from({ length: steps + 1 }, (_, s) => {
-        const t = s / steps, z0 = lead(t), z1 = trail(t), c = (z0 + z1) / 2, h = Math.max((z1 - z0) / 2, .012), tt = Math.max(th(t), .006);
-        return { z: x0 + (x1 - x0) * t, points: Array.from({ length: m }, (_, k) => { const a = k * 2 * PI / m; return [-(c + Math.cos(a) * h), Math.sin(a) * tt] }) };
-      }), { color: s => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(s * cols.length / (steps + 1))))] }));
-  // Torus (halos, rings): a lathe of a circle, n around, m around the tube.
-  const torus = (kit, { pos = [0, 0, 0], rot = [0, 0, 0], R = 1, r = .05, n = 36, m = 8, flat = 1, color = T }) =>
-    kit.group({ pos, rot }, () => kit.lathe(Array.from({ length: m + 1 }, (_, b) => { const a = b * 2 * PI / m; return [R + r * Math.cos(a), r * Math.sin(a) * flat] }), { n, color }));
+        const t = s / steps, z0 = lead(t), z1 = trail(t), c = (z0 + z1) / 2, tt = Math.max(th(t), .012), h = Math.max((z1 - z0) / 2, tt * 1.6);
+        return { z: x0 + (x1 - x0) * t, points: stadium(h, tt).map(([u, v]) => [-(c + u), v]) };
+      }), { capStart, capEnd: false, turn, color: s => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(s * cols.length / (steps + 1))))] }));
+  // Torus (halos, rings): a lathe of an elliptic section sampled by normal
+  // angle (m points around the tube), n around the ring.
+  const torus = (kit, { pos = [0, 0, 0], rot = [0, 0, 0], R = 1, r = .05, n = 24, m = 16, flat = 1, color = T }) => {
+    const sec = OK.section(r, r * flat, m);
+    kit.group({ pos, rot }, () => kit.lathe([...sec, sec[0]].map(([x, y]) => [R + x, y]), { n, color, turn: PI }));
+  };
   // Lofted rounded box (helms, sabatons, plates): sections along local +Z,
-  // superellipse cross-sections w x h; `shape(t)` scales [w, h, yOffset].
-  const roundBox = (kit, { pos = [0, 0, 0], rot = [0, 0, 0], len = 1, w = 1, h = 1, steps = 6, m = 16, ex = 2.6, shape = () => [1, 1, 0], cols = [T], capEnd = true }) =>
+  // superellipse cross-sections w x h sampled by normal angle (16 points);
+  // `shape(t)` scales [w, h, yOffset].
+  const roundBox = (kit, { pos = [0, 0, 0], rot = [0, 0, 0], len = 1, w = 1, h = 1, steps = 6, ex = 2.6, shape = () => [1, 1, 0], cols = [T], capStart = true, capEnd = true }) =>
     kit.group({ pos, rot }, () => kit.loft(
       Array.from({ length: steps + 1 }, (_, s) => {
         const t = s / steps, [sw, sh, oy] = shape(t);
-        return { z: t * len - len / 2, points: Array.from({ length: m }, (_, k) => {
-          const a = k * 2 * PI / m, c = Math.cos(a), sn = Math.sin(a);
-          return [Math.sign(c) * Math.abs(c) ** (2 / ex) * w * sw / 2, oy + Math.sign(sn) * Math.abs(sn) ** (2 / ex) * h * sh / 2];
-        }) };
-      }), { capEnd, color: s => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(s * cols.length / (steps + 1))))] }));
+        return { z: t * len - len / 2, points: OK.section(w * sw / 2, h * sh / 2, 16, ex, 0, 0, oy) };
+      }), { capStart, capEnd, color: s => cols[Math.max(0, Math.min(cols.length - 1, Math.floor(s * cols.length / (steps + 1))))] }));
   const rig = (kind, spec) => { rigs[kind] = spec; };
 
-  // Hoofed leg: muscled thigh, knee collar, slim cannon, fetlock tuft, hoof.
+  // Hoofed leg: muscled thigh banded at the knee, slim cannon, fetlock tuft, hoof.
   creature('HoofLeg', { smooth: ORG, tint: 'A0683D', kind: 'limb' }, kit => {
-    kit.tube([[0, .05, 0], [0, -.12, .03], [0, -.28, .04], [0, -.42, .02], [0, -.55, -.01], [0, -.68, -.03], [0, -.8, 0]], [.26, .25, .2, .15, .115, .1, .095], { n: 12, color: bands(TD, TD, T, T, T, T) });
-    kit.lathe([[.15, -.47], [.165, -.43], [.16, -.39], [.14, -.36]], { n: 12, color: TL });
-    ell(kit, 0, -.78, .02, .14, .08, .15, [T, TL, TL], 1);
-    kit.lathe([[.135, -1], [.142, -.96], [.135, -.9], [.11, -.85], [.09, -.82]], { n: 12, capStart: true, capEnd: true, color: bands(C.CLAW, C.HORN, C.HORN, C.HORN), capColor: C.CLAW });
+    kit.tube([[0, .05, 0], [0, -.12, .03], [0, -.28, .04], [0, -.42, .02], [0, -.55, -.01], [0, -.68, -.03], [0, -.84, 0]], [.26, .25, .2, .15, .12, .105, .1],
+      { n: 20, capStart: false, capEnd: false, color: bands(TD, TD, T, TL, T, T) });
+    kit.lathe([[0, -1], [.075, -.998], [.115, -.99], [.136, -.973], [.143, -.948], [.139, -.905], [.127, -.862], [.11, -.82]], { n: 18, turn: 20 * DEG, color: bands(C.CLAW, C.CLAW, C.HORN, C.HORN, C.HORN, C.HORN, C.HORN) });
   });
-  // Paw leg (digitigrade): thigh, hock bend, padded paw with three toes and claws.
+  // Paw leg (digitigrade): thigh, hock bend, padded paw with three claws.
   creature('PawLeg', { smooth: ORG, tint: '8A6A4A', kind: 'limb' }, kit => {
-    kit.tube([[0, .05, 0], [0, -.12, -.05], [0, -.28, -.07], [0, -.45, .03], [0, -.62, .08], [0, -.78, .08], [0, -.9, .02]], [.23, .22, .18, .13, .1, .092, .088], { n: 12, color: bands(TD, TD, T, T, T, T) });
-    ell(kit, 0, -.93, -.06, .135, .075, .17, [T, T, TL], 1);
-    for (const x of [-.075, 0, .075]) {
-      ell(kit, x, -.95, -.2, .05, .045, .055, TL, 1);
-      horn(kit, [[x, -.95, -.24], [x, -.97, -.29], [x, -.995, -.31]], .026, C.CLAW);
-    }
+    kit.tube([[0, .05, 0], [0, -.12, -.05], [0, -.28, -.07], [0, -.45, .03], [0, -.62, .08], [0, -.78, .08], [0, -.9, .02]], [.23, .22, .18, .13, .1, .092, .088],
+      { n: 20, capStart: false, capEnd: false, color: bands(TD, TD, T, T, T, T) });
+    ell(kit, 0, -.925, -.08, .15, .08, .2, [T, T, TL], 1);
+    for (const x of [-.07, 0, .07]) tooth(kit, [x, -.965, -.24], [x, -.99, -.33], .035, C.CLAW);
   });
-  // Clawed leg (reptile / hound): scaled thigh, armoured shin collars, splayed claws, a spur.
+  // Clawed leg (reptile / hound): scaled thigh with banded shin plates, splayed claws, a spur.
   creature('ClawLeg', { smooth: ORG, tint: '5E7C68', kind: 'limb' }, kit => {
-    kit.tube([[0, .06, 0], [0, -.1, -.08], [0, -.25, -.12], [0, -.42, -.06], [0, -.6, .03], [0, -.76, .05], [0, -.9, 0]], [.27, .25, .21, .15, .125, .11, .1], { n: 12, color: bands(TD, TD, T, T, T, T) });
-    for (const [y, z, r] of [[-.47, -.08, .15], [-.63, .0, .135]]) kit.group({ pos: [0, y, z], rot: [.2, 0, 0] }, () => kit.lathe([[r * .9, -.05], [r, -.02], [r, .02], [r * .85, .05]], { n: 12, color: TL }));
-    ell(kit, 0, -.93, -.06, .15, .07, .18, [TD, T, T], 1);
-    for (const a of [-.45, 0, .45]) kit.group({ pos: [Math.sin(a) * .1, -.95, -.18], rot: [0, a, 0] }, () => horn(kit, [[0, 0, 0], [0, -.015, -.08], [0, -.04, -.15], [0, -.055, -.19]], .04, C.CLAW));
-    horn(kit, [[0, -.5, .12], [0, -.45, .22], [0, -.36, .29]], .045, C.HORN);
+    kit.tube([[0, .06, 0], [0, -.1, -.08], [0, -.25, -.12], [0, -.42, -.06], [0, -.6, .03], [0, -.76, .05], [0, -.9, 0]], [.27, .25, .21, .15, .125, .11, .1],
+      { n: 20, capStart: false, capEnd: false, color: bands(TD, TD, T, TL, T, TL) });
+    ell(kit, 0, -.93, -.07, .16, .08, .2, [TD, T, T], 1);
+    for (const a of [-.5, 0, .5]) tooth(kit, [Math.sin(a) * .07, -.96, -.18], [Math.sin(a) * .16, -1.0, -.32], .045, C.CLAW);
+    tooth(kit, [0, -.5, .08], [0, -.4, .25], .05, C.HORN);
   });
-  // Arthropod leg: coxa out along +X, femur up and out, tibia down to a claw,
-  // with ring collars at every joint (n = 12) and two bristle spines.
+  // Arthropod leg: one jointed tube (coxa out along +X, femur up and out, a
+  // rounded knee, tibia down to a claw), banded at every joint.
   creature('ChitinLeg', { smooth: ORG, tint: '6B5240', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, 0], [.14, .06, 0], [.3, .16, 0], [.46, .27, 0], [.62, .32, 0]], [.115, .105, .095, .085, .08], { n: 12, color: bands(TD, T, T, T) });
-    kit.tube([[.66, .31, 0], [.76, .17, 0], [.85, -.05, 0], [.91, -.28, 0], [.95, -.5, 0], [.96, -.62, 0]], [.078, .072, .062, .052, .04, .032], { n: 12, color: bands(T, T, TL, TL, TL) });
-    for (const [x, y, r, rz] of [[.02, .01, .13, -.4], [.64, .32, .1, .3], [.92, -.33, .06, .1]])
-      kit.group({ pos: [x, y, 0], rot: [0, 0, rz - PI / 2] }, () => kit.lathe([[r * .9, -.03], [r, -.012], [r, .012], [r * .9, .03]], { n: 12, color: TD }));
-    horn(kit, [[.96, -.6, 0], [.965, -.7, 0], [.955, -.79, 0], [.94, -.86, 0]], .034, C.CLAW);
-    for (const t of [.25, .6]) horn(kit, [[.7 + t * .25, .25 - t * .8, 0], [.76 + t * .25, .27 - t * .8, 0], [.82 + t * .25, .31 - t * .8, 0]], .02, C.HORN);
+    kit.tube([[0, 0, 0], [.16, .07, 0], [.34, .18, 0], [.5, .28, 0], [.63, .3, 0], [.72, .22, 0], [.8, .06, 0], [.86, -.14, 0], [.91, -.36, 0], [.945, -.58, 0], [.955, -.74, 0], [.945, -.86, 0]],
+      [.12, .108, .098, .09, .085, .078, .07, .06, .05, .04, .03, .014], { n: 16, capStart: false, capEnd: false, color: bands(TD, T, T, TD, T, T, TL, TL, TD, C.CLAW, C.CLAW) });
+    horn(kit, [[.78, .1, 0], [.84, .14, 0], [.9, .17, 0]], .024, C.HORN);
   });
-  // Spider leg: tall knee arch, banded segments with joint collars, hooked tip.
+  // Spider leg: tall knee arch, banded segments, hooked tip (one jointed tube).
   creature('SpiderLeg', { smooth: ORG, tint: '3F3550', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, 0], [.12, .12, 0], [.25, .26, 0], [.4, .41, 0], [.55, .48, 0]], [.1, .095, .085, .075, .07], { n: 12, color: bands(T, T, TL, T) });
-    ell(kit, .58, .48, 0, .085, .085, .085, TD, 1);
-    kit.tube([[.6, .47, 0], [.68, .33, 0], [.76, .14, 0], [.84, -.07, 0], [.91, -.28, 0], [.96, -.46, 0], [.98, -.6, 0]], [.068, .064, .058, .05, .042, .032, .026], { n: 12, color: bands(TD, TD, TL, TD, TD, TL) });
-    for (const [x, y, r, rz] of [[.25, .26, .095, -.8], [.76, .14, .065, .35], [.91, -.28, .05, .3]])
-      kit.group({ pos: [x, y, 0], rot: [0, 0, rz - PI / 2] }, () => kit.lathe([[r * .9, -.025], [r, -.01], [r, .01], [r * .9, .025]], { n: 12, color: TL }));
-    horn(kit, [[.98, -.58, 0], [.99, -.7, 0], [.975, -.8, 0], [.95, -.86, 0]], .028, C.CLAW);
+    kit.tube([[0, 0, 0], [.12, .12, 0], [.25, .26, 0], [.4, .41, 0], [.52, .48, 0], [.6, .46, 0], [.68, .33, 0], [.76, .14, 0], [.84, -.07, 0], [.91, -.28, 0], [.96, -.46, 0], [.98, -.62, 0], [.975, -.76, 0], [.95, -.86, 0]],
+      [.1, .095, .085, .078, .074, .07, .064, .058, .05, .042, .034, .028, .02, .012], { n: 16, capStart: false, capEnd: false, color: bands(T, T, TL, T, TD, TD, TD, TL, TD, TD, TL, C.CLAW, C.CLAW) });
   });
-  // Root leg (plants): a twisting, knotted root that splits into rootlets.
+  // Root leg (plants): a twisting, knotted root that splits into rootlets, a leaf.
   creature('RootLeg', { smooth: ORG, tint: '5B4636', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, 0], [.09, -.1, .03], [.18, -.2, .05], [.3, -.34, .0], [.4, -.48, -.04], [.48, -.64, -.01], [.55, -.8, .02], [.6, -.97, 0]], [.16, .15, .135, .12, .1, .085, .07, .05],
-      { n: 12, color: bands(C.BARK_DARK, C.BARK, C.BARK, C.BARK_DARK, C.BARK, C.BARK, C.BARK_DARK), jitter: (i, k) => 1 + (hash(i, k, 71) - .5) * .18 });
-    for (const a of [-.6, .6]) kit.group({ pos: [.5, -.72, 0], rot: [0, a, -.4] }, () => horn(kit, [[0, 0, 0], [.05, -.08, 0], [.09, -.18, 0], [.12, -.27, 0]], .045, C.BARK_DARK));
-    for (const [x, y, z, a] of [[.15, -.17, .1, .7], [.38, -.44, -.08, -.6]]) blade(kit, { pos: [x, y, z], rot: [0, a, -.9], len: .2, w: .1, th: .015, cols: [C.LEAF_DARK, C.LEAF] });
+    kit.tube([[0, 0, 0], [.09, -.1, .03], [.18, -.2, .05], [.3, -.34, .0], [.4, -.48, -.04], [.48, -.64, -.01], [.55, -.8, .02], [.6, -.97, 0]], [.16, .15, .135, .12, .1, .085, .07, .04],
+      { n: 18, capStart: false, capEnd: false, color: bands(C.BARK_DARK, C.BARK, C.BARK, C.BARK_DARK, C.BARK, C.BARK, C.BARK_DARK) });
+    for (const a of [-.6, .6]) kit.group({ pos: [.5, -.72, 0], rot: [0, a, -.4] }, () => horn(kit, [[0, 0, 0], [.05, -.08, 0], [.09, -.18, 0], [.12, -.27, 0]], .05, C.BARK_DARK));
+    blade(kit, { pos: [.15, -.17, .1], rot: [0, .7, -.9], len: .24, w: .12, th: .025, cols: [C.LEAF_DARK, C.LEAF] });
   });
   // Vine arm (thornling): a coiling vine with thorns and a cambered leaf tip.
   creature('VineArm', { smooth: ORG, tint: '6BAF5A', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, 0], [.04, -.12, -.03], [.05, -.25, -.07], [.03, -.4, -.11], [.05, -.55, -.1], [.08, -.7, -.07], [.05, -.82, -.03], [.02, -.9, 0]], [.1, .095, .088, .078, .068, .056, .045, .035], { n: 12, color: bands(TD, TD, T) });
-    for (const t of [.2, .4, .6, .78]) horn(kit, [[.05, -t * 1.05, -.06], [.11, -t * 1.05 + .02, -.1], [.16, -t * 1.05 + .04, -.12], [.2, -t * 1.05 + .06, -.13]], .03, C.BONE);
-    blade(kit, { pos: [.02, -.9, 0], rot: [0, 0, PI], len: .38, w: .22, th: .025, camber: .04, cols: [T, TL] });
+    kit.tube([[0, 0, 0], [.04, -.12, -.03], [.05, -.25, -.07], [.03, -.4, -.11], [.05, -.55, -.1], [.08, -.7, -.07], [.05, -.82, -.03], [.02, -.92, 0]], [.1, .095, .088, .078, .068, .056, .045, .035],
+      { n: 18, capStart: false, capEnd: false, color: bands(TD, TD, T) });
+    for (const t of [.25, .5, .75]) tooth(kit, [.05, -t * 1.05, -.06], [.17, -t * 1.05 + .05, -.13], .032, C.BONE);
+    blade(kit, { pos: [.02, -.88, 0], rot: [0, 0, PI], len: .4, w: .26, th: .03, camber: .012, k: 6, turn: FINE, cols: [T, TL] });
   });
-  // Bushy tail (fur): fluffy tapered lathe with tufted bands and a pale tip.
+  // Bushy tail (fur): fluffy tapered lathe, tufted bands and a pale tip.
   creature('FurTail', { smooth: ORG, tint: 'C98D4F', kind: 'limb' }, kit => {
-    kit.group({ rot: [PI / 2 - .35, 0, 0] }, () => kit.lathe([[.06, 0], [.12, .08], [.17, .18], [.21, .3], [.22, .42], [.215, .55], [.2, .68], [.16, .8], [.11, .9], [.05, .97], [0, 1]], {
-      n: 16, color: bands(TD, T, T, T, T, T, T, C.FUR, C.FUR, C.FUR), jitter: (l, i) => l > 1 && l < 9 ? 1 + Math.sin(i * 2.3 + l * 1.7) * .07 : 1 }));
+    kit.group({ rot: [PI / 2 - .35, 0, 0] }, () => kit.lathe([[0, -.04], [.08, .01], [.14, .08], [.19, .18], [.215, .3], [.22, .42], [.215, .55], [.2, .68], [.165, .79], [.12, .88], [.065, .955], [0, 1]], {
+      n: 16, color: bands(TD, TD, T, T, T, T, T, T, C.FUR, C.FUR, C.FUR) }));
   });
-  // Scaled tail: segmented, tapering, with a cambered spine row and a barb.
+  // Scaled tail: tapering, a cambered spine row and a barb.
   creature('ScaleTail', { smooth: ORG, tint: '5E7C68', kind: 'limb' }, kit => {
-    kit.group({ rot: [PI / 2, 0, 0] }, () => kit.lathe([[.2, 0], [.205, .08], [.195, .16], [.18, .26], [.165, .36], [.145, .46], [.125, .56], [.1, .67], [.075, .78], [.05, .88], [.03, .95], [0, 1]], {
-      n: 16, sx: 1, sz: .9, color: (l, i, p) => { const s = p[2] / (Math.hypot(p[0], p[2]) || 1); return s < -.45 ? TD : s > .5 ? TL : T } }));
-    for (let s = 0; s < 5; s++) blade(kit, { pos: [0, (.19 - s * .03) * .85, .1 + s * .17], rot: [-.9, 0, 0], len: .12 - s * .012, w: .09, th: .02, cols: [C.HORN] });
-    kit.group({ pos: [0, 0, .98], rot: [PI / 2, 0, 0] }, () => kit.lathe([[.05, 0], [.085, .05], [.08, .1], [.04, .18], [0, .24]], { n: 12, sx: .45, color: C.HORN, capStart: true }));
+    kit.group({ rot: [PI / 2, 0, 0] }, () => kit.lathe([[.2, 0], [.205, .08], [.195, .16], [.18, .26], [.165, .36], [.145, .46], [.125, .56], [.1, .67], [.075, .78], [.055, .87], [.058, .93], [.072, .99], [.075, 1.05], [.06, 1.12], [.035, 1.18], [0, 1.23]], {
+      n: 18, sz: .9, color: (l, i, p) => { if (l >= 10) return C.HORN; const s = p[2] / (Math.hypot(p[0], p[2]) || 1); return s < -.45 ? TD : s > .5 ? TL : T } }));
+    for (let s = 0; s < 4; s++) { const z = .1 + s * .2, y = (.19 - s * .035) * .82; tooth(kit, [0, y - .03, z], [0, y + .09 - s * .012, z + .08], .045, C.HORN) }
   });
   // Fish tail: tapering body section and a forked, cambered fluke.
   creature('FishTail', { smooth: ORG, tint: '4F8FBF', kind: 'limb' }, kit => {
-    kit.group({ rot: [PI / 2, 0, 0] }, () => kit.lathe([[.42, 0], [.41, .1], [.38, .2], [.33, .32], [.26, .45], [.19, .57], [.13, .67], [.1, .74], [.09, .78]], {
-      n: 16, sz: 1.15, capEnd: true, color: (l, i, p) => { const s = p[2] / (Math.hypot(p[0], p[2]) || 1); return s < -.4 ? TD : s > .5 ? TL : T } }));
-    for (const s of [-1, 1]) blade(kit, { pos: [0, s * .04, .72], rot: [s > 0 ? -.85 : -(PI - .85), PI / 2, 0], len: .62, w: .34, th: .035, belly: .45, sweep: .12, cols: [T, TL, TL] });
-    blade(kit, { pos: [0, .3, .2], rot: [-.7, PI / 2, 0], len: .32, w: .28, th: .03, cols: [TL] });
+    kit.group({ rot: [PI / 2, 0, 0] }, () => kit.lathe([[.42, 0], [.41, .1], [.38, .2], [.33, .32], [.26, .45], [.19, .57], [.13, .67], [.1, .74], [.06, .79], [0, .82]], {
+      n: 18, sz: 1.15, color: (l, i, p) => { const s = p[2] / (Math.hypot(p[0], p[2]) || 1); return s < -.4 ? TD : s > .5 ? TL : T } }));
+    for (const s of [-1, 1]) blade(kit, { pos: [0, s * .04, .7], rot: [s > 0 ? -.85 : -(PI - .85), PI / 2, 0], len: .62, w: .34, th: .04, belly: .45, sweep: .12, cols: [T, TL, TL] });
+    blade(kit, { pos: [0, .3, .2], rot: [-.7, PI / 2, 0], len: .32, w: .28, th: .035, cols: [TL] });
   });
-  // Feather wing: arm bone, lofted covert membrane and seven cambered primaries.
+  // Feather wing: arm bone and a lofted feather membrane, broad at the
+  // secondaries and scalloped along the trailing edge out to the primaries' tip.
   creature('FeatherWing', { smooth: ORG, tint: '7B8CDE', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, -.12], [.15, 0, -.18], [.32, 0, -.2], [.5, 0, -.17], [.7, 0, -.1], [.92, 0, .02]], [.07, .066, .058, .048, .036, .022], { n: 12, color: TD });
-    membrane(kit, { lead: t => -.2 + t * .1, trail: t => .22 - t * .12, th: t => .035 * (1 - t * .6), x1: .82, cols: [TD, T, T, TL] });
-    for (let f = 0; f < 7; f++) {
-      const x = .3 + f * .095, l = .32 + f * .05 - (f > 4 ? (f - 4) * .1 : 0);
-      blade(kit, { pos: [x, 0, -.04], rot: [PI / 2, -.18 - f * .06, 0], len: l, w: .1, th: .018, tip: .25, belly: .2, cols: [T, f > 3 ? TL : T] });
-    }
+    kit.tube([[0, 0, -.12], [.15, 0, -.18], [.32, 0, -.2], [.5, 0, -.17], [.7, 0, -.1], [.9, 0, .0]], [.07, .066, .058, .048, .036, .024], { n: 16, capStart: false, capEnd: false, color: TD });
+    membrane(kit, { lead: t => -.2 + t * .14 + .1 * t * t, trail: t => .26 + .34 * Math.sin(t * PI * .85) * (1 - .55 * t) + .03 * (1 - Math.cos(t * PI * 6)) * t,
+      th: t => .028 * (1 - t * .55), steps: 12, x1: 1.12, cols: [TD, T, T, T, TL, TL] });
   });
-  // Glass wing (sprites): two veined crystal lobes on a root knuckle.
+  // Glass wing (sprites): two crystal lobes on a root knuckle.
   creature('GlassWing', { smooth: GLASS, tint: 'A8DADC', kind: 'limb' }, kit => {
-    ell(kit, .04, 0, 0, .07, .07, .07, TL, 1);
-    membrane(kit, { lead: t => -.05 - Math.sin(t * PI) * .38, trail: t => .0 + Math.sin(t * PI * .9) * .05, th: t => .022 * (1 - t * .5), cols: [TL, C.ICE, C.ICE] });
-    membrane(kit, { lead: t => .02, trail: t => .06 + Math.sin(t * PI) * .36, th: t => .02, x1: .6, cols: [TL, C.ICE] });
-    for (const [a, l] of [[-.32, .85], [-.12, .7], [.35, .5]]) kit.group({ rot: [0, a, 0] }, () => kit.tube([[0, 0, 0], [l * .35, 0, 0], [l * .7, 0, 0], [l, 0, 0]], [.018, .016, .013, .01], { n: 10, color: TL }));
+    ell(kit, .04, 0, 0, .08, .08, .08, TL, 1);
+    membrane(kit, { lead: t => -.05 - Math.sin(t * PI) * .38, trail: t => .0 + Math.sin(t * PI * .9) * .05, th: t => .016 * (1 - t * .4), steps: 12, cols: [TL, C.ICE, C.ICE] });
+    membrane(kit, { lead: t => .02, trail: t => .06 + Math.sin(t * PI) * .36, th: t => .015, x1: .6, steps: 9, cols: [TL, C.ICE] });
   });
-  // Drake wing: arm and three finger bones (n = 12), a scalloped membrane
-  // between them (lofted, thin at the trailing edge), a thumb claw.
+  // Drake wing: arm and three finger bones, a scalloped membrane between them
+  // (lofted, thin at the trailing edge), a thumb claw.
   creature('DrakeWing', { smooth: ORG, tint: '8E7CF0', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, 0], [.12, .03, -.04], [.25, .05, -.07], [.38, .06, -.09], [.46, .06, -.1]], [.1, .092, .082, .074, .07], { n: 12, color: TD });
-    ell(kit, .46, .06, -.1, .07, .07, .07, TD, 1);
+    kit.tube([[0, 0, 0], [.12, .03, -.04], [.25, .05, -.07], [.38, .06, -.09], [.5, .06, -.1]], [.1, .092, .082, .074, .066], { n: 16, capStart: false, capEnd: false, color: TD });
     horn(kit, [[.47, .08, -.12], [.5, .14, -.17], [.52, .19, -.21], [.52, .22, -.24]], .045, C.CLAW);
-    const tips = [[1, .02, .05], [.84, .02, .42], [.6, .02, .7]];
-    for (const tip of tips) {
-      const mid = [(.46 + tip[0]) / 2, .045, (tip[2] - .1) / 2];
-      kit.tube([[.46, .05, -.1], mid, [(mid[0] + tip[0]) / 2, .035, (mid[2] + tip[2]) / 2], tip], [.05, .04, .03, .018], { n: 10, color: TD });
-    }
-    // Membrane: leading edge along the arm and first finger, trailing edge
-    // scalloped between the finger tips.
-    membrane(kit, { lead: t => t < .46 ? -.04 - t * .12 : -.1 + (t - .46) / .54 * .15, trail: t => .3 + .4 * Math.sin(t * PI * .75) * (1 - t * .7) - .12 * Math.abs(Math.sin(t * PI * 3)),
-      th: t => .028 * (1 - t * .5), steps: 14, x1: .98, cols: [TD, T, T, T, TL] });
+    for (const tip of [[1, .02, .05], [.84, .02, .42], [.6, .02, .7]])
+      kit.tube([[.44, .055, -.1], [(.46 + tip[0]) / 2, .045, (tip[2] - .1) / 2], tip], [.06, .04, .02], { n: 16, capStart: false, capEnd: false, color: TD });
+    membrane(kit, { lead: t => t < .46 ? -.04 - t * .12 : -.1 + (t - .46) / .54 * .15, trail: t => .3 + .4 * Math.sin(t * PI * .75) * (1 - t * .7) - .025 * (1 - Math.cos(t * PI * 6)),
+      th: t => .024 * (1 - t * .5), steps: 10, turn: PI, x1: .98, cols: [TD, T, T, T, TL] });
   });
   // Ray fin: broad cambered pectoral wing (span along +X), pale underside rim.
   creature('RayFin', { smooth: ORG, tint: '8FB8D6', kind: 'limb' }, kit => {
-    membrane(kit, { lead: t => -.62 + t * .55 + t * t * .1, trail: t => .62 - t * .2 - t * t * .3, th: t => .12 * (1 - t) ** .7 + .01, steps: 12, m: 12, cols: [TD, T, T, T, TL] });
+    membrane(kit, { lead: t => -.62 + t * .55 + t * t * .1, trail: t => .62 - t * .2 - t * t * .3, th: t => .12 * (1 - t) ** .7 + .012, steps: 10, cols: [TD, T, T, T, TL] });
   });
-  // Jelly tendril: a frilled ribbon hanging down -Y (n = 10, ringed bands).
+  // Jelly tendril: a frilled ribbon hanging down -Y, ringed bands.
   creature('JellyTendril', { smooth: ORG, tint: 'B39DDB', kind: 'limb' }, kit => {
     const pts = [], radii = [];
-    for (let s = 0; s <= 10; s++) { pts.push([Math.sin(s * .7) * .06, -s / 10, Math.cos(s * .7) * .05 - .05]); radii.push(.075 - s * .0055) }
-    kit.tube(pts, radii, { n: 10, color: bands(TL, T, T, TL, T, T, TL, T, T, TL), jitter: (i, k) => 1 + Math.sin(k * PI / 2.5 + i) * .12 });
-    for (let s = 2; s < 10; s += 3) gem(kit, pts[s][0], pts[s][1], pts[s][2] - .07, .03, .05, C.GLINT, [PI / 2, 0, 0]);
+    for (let s = 0; s <= 10; s++) { pts.push([Math.sin(s * .7) * .06, -s / 10, Math.cos(s * .7) * .05 - .05]); radii.push(.078 - s * .0058) }
+    kit.tube(pts, radii, { n: 16, capStart: false, capEnd: false, color: bands(TL, TL, T, T, T, T, C.GLINT, C.GLINT, TL, TL) });
   });
   // Wisp shard: a smooth bipyramid crystal (orbiting) with a ringed collar.
   creature('WispShard', { smooth: GLASS, tint: '9583B9', kind: 'limb' }, kit => {
-    kit.lathe([[0, -.5], [.09, -.38], [.16, -.2], [.2, .0], [.19, .12], [.14, .3], [.07, .45], [0, .55]], { n: 12, color: bands(TD, TD, T, T, TL, TL, TL), jitter: (l, i) => l > 0 && l < 7 ? 1 + Math.sin(i * 1.9 + l) * .06 : 1 });
-    kit.lathe([[.205, -.06], [.225, -.02], [.225, .02], [.205, .06]], { n: 12, color: C.GOLD });
+    kit.lathe([[0, -.5], [.07, -.42], [.13, -.3], [.175, -.16], [.2, -.07], [.215, 0], [.2, .07], [.175, .17], [.135, .3], [.08, .43], [0, .55]], { n: 16, color: bands(TD, TD, T, T, C.GOLD, C.GOLD, TL, TL, TL, TL) });
   });
   // Crystal shard (sentinel / seer / sovereign orbit): long bipyramid in a brass collar.
   creature('CrystalShard', { smooth: GLASS, tint: 'BFE4FF', kind: 'limb' }, kit => {
-    kit.lathe([[0, -.5], [.08, -.38], [.14, -.2], [.18, .0], [.17, .12], [.13, .28], [.07, .42], [0, .5]], { n: 12, color: bands(TD, TD, T, T, TL, TL, TL) });
-    kit.lathe([[.185, -.07], [.21, -.03], [.21, .03], [.185, .07]], { n: 12, color: C.BRASS });
+    kit.lathe([[0, -.5], [.065, -.42], [.12, -.3], [.16, -.16], [.18, -.07], [.195, 0], [.18, .07], [.16, .16], [.12, .3], [.065, .42], [0, .5]], { n: 16, color: bands(TD, TD, T, T, C.BRASS, C.BRASS, TL, TL, TL, TL) });
   });
-  // Wraith arm: a folded sleeve with a tattered hem and torn strips, a clawed hand.
+  // Wraith arm: a flared sleeve with a scalloped hem and torn strips, a void hand, icy claws.
   creature('WraithArm', { smooth: ORG, tint: '7FD6C8', kind: 'limb' }, kit => {
-    kit.lathe([[.14, 0], [.16, -.1], [.19, -.22], [.22, -.36], [.25, -.5], [.29, -.62], [.31, -.7], [.28, -.74]], { n: 16, color: bands(TD, TD, T, T, T, TL, TL),
-      jitter: (l, i) => 1 + Math.sin(i * PI / 2) * .06 * (l > 1 ? 1 : 0) + (l >= 6 ? (hash(l, i, 53) - .5) * .3 : 0), lift: (l, i) => l === 7 ? (hash(l, i, 54) - .5) * .14 : 0 });
-    for (const [a, l] of [[.4, .3], [2.2, .38], [4.0, .26]]) blade(kit, { pos: [Math.cos(a) * .27, -.7, Math.sin(a) * .27], rot: [PI, a, 0], len: l, w: .1, th: .012, tip: .3, cols: [TL] });
-    ell(kit, 0, -.62, -.04, .1, .12, .1, C.VOID, 1);
-    for (const a of [-.5, 0, .5]) kit.group({ pos: [Math.sin(a) * .07, -.72, -.08], rot: [.2, a, 0] }, () => horn(kit, [[0, 0, 0], [0, -.08, -.02], [0, -.15, -.06], [0, -.22, -.12]], .028, C.ICE));
+    kit.lathe([[0, .06], [.1, .03], [.15, -.03], [.17, -.12], [.2, -.24], [.23, -.37], [.26, -.5], [.29, -.61], [.3, -.67], [.285, -.715], [.25, -.73], [.2, -.715]], { n: 20, turn: 24 * DEG, color: bands(TD, TD, TD, TD, T, T, T, TL, TL, C.VOID, C.VOID) });
+    for (const [a, l] of [[.6, .34], [3.6, .3]]) blade(kit, { pos: [Math.cos(a) * .26, -.68, Math.sin(a) * .26], rot: [PI, a, 0], len: l, w: .1, th: .02, tip: .3, cols: [TL] });
+    ell(kit, 0, -.64, -.04, .12, .12, .12, C.VOID, 1);
+    for (const a of [-.35, .35]) kit.group({ pos: [Math.sin(a) * .07, -.72, -.08], rot: [.2, a, 0] }, () => horn(kit, [[0, 0, 0], [0, -.08, -.02], [0, -.15, -.06], [0, -.22, -.12]], .036, C.ICE));
   });
   // Golem arm (metal): riveted, trim-banded pauldron dome, upper arm, piston,
-  // elbow, gauntlet with a raised trim band, segmented curled fingers.
+  // elbow, a gauntlet with a trim band rounding into a heavy clenched fist.
   creature('GolemArm', { smooth: HARD, tint: 'D4A84B', kind: 'limb' }, kit => {
-    kit.lathe([[.31, -.06], [.36, -.02], [.37, .05], [.36, .12], [.32, .2], [.24, .27], [.13, .31], [0, .33]], { n: 16, color: bands(C.BRASS, C.BRASS, TD, T, T, T, TL), capStart: true });
-    for (let i = 0; i < 6; i++) { const a = i * PI / 3; rivet(kit, Math.cos(a) * .355, .06, Math.sin(a) * .355, .035, C.BRASS, PI / 2 - a + PI, 0) }
-    kit.lathe([[.19, -.5], [.22, -.44], [.23, -.3], [.22, -.15], [.2, -.06]], { n: 12, color: bands(T, T, TD, T), capStart: true, capEnd: true });
-    kit.tube([[.12, -.12, .16], [.12, -.3, .17], [.12, -.48, .15]], [.04, .04, .04], { n: 12, color: C.IRON });
-    ell(kit, 0, -.55, 0, .17, .14, .17, C.IRON, 1);
-    kit.lathe([[.18, -.84], [.24, -.8], [.265, -.74], [.27, -.68], [.27, -.64], [.25, -.6], [.2, -.57]], { n: 14, color: bands(TD, C.BRASS, C.BRASS, T, T, T), capStart: true, capEnd: true });
-    ell(kit, 0, -.92, -.02, .2, .13, .19, [T, TD, TD], 2);
-    for (const x of [-.13, -.045, .045, .13]) kit.tube([[x, -.94, -.14], [x, -.99, -.22], [x, -1.07, -.22], [x, -1.11, -.15]], [.048, .045, .042, .038], { n: 10, color: bands(TD, C.IRON, TD) });
-    kit.tube([[.2, -.9, -.08], [.25, -.97, -.15], [.22, -1.04, -.2]], [.05, .045, .04], { n: 10, color: TD });
+    kit.lathe([[.2, -.12], [.3, -.07], [.36, -.02], [.375, .05], [.365, .12], [.32, .2], [.24, .27], [.13, .315], [0, .33]], { n: 20, turn: 22 * DEG, color: bands(C.BRASS, C.BRASS, C.BRASS, TD, T, T, T, TL) });
+    kit.lathe([[0, -.7], [.09, -.685], [.15, -.645], [.18, -.59], [.19, -.54], [.215, -.5], [.23, -.36], [.225, -.2], [.2, -.08]], { n: 18, turn: 22 * DEG, color: bands(C.IRON, C.IRON, C.IRON, C.IRON, T, TD, T, T) });
+    kit.tube([[.12, -.12, .16], [.12, -.48, .15]], [.045, .045], { n: 16, color: C.IRON, capStart: false, capEnd: false, turn: PI });
+    kit.lathe([[0, -1.1], [.1, -1.085], [.17, -1.05], [.215, -.99], [.235, -.92], [.235, -.86], [.25, -.81], [.27, -.75], [.275, -.68], [.265, -.62], [.24, -.58], [.18, -.55]], { n: 20, turn: 24 * DEG,
+      color: bands(TD, TD, TD, T, T, C.BRASS, C.BRASS, T, T, T, TD) });
   });
-  // Golem leg (metal): thigh, twin pistons (n = 12), knee cop, shin, lofted sabaton.
+  // Golem leg (metal): thigh rounding into a brass knee, twin pistons, shin, a broad sabaton.
   creature('GolemLeg', { smooth: HARD, tint: 'D4A84B', kind: 'limb' }, kit => {
-    kit.lathe([[.25, -.42], [.29, -.36], [.3, -.2], [.29, -.06], [.26, .02]], { n: 14, color: bands(T, T, TD, T), capStart: true, capEnd: true });
-    for (const x of [-.17, .17]) kit.tube([[x, -.08, .2], [x, -.3, .22], [x, -.52, .2]], [.045, .045, .045], { n: 12, color: C.IRON });
-    ell(kit, 0, -.48, -.06, .2, .17, .2, C.IRON, 2);
-    kit.group({ pos: [0, -.46, -.2], rot: [-PI / 2 + .25, 0, 0] }, () => kit.lathe([[.17, -.06], [.19, 0], [.17, .07], [.1, .11], [0, .12]], { n: 14, sz: .7, color: bands(C.BRASS, C.BRASS, T, T), capStart: true }));
-    kit.lathe([[.2, -.86], [.23, -.78], [.24, -.66], [.22, -.56], [.2, -.5]], { n: 14, color: bands(TD, TD, T, T), capEnd: true });
-    roundBox(kit, { pos: [0, -.93, -.08], len: .7, w: .5, h: .15, steps: 6, shape: t => [.82 + .18 * Math.sin(t * PI * .8), 1 - Math.max(0, t - .6) * .9, -Math.max(0, t - .6) * .02], cols: [TD, T, T, C.BRASS], capEnd: true });
+    kit.lathe([...OK.bowl(.21, -.52, .11, 4), [.25, -.44], [.29, -.36], [.3, -.2], [.29, -.06], [.25, .03]], { n: 20, turn: 18 * DEG, color: bands(C.BRASS, C.BRASS, C.BRASS, C.IRON, TD, T, T, TD, T) });
+    for (const x of [-.17, .17]) kit.tube([[x, -.08, .2], [x, -.52, .2]], [.045, .045], { n: 16, color: C.IRON, capStart: false, capEnd: false, turn: PI });
+    kit.lathe([[.18, -.88], [.23, -.8], [.24, -.66], [.22, -.56], [.2, -.5]], { n: 18, color: bands(TD, TD, T, T) });
+    kit.group({ pos: [0, -.95, -.12] }, () => kit.lathe(OK.ellipsoid(.25, 0, .09, .09, 5), { n: 24, sz: 1.44, turn: PI, color: bands(T, T, T, T, T, C.BRASS, C.BRASS, TD, TD, TD) }));
   });
-  // Stone arm (marble / crag): carved deltoid, banded biceps, inset rune groove,
-  // bronze bracer, sculpted fist with knuckles.
+  // Stone arm (marble / crag): carved deltoid, biceps with an inset rune band,
+  // bronze bracer, a forearm rounding into a sculpted fist.
   creature('StoneArm', { smooth: ORG, tint: '5FA8D3', kind: 'limb' }, kit => {
-    ell(kit, 0, .02, 0, .34, .3, .32, [TL, T, TD], 2, { seed: 7, amount: .05 });
-    kit.lathe([[.2, -.55], [.22, -.48], [.235, -.36], [.24, -.22], [.225, -.1], [.2, 0]], { n: 14, color: bands(T, T, T, T, T), capStart: true, jitter: (l, i) => 1 + Math.sin(i * .9 + l) * .04 });
-    kit.lathe([[.243, -.31], [.247, -.29], [.247, -.25], [.243, -.23]], { n: 14, color: C.RUNE });
-    kit.lathe([[.22, -.64], [.255, -.61], [.258, -.56], [.255, -.51], [.22, -.48]], { n: 14, color: bands(C.BRASS, C.GOLD, C.GOLD, C.BRASS) });
-    kit.lathe([[.2, -.84], [.225, -.76], [.23, -.68], [.21, -.6]], { n: 14, color: TL });
-    ell(kit, 0, -.94, -.02, .23, .2, .22, [T, TD, TD], 2, { seed: 9, amount: .05 });
-    for (const x of [-.12, 0, .12]) ell(kit, x, -.96, -.2, .065, .06, .06, TD, 1);
+    ell(kit, 0, .02, 0, .34, .3, .32, [TL, T, TD], 2, { seed: 7, amount: .04 });
+    // Biceps, bronze bracer and forearm rounding into a heavy fist (one lathe).
+    kit.lathe([...OK.bowl(.24, -.92, .2, 4), [.235, -.8], [.225, -.72], [.235, -.66], [.255, -.6], [.25, -.54], [.235, -.46], [.24, -.3], [.225, -.12], [.2, 0]], { n: 18, turn: 22 * DEG,
+      color: bands(TD, TD, TD, T, TL, TL, C.BRASS, C.GOLD, C.BRASS, T, C.RUNE, T) });
   });
-  // Stone leg: tapered column with a rune groove, kneecap, shin, round plinth foot.
+  // Stone leg: tapered column with a rune band, a knee swell, shin, round plinth foot.
   creature('StoneLeg', { smooth: ORG, tint: '5FA8D3', kind: 'limb' }, kit => {
-    kit.lathe([[.24, -.5], [.27, -.42], [.29, -.3], [.3, -.18], [.29, -.06], [.26, .02]], { n: 14, color: T, capEnd: true, jitter: (l, i) => 1 + Math.sin(i * 1.3 + l * .7) * .035 });
-    kit.lathe([[.296, -.25], [.3, -.23], [.3, -.19], [.296, -.17]], { n: 14, color: C.RUNE });
-    ell(kit, 0, -.52, -.06, .22, .18, .22, [TL, TL, T], 2, { seed: 3, amount: .04 });
-    kit.lathe([[.27, -.88], [.26, -.78], [.24, -.68], [.21, -.56]], { n: 14, color: TD });
-    kit.lathe([[.32, -1], [.36, -.98], [.37, -.94], [.33, -.9], [.29, -.88], [.26, -.86]], { n: 16, color: bands(C.STONE_DARK, TL, TL, T, T), capStart: true, capEnd: true, sz: 1.15 });
+    // Column with a rune band, swelling at the knee and tapering into the shin (one lathe).
+    kit.lathe([[.26, -.9], [.25, -.72], [.25, -.58], [.285, -.44], [.3, -.2], [.29, -.06], [.24, .03], [.12, .07], [0, .08]], { n: 16, turn: 20 * DEG, color: bands(TD, TD, TL, T, C.RUNE, T, TL, TL) });
+    kit.lathe([[0, -1], [.25, -.998], [.33, -.99], [.362, -.968], [.37, -.94], [.355, -.912], [.31, -.893], [.25, -.88]], { n: 18, sz: 1.15, turn: 20 * DEG, color: bands(C.STONE_DARK, C.STONE_DARK, C.STONE_DARK, TL, TL, T, T) });
   });
-  // Sovereign sword arm: a stone arm gripping a lofted, fullered glass-and-gold
-  // blade held upright, resting back.
+  // Sovereign sword arm: a stone arm (the fist rounds off its forearm) gripping a fullered glass-and-gold blade
+  // held upright, resting back.
   creature('SovereignArm', { smooth: ORG, tint: 'F0D9A0', kind: 'limb' }, kit => {
-    ell(kit, 0, .02, 0, .34, .3, .32, [TL, T, TD], 2, { seed: 11, amount: .04 });
-    kit.lathe([[.2, -.6], [.23, -.45], [.24, -.3], [.21, 0]], { n: 14, color: T, capStart: true });
-    kit.lathe([[.23, -.68], [.26, -.65], [.265, -.6], [.26, -.55], [.23, -.52]], { n: 14, color: bands(C.BRASS, C.GOLD, C.GOLD, C.BRASS) });
-    ell(kit, 0, -.88, -.04, .22, .2, .22, [T, TD, TD], 2);
+    kit.blob(0, .02, 0, .34, .3, .32, { sub: 2, seed: 11, amount: .04, color: (nrm, ctr, f) => ctr[1] > .12 ? TL : ctr[1] < -.11 ? TD : T });
+    kit.lathe([...OK.bowl(.23, -.86, .2, 4), [.235, -.76], [.25, -.7], [.262, -.63], [.25, -.56], [.236, -.48], [.24, -.3], [.21, 0]], { n: 20, turn: 20 * DEG, color: bands(TD, TD, TD, T, T, C.BRASS, C.GOLD, C.BRASS, T, T) });
     kit.group({ pos: [0, -.9, -.12], rot: [.3, 0, 0] }, () => {
-      kit.tube([[0, -.36, 0], [0, -.2, 0], [0, -.04, 0]], [.055, .06, .055], { n: 12, color: C.HORN });
-      kit.lathe([[0, -.5], [.06, -.46], [.08, -.4], [.06, -.36]], { n: 12, color: C.GOLD });
-      gem(kit, 0, -.42, -.07, .035, .04, C.RUNE, [PI / 2, 0, 0]);
-      for (const s of [-1, 1]) blade(kit, { pos: [0, .04, 0], rot: [0, 0, s * -PI / 2], len: .4, w: .14, th: .05, tip: .3, belly: .2, cols: [C.GOLD, C.BRASS] });
-      blade(kit, { pos: [0, .07, 0], len: 2.1, w: .26, th: .045, tip: .02, belly: .08, m: 12, steps: 8, cols: [C.GOLD, C.GLASS, C.GLASS, C.GLASS, C.ICE] });
-      kit.tube([[0, .2, 0], [0, 1.1, 0], [0, 1.6, 0]], [.03, .025, .012], { n: 10, color: C.GLINT });
+      kit.lathe([[0, -.56], [.045, -.548], [.07, -.52], [.08, -.48], [.076, -.44], [.064, -.4], [.06, -.36], [.06, -.04], [.045, 0]], { n: 20, turn: PI, color: bands(C.GOLD, C.GOLD, C.GOLD, C.GOLD, C.GOLD, C.GOLD, C.HORN, C.HORN) });
+      kit.group({ pos: [0, .03, 0], rot: [0, 0, PI / 2] }, () => kit.lathe(OK.spindleProfile(.065, -.42, 0, .42, 4), { n: 16, sz: .7, turn: PI, color: bands(C.BRASS, C.GOLD, C.GOLD, C.GOLD, C.GOLD, C.BRASS) }));
+      blade(kit, { pos: [0, -.02, 0], len: 2.15, w: .26, th: .05, tip: .02, belly: .08, cols: [C.GOLD, C.GLASS, C.GLASS, C.ICE] });
     });
   });
   // Serpent coil: barrel-shaped scaled section with a cambered glass fin.
   creature('SerpentCoil', { smooth: ORG, tint: '3FB8AF', kind: 'limb' }, kit => {
-    along(kit, [0, 0, .5], [[.6, -.5], [.66, -.38], [.71, -.22], [.74, -.06], [.735, .1], [.71, .26], [.66, .4], [.6, .5]], { n: 16, sz: 1.05, color: dorsal(TD, T, TL) });
-    blade(kit, { pos: [0, .7, .5], rot: [-.5, 0, 0], len: .42, w: .7, th: .03, belly: .5, sweep: .2, cols: [TL, C.GLASS] });
-    for (const s of [-1, 1]) blade(kit, { pos: [s * .66, -.25, .5], rot: [0, 0, s * -2.2], len: .22, w: .2, th: .02, cols: [TL] });
+    along(kit, [0, 0, .5], [[.6, -.5], [.66, -.38], [.71, -.22], [.74, -.06], [.735, .1], [.71, .26], [.66, .4], [.6, .5]], { n: 20, sz: 1.05, color: dorsal(TD, T, TL) });
+    blade(kit, { pos: [0, .7, .5], rot: [-.5, 0, 0], len: .42, w: .7, th: .04, belly: .5, sweep: .2, cols: [TL, C.GLASS] });
   });
   // Serpent tail: tapering last coils and a broad cambered fluke.
   creature('SerpentTail', { smooth: ORG, tint: '3FB8AF', kind: 'limb' }, kit => {
-    along(kit, [0, 0, 0], [[0, -1.5], [.06, -1.46], [.14, -1.36], [.22, -1.2], [.3, -.98], [.38, -.7], [.45, -.38], [.5, 0]], { n: 16, color: dorsal(TD, T, TL) }, 0, PI);
-    for (const s of [-1, 1]) blade(kit, { pos: [0, 0, 1.42], rot: [s > 0 ? -1.0 : -(PI - 1.0), 0, 0], len: .62, w: .4, th: .035, sweep: .15, cols: [T, TL] });
-    blade(kit, { pos: [0, .38, .55], rot: [-.6, 0, 0], len: .34, w: .55, th: .025, sweep: .2, cols: [C.GLASS] });
+    along(kit, [0, 0, 0], [[0, -1.55], [.06, -1.5], [.14, -1.38], [.22, -1.2], [.3, -.98], [.38, -.7], [.45, -.38], [.5, 0]], { n: 20, color: dorsal(TD, T, TL) }, 0, PI);
+    for (const s of [-1, 1]) blade(kit, { pos: [0, 0, 1.42], rot: [s > 0 ? -1.0 : -(PI - 1.0), 0, 0], len: .62, w: .4, th: .04, sweep: .15, cols: [T, TL] });
+    blade(kit, { pos: [0, .38, .55], rot: [-.6, 0, 0], len: .34, w: .55, th: .03, sweep: .2, cols: [C.GLASS] });
   });
   // Crab claw: armoured arm, swollen palm, toothed upper and lower jaws.
   creature('CrabClaw', { smooth: ORG, tint: 'D9774B', kind: 'limb' }, kit => {
-    kit.tube([[0, 0, 0], [.13, 0, -.05], [.26, 0, -.13], [.37, 0, -.24], [.45, 0, -.34]], [.135, .13, .125, .118, .11], { n: 12, color: bands(T, TD, T, T) });
-    kit.group({ pos: [.26, 0, -.13], rot: [0, -.7, PI / 2] }, () => kit.lathe([[.135, -.03], [.145, -.01], [.145, .01], [.135, .03]], { n: 12, color: TL }));
-    ell(kit, .5, 0, -.52, .26, .2, .3, [TD, T, TL], 2);
+    kit.tube([[0, 0, 0], [.13, 0, -.05], [.26, 0, -.13], [.37, 0, -.24], [.45, 0, -.34]], [.135, .13, .125, .118, .11], { n: 18, capStart: false, capEnd: false, color: bands(T, TD, TL, T) });
+    ell(kit, .5, 0, -.52, .27, .21, .31, [TD, T, TL], 2);
     for (const s of [-1, 1]) {
-      kit.tube([[.52, s * .07, -.76], [.54, s * .1, -.88], [.55, s * .1, -1.0], [.53, s * .07, -1.1], [.5, s * .03, -1.17]], [.11, .095, .075, .05, .025], { n: 12, color: s > 0 ? TD : T });
-      for (const t of [.85, .97, 1.07]) horn(kit, [[.54, s * .05, -t], [.54, s * .0, -t - .01], [.54, -s * .03, -t - .02]], .025, C.BONE);
+      kit.tube([[.52, s * .07, -.74], [.54, s * .1, -.88], [.55, s * .1, -1.0], [.53, s * .07, -1.1], [.5, s * .03, -1.17]], [.11, .095, .075, .05, .025], { n: 16, capStart: false, capEnd: false, color: s > 0 ? TD : T });
+      for (const t of [.88, 1.02]) tooth(kit, [.54, s * .07, -t], [.54, -s * .03, -t - .02], .03, C.BONE);
     }
-    for (const [y, z] of [[.17, -.42], [.15, -.6]]) gem(kit, .5, y, z, .05, .04, TL);
   });
   // Tier overlays -------------------------------------------------------------
-  // Boss crown: a moulded brass circlet with lofted spikes and gem sockets.
+  // Boss crown: a moulded brass circlet (an open band with rolled rims; the
+  // head fills it), eight spikes and two stance-tinted set gems (front and back).
   creature('OverlayCrown', { smooth: HARD, tint: 'FF3B3B', kind: 'overlay' }, kit => {
-    kit.lathe([[.5, 0], [.535, .02], [.545, .06], [.545, .15], [.535, .2], [.5, .22]], { n: 24, color: bands(C.BRASS, C.GOLD, C.BRASS, C.GOLD, C.BRASS) });
-    kit.lathe([[.45, .22], [.48, .17], [.48, .05], [.45, 0]], { n: 24, color: C.IRON });
+    kit.lathe([[.47, -.01], [.5, 0], [.53, .015], [.548, .05], [.552, .11], [.548, .17], [.53, .205], [.5, .22], [.47, .225]], { n: 22, turn: 20 * DEG, color: bands(C.BRASS, C.BRASS, C.GOLD, C.GOLD, C.BRASS, C.GOLD, C.GOLD, C.BRASS) });
     for (let i = 0; i < 8; i++) {
       const a = i * PI / 4, big = i % 2 === 0, r = .52;
-      blade(kit, { pos: [Math.cos(a) * r, .18, Math.sin(a) * r], rot: [0, PI / 2 - a, 0], len: big ? .48 : .28, w: .2, th: .05, tip: .05, belly: .25, cols: [C.GOLD, C.GOLD, C.BRASS] });
-      if (big) gem(kit, Math.cos(a) * (r + .03), .32, Math.sin(a) * (r + .03), .055, .07, T, [0, PI / 2 - a, PI / 2]);
+      tooth(kit, [Math.cos(a) * r, .14, Math.sin(a) * r], [Math.cos(a) * (r - .02), .14 + (big ? .5 : .3), Math.sin(a) * (r - .02)], big ? .085 : .065, C.GOLD);
+      if (i % 4 === 2) stud(kit, Math.cos(a) * (r + .02), .11, Math.sin(a) * (r + .02), .05, .04, T, [0, -a, -PI / 2]);
     }
   });
-  // World boss crown: a tall double crown of lofted spikes under a floating halo torus (n = 48).
+  // World boss crown: a tall crown of twelve spikes with four set gems under a floating halo torus.
   creature('OverlayWorldCrown', { smooth: HARD, tint: 'FFD166', kind: 'overlay' }, kit => {
-    kit.lathe([[.5, 0], [.55, .03], [.565, .1], [.565, .22], [.55, .28], [.52, .3]], { n: 28, color: bands(C.BRASS, C.GOLD, C.BRASS, C.GOLD, C.BRASS) });
-    kit.lathe([[.44, .3], [.5, .22], [.5, .06], [.44, 0]], { n: 28, color: C.INK });
+    kit.lathe([[.47, -.01], [.5, 0], [.54, .02], [.562, .07], [.566, .16], [.562, .24], [.54, .29], [.5, .31], [.47, .315]], { n: 26, turn: 20 * DEG, color: bands(C.BRASS, C.BRASS, C.GOLD, C.GOLD, C.BRASS, C.GOLD, C.GOLD, C.BRASS) });
     for (let i = 0; i < 12; i++) {
-      const a = i * PI / 6, h = [.85, .5, .62][i % 3];
-      blade(kit, { pos: [Math.cos(a) * .53, .26, Math.sin(a) * .53], rot: [0, PI / 2 - a, 0], len: h, w: .17, th: .045, steps: 4, tip: .05, belly: .25, cols: [C.GOLD, C.GOLD, C.BRASS] });
-      if (h > .8) gem(kit, Math.cos(a) * .56, .55, Math.sin(a) * .56, .055, .09, T, [0, PI / 2 - a, PI / 2]);
-    }
-    torus(kit, { pos: [0, 1.15, 0], R: .66, r: .045, n: 40, color: C.GOLD });
-    for (let i = 0; i < 6; i++) { const a = i * PI / 3 + PI / 6; gem(kit, Math.cos(a) * .66, 1.15, Math.sin(a) * .66, .055, .1, T) }
+      const a = i * PI / 6, h = [.85, .5, .62][i % 3], r = .54;
+      tooth(kit, [Math.cos(a) * r, .2, Math.sin(a) * r], [Math.cos(a) * (r - .03), .2 + h, Math.sin(a) * (r - .03)], h > .8 ? .09 : .07, C.GOLD);
+      if (h > .8) stud(kit, Math.cos(a) * (r + .025), .16, Math.sin(a) * (r + .025), .055, .045, T, [0, -a, -PI / 2]);
+          }
+    torus(kit, { pos: [0, 1.15, 0], R: .66, r: .05, n: 22, m: 16, color: C.GOLD });
   });
-  // Armour pauldron (brute and up): three layered domed plates with rolled rims, a horn spike, domed rivets.
+  // Armour pauldron (brute and up): two layered domed plates with rolled
+  // rims (open undersides on the shoulder) and a horn spike.
   creature('OverlayPauldron', { smooth: HARD, tint: 'B0B8C4', kind: 'overlay' }, kit => {
-    for (let k = 0; k < 3; k++) {
-      kit.group({ pos: [k * .08, -k * .12, 0], rot: [0, 0, -.35 - k * .15] }, () =>
-        kit.lathe([[.43 - k * .06, -.06], [.45 - k * .06, -.03], [.44 - k * .06, .01], [.4 - k * .06, .08], [.33 - k * .06, .15], [.22 - k * .04, .21], [.1, .245], [0, .25]], {
-          n: 18, sz: .9, color: bands(C.BRASS, C.BRASS, k === 0 ? T : TD, k === 0 ? T : TD, k === 0 ? TL : T, k === 0 ? TL : T, TL), capStart: true }));
+    for (let k = 0; k < 2; k++) {
+      const r = .43 - k * .08;
+      kit.group({ pos: [k * .1, -k * .15, 0], rot: [0, 0, -.35 - k * .2] }, () =>
+        kit.lathe([[r - .03, -.07], [r, -.05], [r + .015, -.02], [r + .005, .02], ...OK.dome(r - .01, .03, .22, 5)], {
+          n: 18, sz: .9, turn: 20 * DEG, color: bands(C.BRASS, C.BRASS, C.BRASS, k === 0 ? T : TD, k === 0 ? T : TD, k === 0 ? TL : T, TL, TL) }));
     }
-    horn(kit, [[.05, .2, 0], [.09, .33, .0], [.13, .46, .01], [.16, .6, .03]], .07, C.BONE, 12);
-    for (let i = 0; i < 5; i++) { const a = i * .55 - 1.1; rivet(kit, Math.sin(a) * .42, -.02, Math.cos(a) * .42 * .9, .03, C.BRASS, a + PI, 0) }
+    horn(kit, [[.05, .18, 0], [.09, .33, .0], [.13, .46, .01], [.16, .6, .03]], .075, C.BONE);
   });
-  // Elite horns: a swept pair (n = 12) joined by a lofted bone brow plate.
+  // Elite horns: a swept pair joined by a rounded bone brow bar.
   creature('OverlayHorns', { smooth: ORG, tint: 'EDE2C4', kind: 'overlay' }, kit => {
-    for (const s of [-1, 1]) horn(kit, [[s * .16, 0, 0], [s * .3, .06, .03], [s * .42, .16, .08], [s * .5, .3, .14], [s * .54, .46, .24], [s * .52, .62, .36], [s * .45, .75, .47]], .13, C.BONE, 12);
-    roundBox(kit, { pos: [0, -.01, 0], len: .16, w: .7, h: .1, steps: 3, m: 16, shape: t => [1, .8 + .2 * Math.sin(t * PI), 0], cols: [C.HORN] });
+    for (const s of [-1, 1]) horn(kit, [[s * .16, 0, 0], [s * .3, .06, .03], [s * .42, .16, .08], [s * .5, .3, .14], [s * .54, .46, .24], [s * .52, .62, .36], [s * .45, .75, .47]], .13, C.BONE);
+    kit.tube([[-.3, -.01, 0], [0, .02, 0], [.3, -.01, 0]], [.07, .075, .07], { n: 16, color: C.HORN, capStart: false, capEnd: false });
   });
-  // Rune ring: the ground circle under a boss (stance-tinted): two flattened tori and twelve rune gems.
+  // Rune ring: the ground circle under a boss (stance-tinted): a flattened
+  // torus and three rune gems.
   creature('OverlayRuneRing', { smooth: 62, tint: 'FF3B3B', kind: 'overlay' }, kit => {
-    torus(kit, { pos: [0, .02, 0], R: 1, r: .045, n: 40, flat: .5, color: T });
-    torus(kit, { pos: [0, .02, 0], R: .83, r: .025, flat: .5, color: TD });
-    for (let i = 0; i < 12; i++) { const a = i * PI / 6; gem(kit, Math.cos(a) * .915, .02, Math.sin(a) * .915, i % 2 ? .035 : .06, .02, TL) }
+    torus(kit, { pos: [0, .02, 0], R: .95, r: .06, n: 28, m: 16, color: T });
+    for (let i = 0; i < 3; i++) { const a = i * 2 * PI / 3 + PI / 2; stud(kit, Math.cos(a) * .95, .05, Math.sin(a) * .95, .085, .07, TL) }
   });
 
   // Brambleback Boar (hip 1.9): a barrel-bodied boar with a bramble mane.
   creature('CreatureBoar', { smooth: ORG, tint: 'A0683D', kind: 'creature', boss: true }, kit => {
     along(kit, [0, .1, 0], [[0, -2.55], [.32, -2.5], [.62, -2.35], [.9, -2.1], [1.12, -1.75], [1.26, -1.3], [1.33, -.8], [1.35, -.3], [1.34, .2], [1.3, .6], [1.22, 1.0], [1.1, 1.35], [.95, 1.62], [.85, 1.78]],
-      { n: 20, sx: .92, sz: 1.02, color: dorsal(TD, T, TL), jitter: (l, i) => l > 2 && l < 12 ? 1 + Math.sin(i * 1.7 + l * 2.1) * .025 : 1 });
-    along(kit, [0, .3, -1.75], [[.75, 0], [.86, .2], [.9, .42], [.86, .65], [.76, .88], [.62, 1.1], [.52, 1.32], [.46, 1.52], [.43, 1.7], [.43, 1.75]], { n: 16, sx: .95, color: dorsal(TD, T, TL) }, .1);
-    along(kit, [0, -.08, -3.4], [[.43, 0], [.43, .06], [.42, .12], [.37, .17], [.25, .2]], { n: 16, capEnd: true, capColor: TL, color: TL }, .05);
+      { n: 20, sx: .92, sz: 1.02, turn: 20 * DEG, color: dorsal(TD, T, TL) });
+    // Head running into the snout disc (one lathe).
+    along(kit, [0, .3, -1.75], [[.75, 0], [.86, .2], [.9, .42], [.86, .65], [.76, .88], [.62, 1.1], [.52, 1.32], [.46, 1.52], [.44, 1.7], [.445, 1.8], [.43, 1.86], [.36, 1.91], [.22, 1.945], [0, 1.955]],
+      { n: 18, sx: .95, turn: 26 * DEG, color: dorsal(TD, T, TL, { 10: TL, 11: TL, 12: TL, 13: TL }) }, .1);
     for (const s of [-1, 1]) {
-      horn(kit, [[s * .32, -.25, -3.2], [s * .48, -.24, -3.33], [s * .58, -.12, -3.4], [s * .62, .05, -3.42], [s * .58, .22, -3.36], [s * .52, .33, -3.28]], .095, C.BONE, 12);
-      kit.group({ pos: [s * .62, 1.15, -2.2], rot: [-.2, 0, s * .55] }, () => kit.lathe([[.11, 0], [.14, .1], [.13, .25], [.08, .4], [0, .48]], { n: 12, sz: .45, color: bands(TD, TD, T, TL), capStart: true }));
+      horn(kit, [[s * .32, -.25, -3.2], [s * .52, -.2, -3.36], [s * .62, .05, -3.42], [s * .53, .32, -3.3]], .1, C.BONE, 16, FINE);
+      kit.group({ pos: [s * .62, 1.15, -2.2], rot: [-.2, 0, s * .55] }, () => kit.lathe([[.11, -.02], [.14, .1], [.13, .25], [.08, .4], [0, .48]], { n: 16, sz: .45, turn: FINE, color: bands(TD, TD, T, TL) }));
     }
     eyes(kit, .55, .62, -2.9, .15, C.AMBER);
-    // Bramble mane: cambered leaf blades with bone thorns along the spine.
-    for (let i = 0; i < 7; i++) {
-      const z = -1.95 + i * .6, y = 1.3 - Math.abs(z + .2) * .1;
-      blade(kit, { pos: [0, y, z], rot: [-.5, (i - 4) * .06, 0], len: .62 - Math.abs(i - 3) * .05, w: .4, th: .07, belly: .35, camber: .05, m: 8, steps: 3, cols: [C.LEAF_DARK, C.MOSS, C.LEAF] });
-      if (i % 3 === 1) for (const s of [-1, 1]) horn(kit, [[s * .22, y - .05, z], [s * .4, y + .08, z + .05], [s * .52, y + .24, z + .1]], .05, C.BONE);
+    // Bramble mane: cambered leaf blades along the spine.
+    for (let i = 0; i < 3; i++) {
+      const z = -1.6 + i * 1.0, y = 1.32 - Math.abs(z + .2) * .1;
+      blade(kit, { pos: [0, y - .1, z], rot: [-.5, 0, 0], len: .62 - i * .06, w: .42, th: .07, belly: .35, camber: .05, cols: [C.LEAF_DARK, C.MOSS, C.LEAF] });
     }
-    kit.tube([[0, .55, 2.35], [.04, .74, 2.58], [.06, .9, 2.56], [0, .98, 2.42]], [.09, .075, .05, .03], { n: 10, color: TD });
+    tooth(kit, [0, .6, 2.3], [0, .9, 2.62], .1, TD);
   });
   rig('boar', { hip: 1.9, hitbox: [3, 3.4, 6.4], gait: 'quad', core: 'CreatureBoar', stride: 2.2, breath: .06,
     segs: [
@@ -404,19 +399,16 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Thornling (hip 1.8): a walking flower bulb on roots, vine arms.
   creature('CreatureThornling', { smooth: ORG, tint: '8BC34A', kind: 'creature' }, kit => {
-    kit.lathe([[.55, -.9], [.6, -.7], [.62, -.5], [.56, -.25], [.5, 0], [.52, .25], [.6, .55], [.72, .95]], { n: 16, color: bands(TD, TD, T, T, T, T, TL), jitter: (l, i) => 1 + Math.sin(i * 2.1 + l * 1.3) * .06 });
+    kit.lathe([[.55, -.9], [.61, -.6], [.56, -.25], [.5, 0], [.53, .3], [.64, .65], [.8, .92], [.9, 1.0]], { n: 20, turn: 22 * DEG, color: bands(TD, TD, T, T, T, TL, C.LEAF_DARK) });
     ell(kit, 0, 1.9, 0, 1.15, 1.08, 1.12, [T, T, TL], 2, { seed: 3, amount: .02 });
-    for (let i = 0; i < 6; i++) {
-      const a = i * PI / 3 + PI / 6;
-      blade(kit, { pos: [Math.cos(a) * .5, 2.65, Math.sin(a) * .5], rot: [-.5, PI / 2 - a + PI / 2, 0], len: 1.15, w: .78, th: .07, belly: .45, camber: -.1, m: 8, steps: 3, cols: [C.CRIMSON, C.ROSE, C.ROSE] });
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2 * PI / 3 + PI / 2;
+      blade(kit, { pos: [Math.cos(a) * .45, 2.6, Math.sin(a) * .45], rot: [-.5, PI / 2 - a + PI / 2, 0], len: 1.15, w: .9, th: .06, belly: .45, camber: -.1, k: 6, cols: [C.CRIMSON, C.ROSE, C.ROSE] });
     }
-    ell(kit, 0, 3.05, 0, .38, .3, .38, C.AMBER, 1);
-    for (let i = 0; i < 6; i++) { const a = i * PI / 3; horn(kit, [[Math.cos(a) * .25, 3.25, Math.sin(a) * .25], [Math.cos(a) * .32, 3.4, Math.sin(a) * .32], [Math.cos(a) * .34, 3.5, Math.sin(a) * .34]], .04, C.GOLD) }
+    ell(kit, 0, 3.0, 0, .38, .3, .38, C.AMBER, 1);
     eyes(kit, .42, 2.05, -1.0, .17, C.GLINT);
-    along(kit, [0, 1.55, -1.04], [[.42, -.06], [.46, -.02], [.46, .02], [.42, .06]], { n: 16, sz: .25, color: C.SOCKET, capStart: true, capEnd: true });
-    for (const x of [-.25, 0, .25]) horn(kit, [[x, 1.7, -1.06], [x, 1.62, -1.08], [x, 1.55, -1.08]], .04, C.BONE);
-    for (let i = 0; i < 4; i++) { const a = i * 1.7; horn(kit, [[Math.cos(a) * .55, -.4 + i * .33, Math.sin(a) * .55], [Math.cos(a) * .68, -.36 + i * .22, Math.sin(a) * .68], [Math.cos(a) * .8, -.32 + i * .22, Math.sin(a) * .8]], .06, C.BONE) }
-    kit.lathe([[.85, .9], [.95, .98], [.98, 1.06], [.86, 1.14], [.7, 1.2]], { n: 16, color: C.LEAF_DARK });
+    for (const x of [-.25, 0, .25]) tooth(kit, [x, 1.74, -1.0], [x, 1.55, -1.1], .045, C.BONE);
+    for (let i = 0; i < 4; i++) { const a = i * 1.7; tooth(kit, [Math.cos(a) * .5, -.4 + i * .33, Math.sin(a) * .5], [Math.cos(a) * .8, -.3 + i * .25, Math.sin(a) * .8], .065, C.BONE) }
   });
   rig('thornling', { hip: 1.8, hitbox: [3, 5, 3], gait: 'roots', core: 'CreatureThornling', stride: 1.6, breath: .08,
     segs: [0, 1, 2, 3].map(i => ({ shape: 'RootLeg', at: [Math.cos(i * PI / 2 + PI / 4) * .45, -.7, Math.sin(i * PI / 2 + PI / 4) * .45], rot: [0, -(i * PI / 2 + PI / 4), 0], role: i % 2 ? 'legA' : 'legB', k: [1.25, 1.15, 1.25] }))
@@ -426,14 +418,14 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Shale Crawler (hip 1.1): armoured segmented crawler with mandibles.
   creature('CreatureCrawler', { smooth: ORG, tint: '8D8A82', kind: 'creature' }, kit => {
-    const segs = [[-1.7, .9, .85], [-.45, 1.05, .95], [.85, 1.0, .9], [2.0, .78, .72]];
+    const segs = [[-1.55, .95, .88], [0, 1.05, .95], [1.55, .85, .78]];
+    // Each plate: a rounded armour segment, slate-backed and pale-bellied.
     segs.forEach(([z, r, h], i) => {
-      along(kit, [0, 0, z], [[0, -.62], [r * .55, -.58], [r * .82, -.45], [r, -.22], [r, .2], [r * .82, .43], [r * .55, .56], [0, .62]], { n: 16, sz: h / r, color: dorsal(TD, T, TL) });
-      along(kit, [0, .05, z], [[r * 1.04, -.48], [r * 1.1, -.36], [r * 1.13, -.12], [r * 1.12, .12], [r * 1.08, .32], [r * 1.02, .44]], { n: 16, sz: h / r, color: (l, k, p) => p[2] > -.05 ? (l === 0 || l === 4 ? C.STONE_LIGHT : C.SLATE) : C.STONE });
-      if (i < 3) spines(kit, [[h * 1.1, z + .1, .35, .5, -.6]], C.STONE_LIGHT, .07);
+      along(kit, [0, 0, z], [[0, -.78], [r * .6, -.74], [r * .92, -.56], [r * 1.05, -.31], [r * 1.06, .22], [r * .95, .52], [r * .62, .73], [0, .8]],
+        { n: 16, sz: h / r, turn: 19 * DEG, color: dorsal(C.SLATE, T, TL) });
     });
-    for (const s of [-1, 1]) horn(kit, [[s * .35, -.25, -2.3], [s * .44, -.28, -2.55], [s * .42, -.31, -2.82], [s * .25, -.32, -3.05], [s * .07, -.3, -3.15]], .12, C.BONE, 12);
-    for (const s of [-1, 1]) kit.tube([[s * .3, .5, -2.3], [s * .45, .8, -2.48], [s * .65, 1.08, -2.58], [s * .9, 1.35, -2.45]], [.045, .04, .03, .015], { n: 10, color: TD });
+    for (const s of [-1, 1]) horn(kit, [[s * .35, -.25, -2.3], [s * .44, -.28, -2.6], [s * .38, -.31, -2.9], [s * .16, -.31, -3.1]], .12, C.BONE, 16, FINE);
+    for (const s of [-1, 1]) tooth(kit, [s * .3, .5, -2.3], [s * .85, 1.3, -2.5], .05, TD);
     eyes(kit, .42, .35, -2.42, .13, C.EMBER);
   });
   rig('crawler', { hip: 1.1, hitbox: [3.4, 2.4, 6.4], gait: 'hex', core: 'CreatureCrawler', stride: 1.4, breath: .04,
@@ -446,15 +438,15 @@ module.exports = ({ creature, C, PI, hash }) => {
   creature('CreatureMite', { smooth: ORG, tint: 'B5543A', kind: 'creature' }, kit => {
     ell(kit, 0, .1, .35, 1.25, 1.1, 1.3, [TD, T, TL], 2, { seed: 13, amount: .02 });
     ell(kit, 0, .35, 1.75, 1.0, .95, 1.0, [C.INK, TD, T], 2, { seed: 17, amount: .03 });
-    // Inset ember cracks: thin glowing tubes hugging the abdomen.
-    for (let i = 0; i < 5; i++) {
-      const a = -.9 + i * .45, pts = [];
-      for (let s = 0; s <= 6; s++) { const b = -.9 + s * .3; pts.push([Math.sin(a) * Math.cos(b) * 1.0, .35 + Math.cos(a) * Math.cos(b) * .96, 1.75 + Math.sin(b) * 1.0]) }
-      kit.tube(pts, .045, { n: 10, color: C.FLAME });
+    // Inset ember cracks: glowing tubes hugging the abdomen.
+    for (let i = 0; i < 3; i++) {
+      const a = -.6 + i * .6, pts = [];
+      for (let s = 0; s <= 4; s++) { const b = -.75 + s * .375; pts.push([Math.sin(a) * Math.cos(b) * 1.0, .35 + Math.cos(a) * Math.cos(b) * .96, 1.75 + Math.sin(b) * 1.0]) }
+      kit.tube(pts, .05, { n: 16, color: C.FLAME, capStart: false, capEnd: false, turn: FINE });
     }
-    ell(kit, 0, -.08, -1.12, .65, .6, .58, [TD, TD, T], 2);
-    for (const s of [-1, 1]) horn(kit, [[s * .25, -.45, -1.5], [s * .28, -.6, -1.58], [s * .25, -.74, -1.6], [s * .15, -.82, -1.52]], .09, C.BONE);
-    for (let i = 0; i < 5; i++) { const a = i * .5 - 1; horn(kit, [[Math.sin(a) * .9, 1.05, .1 + i * .2], [Math.sin(a) * .98, 1.2, .15 + i * .2], [Math.sin(a) * 1.05, 1.35, .2 + i * .2]], .08, C.HORN) }
+    ell(kit, 0, -.08, -1.12, .66, .6, .58, [TD, TD, T], 2);
+    for (const s of [-1, 1]) horn(kit, OK.curve([s * .25, -.45, -1.5], [s * .3, -.7, -1.62], [s * .15, -.82, -1.52], 5), .09, C.BONE);
+    for (let i = 0; i < 5; i++) { const a = i * .5 - 1; tooth(kit, [Math.sin(a) * .88, 1.0, .1 + i * .2], [Math.sin(a) * 1.05, 1.35, .2 + i * .2], .08, C.HORN) }
     eyes(kit, .3, .1, -1.6, .12, C.FLAME);
   });
   rig('mite', { hip: 1.3, hitbox: [3.6, 2.6, 4.4], gait: 'hex', core: 'CreatureMite', stride: 1.3, breath: .05,
@@ -466,20 +458,18 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Bark Stalker (hip 2.7): a lean wooden wolf-stag with branch antlers.
   creature('CreatureStalker', { smooth: ORG, tint: '6E5A3E', kind: 'creature', boss: true }, kit => {
-    along(kit, [0, .35, 0], [[0, -2.3], [.3, -2.25], [.55, -2.1], [.78, -1.85], [.92, -1.5], [.98, -1.0], [1.0, -.4], [1.05, .1], [1.1, .6], [1.1, 1.0], [1.05, 1.4], [.92, 1.75], [.75, 2.0]],
-      { n: 20, sx: .9, color: dorsal(TD, T, TL), jitter: (l, i) => l > 0 && l < 12 ? 1 + Math.sin(i * 2.3 + l * 1.9) * .045 : 1 });
-    kit.tube([[0, .9, -1.8], [0, 1.15, -2.1], [0, 1.4, -2.45], [0, 1.6, -2.85]], [.6, .55, .5, .45], { n: 16, color: bands(T, T, TD) });
-    along(kit, [0, 1.55, -2.65], [[.5, 0], [.53, .18], [.51, .38], [.44, .62], [.36, .88], [.27, 1.1], [.18, 1.3], [.08, 1.38], [0, 1.4]], { n: 16, sz: .82, color: dorsal(TD, T, TL) }, .08);
-    along(kit, [0, 1.1, -2.85], [[.32, 0], [.32, .25], [.29, .5], [.22, .75], [.12, .95], [0, 1.05]], { n: 14, sz: .4, color: TD }, -.1);
-    for (const x of [-.18, -.06, .06, .18]) horn(kit, [[x, 1.3, -3.55], [x, 1.22, -3.6], [x, 1.15, -3.6]], .03, C.BONE);
+    along(kit, [0, .35, 0], [[0, -2.3], [.3, -2.25], [.55, -2.1], [.78, -1.85], [.92, -1.5], [.98, -1.0], [1.0, -.4], [1.05, .1], [1.1, .6], [1.1, 1.0], [1.05, 1.4], [.92, 1.75], [.75, 2.0], [.4, 2.15], [0, 2.18]],
+      { n: 20, sx: .9, turn: 26 * DEG, color: dorsal(C.MOSS, T, TL) });
+    kit.tube([[0, .9, -1.8], [0, 1.15, -2.1], [0, 1.4, -2.45], [0, 1.6, -2.85]], [.6, .55, .5, .45], { n: 18, capStart: false, capEnd: false, color: bands(T, T, TD) });
+    along(kit, [0, 1.55, -2.65], [[.5, 0], [.53, .18], [.51, .38], [.44, .62], [.36, .88], [.27, 1.1], [.18, 1.3], [.08, 1.38], [0, 1.4]], { n: 18, sz: .82, color: dorsal(TD, T, TL) }, .08);
+    along(kit, [0, 1.1, -2.85], [[.32, 0], [.32, .25], [.29, .5], [.22, .75], [.12, .95], [0, 1.05]], { n: 16, sz: .4, color: TD }, -.1);
+    for (const x of [-.14, .14]) tooth(kit, [x, 1.32, -3.5], [x, 1.14, -3.6], .04, C.BONE);
     eyes(kit, .32, 1.72, -3.2, .12, C.MINT);
     for (const s of [-1, 1]) {
-      horn(kit, [[s * .25, 2.0, -2.5], [s * .38, 2.3, -2.42], [s * .5, 2.6, -2.3], [s * .58, 2.9, -2.15], [s * .62, 3.2, -2.0], [s * .55, 3.6, -1.7]], .1, C.BARK, 12);
-      horn(kit, [[s * .5, 2.6, -2.3], [s * .7, 2.72, -2.4], [s * .9, 2.85, -2.45], [s * 1.1, 3.05, -2.4]], .055, C.BARK);
-      horn(kit, [[s * .6, 3.15, -2.0], [s * .78, 3.25, -1.98], [s * .95, 3.35, -1.95]], .04, C.BARK);
-      blade(kit, { pos: [s * 1.1, 3.05, -2.4], rot: [0, 0, s * -.4], len: .36, w: .22, th: .02, camber: .03, m: 8, steps: 3, cols: [C.LEAF_DARK, C.LEAF] });
+      horn(kit, [[s * .25, 2.0, -2.5], [s * .38, 2.3, -2.42], [s * .5, 2.6, -2.3], [s * .58, 2.9, -2.15], [s * .62, 3.2, -2.0], [s * .55, 3.6, -1.7]], .11, C.BARK);
+      horn(kit, [[s * .5, 2.6, -2.3], [s * .75, 2.75, -2.42], [s * 1.1, 3.05, -2.4]], .06, C.BARK);
+      blade(kit, { pos: [s * 1.05, 3.0, -2.4], rot: [0, 0, s * -.4], len: .36, w: .22, th: .03, camber: .03, cols: [C.LEAF_DARK, C.LEAF] });
     }
-    for (const [y, z, h, l] of [[1.4, -1.6, .6, .7], [1.45, -.6, .55, .7], [1.42, .4, .5, .65], [1.3, 1.4, .4, .55]]) blade(kit, { pos: [0, y, z], rot: [-.45, 0, 0], len: h, w: l, th: .07, m: 8, steps: 3, cols: [C.MOSS] });
   });
   rig('stalker', { hip: 2.7, hitbox: [3, 4.6, 6.4], gait: 'quad', core: 'CreatureStalker', stride: 3.2, breath: .07,
     segs: [
@@ -491,12 +481,11 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Gale Sprite (hip 4, flying): a swirling wind spirit with a gust tail.
   creature('CreatureSprite', { smooth: ORG, tint: 'A8DADC', kind: 'creature' }, kit => {
     ell(kit, 0, 0, 0, .95, 1.0, .95, [TL, T, T], 2);
-    kit.group({ rot: [-PI / 2 - .4, 0, 0] }, () => kit.lathe([[.85, 0], [.75, -.3], [.62, -.6], [.5, -.9], [.4, -1.2], [.3, -1.5], [.22, -1.8], [.14, -2.05], [.08, -2.3], [0, -2.6]], {
-      n: 14, color: bands(T, T, TL, T, TL, T, TL, TL, TL), wobble: (l) => [Math.sin(l * .9) * .18, 0] }));
-    for (const [R, t, y] of [[1.15, .35, .1], [1.3, -.4, -.2], [1.0, .9, .4]]) torus(kit, { rot: [t, 0, 0], pos: [0, y, 0], R, r: .035, n: 28, color: TL });
+    kit.group({ rot: [-PI / 2 - .4, 0, 0] }, () => kit.lathe([[.85, 0], [.75, -.3], [.62, -.6], [.5, -.9], [.4, -1.2], [.3, -1.5], [.22, -1.8], [.14, -2.05], [.07, -2.32], [0, -2.6]], {
+      n: 24, turn: 12 * DEG, color: bands(T, T, TL, T, TL, T, TL, TL, TL), wobble: l => [Math.sin(l * .9) * .1, 0] }));
+    torus(kit, { rot: [.35, 0, 0], pos: [0, .1, 0], R: 1.2, r: .045, n: 24, m: 16, color: TL });
     eyes(kit, .36, .2, -.82, .14, C.NAVY);
-    along(kit, [0, -.2, -.92], [[.12, -.02], [.14, 0], [.12, .02]], { n: 12, sz: .3, color: C.SOCKET, capStart: true, capEnd: true });
-    for (let i = 0; i < 5; i++) { const a = i * 2 * PI / 5; gem(kit, Math.cos(a) * .55, .95, Math.sin(a) * .55, .07, .26, C.ICE) }
+    for (const a of [PI * .25, PI * .75]) gem(kit, Math.cos(a) * .5, .95, Math.sin(a) * .5, .08, .26, C.ICE);
   });
   rig('sprite', { hip: 4, hitbox: [3.2, 3.2, 3.2], gait: 'fly', core: 'CreatureSprite', flap: 9, breath: .1,
     segs: [{ shape: 'GlassWing', at: [.7, .4, .25], rot: [0, -.35, .35], role: 'wing', k: 1.6 }, { shape: 'GlassWing', at: [-.7, .4, .25], rot: [0, .35, -.35], role: 'wing', mirror: 'roll', k: 1.6 }],
@@ -508,22 +497,16 @@ module.exports = ({ creature, C, PI, hash }) => {
   // and inset panel seams, domed rivets, a helm with brow, visor slot and jaw
   // guard, chest furnace socket and n = 12 flue pistons.
   creature('CreatureGolem', { smooth: HARD, tint: 'D4A84B', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[1.0, -.75], [1.2, -.68], [1.35, -.55], [1.5, -.25], [1.6, .2], [1.62, .3], [1.62, .36], [1.68, .9], [1.7, 1.3], [1.62, 1.62], [1.6, 1.7], [1.55, 1.8], [1.35, 2.0], [1.05, 2.15]],
-      { n: 24, sz: .75, color: bands(TD, TD, T, T, T, C.BRASS, T, T, T, C.BRASS, TL, TL, T) });
-    for (const y of [.55, 1.45]) kit.lathe([[1.665 - (y - .9) * (y - .9) * .1, y - .02], [1.64 - (y - .9) * (y - .9) * .1, y], [1.665 - (y - .9) * (y - .9) * .1, y + .02]], { n: 24, sz: .75, color: C.IRON });
-    for (let l = 0; l < 2; l++) for (let i = 0; i < 5; i++) { const a = PI + .6 + i * (PI - 1.2) / 4, y = .33 + l * 1.33, r = l ? 1.61 : 1.62; rivet(kit, Math.cos(a) * r, y, Math.sin(a) * r * .75, .05, C.BRASS, PI / 2 - a + PI, 0) }
-    kit.group({ pos: [0, .9, -1.18], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.62, 0], [.67, .04], [.68, .09], [.62, .14], [.52, .18], [.42, .2]], { n: 20, color: bands(C.IRON, C.BRASS, C.BRASS, C.IRON, C.IRON), capEnd: true, capColor: C.SOCKET }));
-    kit.lathe([[1.0, -1.35], [1.08, -1.28], [1.1, -1.1], [1.06, -.9], [1.0, -.75]], { n: 20, sz: .75, color: C.IRON, capStart: true });
-    // Helm: a lofted dome with a brow ridge, a dark visor slot and a jaw guard.
+    // Boiler torso with iron trim bands and a brass collar.
+    kit.lathe([[1.0, -.75], [1.2, -.68], [1.35, -.55], [1.5, -.25], [1.6, .2], [1.65, .55], [1.68, .9], [1.7, 1.3], [1.68, 1.52], [1.62, 1.7], [1.5, 1.86], [1.3, 2.02], [1.05, 2.15], [.6, 2.24], [0, 2.27]],
+      { n: 22, sz: .75, turn: 22 * DEG, color: bands(TD, TD, T, T, C.IRON, T, T, C.IRON, TL, C.BRASS, C.BRASS, TL, TL, TL) });
+    kit.group({ pos: [0, .9, -1.18], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.62, -.05], [.67, .04], [.68, .09], [.62, .14], [.52, .18], [.3, .2], [0, .205]], { n: 20, turn: FINE, color: bands(C.IRON, C.BRASS, C.BRASS, C.IRON, C.SOCKET, C.SOCKET) }));
+    kit.lathe([[0, -1.37], [.6, -1.35], [.95, -1.3], [1.08, -1.2], [1.1, -1.05], [1.04, -.85], [1.0, -.74]], { n: 20, sz: .75, turn: 28 * DEG, color: C.IRON });
+    // Helm: a dome with a brass brow band and a dark visor band.
     kit.group({ pos: [0, 2.35, -.1] }, () => {
-      kit.lathe([[.62, 0], [.7, .12], [.76, .3], [.78, .45], [.79, .55], [.77, .62], [.72, .75], [.62, .92], [.44, 1.06], [.22, 1.14], [0, 1.17]], { n: 16, sz: .9, color: bands(TD, TD, T, C.SOCKET, C.SOCKET, T, T, TL, TL, TL), capStart: true });
-      roundBox(kit, { pos: [0, .7, -.62], len: .2, w: 1.4, h: .14, steps: 2, m: 16, cols: [C.BRASS] });
-      roundBox(kit, { pos: [0, .2, -.6], len: .25, w: 1.0, h: .32, steps: 2, m: 16, shape: t => [1 - t * .1, 1, 0], cols: [TD] });
-      kit.lathe([[.15, 1.12], [.17, 1.22], [.1, 1.36], [0, 1.42]], { n: 12, color: C.BRASS });
+      kit.lathe([[.62, -.04], [.7, .12], [.76, .3], [.78, .45], [.79, .55], [.77, .62], [.72, .75], [.62, .92], [.44, 1.06], [.22, 1.14], [0, 1.17]], { n: 20, sz: .9, color: bands(TD, TD, T, C.SOCKET, C.SOCKET, T, C.BRASS, TL, TL, TL) });
     });
-    for (const s of [-1, 1]) kit.group({ pos: [s * .8, 0, 1.05] }, () => {
-      kit.lathe([[.24, 1.8], [.26, 2.65], [.33, 2.85], [.3, 3.05]], { n: 12, color: bands(TD, C.IRON, C.IRON), capStart: true });
-    });
+    for (const s of [-1, 1]) kit.group({ pos: [s * .8, 0, 1.05] }, () => kit.lathe([[.24, 1.8], [.26, 2.65], [.33, 2.82], [.3, 3.02], [.18, 3.08], [0, 3.1]], { n: 16, turn: 22 * DEG, color: bands(TD, C.IRON, C.IRON, C.IRON, C.SOCKET) }));
   });
   rig('golem', { hip: 3.4, hitbox: [5.2, 7, 3], gait: 'biped', core: 'CreatureGolem', stride: 2.6, breath: .05,
     segs: [
@@ -534,18 +517,17 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Storm Harrier (hip 5, flying): sleek raptor, hooked gold beak, layered crest and tail fan.
   creature('CreatureHarrier', { smooth: ORG, tint: '7B8CDE', kind: 'creature', boss: true }, kit => {
-    along(kit, [0, 0, 0], [[0, -1.6], [.2, -1.56], [.38, -1.42], [.55, -1.2], [.7, -.9], [.76, -.5], [.78, -.1], [.74, .3], [.68, .6], [.6, .85], [.5, 1.1], [.46, 1.3], [.45, 1.4]], { n: 18, sz: .95, color: dorsal(TD, T, TL) });
+    along(kit, [0, 0, 0], [[0, -1.6], [.2, -1.56], [.38, -1.42], [.55, -1.2], [.7, -.9], [.76, -.5], [.78, -.1], [.74, .3], [.68, .6], [.6, .85], [.5, 1.1], [.46, 1.3], [.35, 1.45], [0, 1.5]], { n: 20, sz: .95, turn: 23 * DEG, color: dorsal(TD, T, TL) });
     ell(kit, 0, .38, -1.65, .55, .52, .6, [TD, T, TL], 2);
-    kit.group({ pos: [0, .22, -2.15], rot: [-PI / 2 + .55, 0, 0] }, () => kit.lathe([[.2, 0], [.19, .1], [.16, .22], [.12, .34], [.07, .46], [0, .55]], { n: 14, sx: .8, color: C.GOLD, capStart: true }));
-    horn(kit, [[0, .12, -2.42], [0, .06, -2.5], [0, -.04, -2.53], [0, -.14, -2.48], [0, -.2, -2.42]], .07, C.GOLD, 12);
+    kit.group({ pos: [0, .22, -2.12], rot: [-PI / 2 + .55, 0, 0] }, () => kit.lathe([[.2, -.04], [.19, .1], [.16, .22], [.12, .34], [.07, .46], [0, .55]], { n: 16, sx: .8, turn: FINE, color: C.GOLD }));
+    horn(kit, [[0, .12, -2.42], [0, .04, -2.52], [0, -.1, -2.5], [0, -.2, -2.42]], .07, C.GOLD);
     eyes(kit, .35, .55, -1.95, .11, C.GLINT);
-    for (let i = 0; i < 3; i++) blade(kit, { pos: [0, .78 - i * .05, -1.55 + i * .32], rot: [-1.0 - i * .15, 0, 0], len: .7 - i * .15, w: .22, th: .03, tip: .08, belly: .3, m: 8, steps: 3, cols: [T, C.ICE] });
-    for (let i = -2; i <= 2; i++) blade(kit, { pos: [i * .15, .05, 1.35], rot: [PI / 2 - .1, i * .26, 0], len: 1.1 - Math.abs(i) * .12, w: .24, th: .025, tip: .3, belly: .2, m: 8, steps: 3, cols: [TD, T, TL] });
+    for (let i = 0; i < 1; i++) blade(kit, { pos: [0, .78 - i * .05, -1.5 + i * .35], rot: [-1.0 - i * .2, 0, 0], len: .7 - i * .15, w: .24, th: .03, tip: .08, belly: .3, cols: [T, C.ICE] });
+    for (const i of [-1, 1]) blade(kit, { pos: [i * .1, .05, 1.3], rot: [PI / 2 - .1, i * .2, 0], len: 1.05, w: .38, th: .03, tip: .3, belly: .2, cols: [TD, T, TL] });
     for (const s of [-1, 1]) {
-      kit.tube([[s * .3, -.55, .2], [s * .31, -.72, .24], [s * .32, -.88, .22], [s * .3, -1.05, .1]], [.1, .09, .075, .06], { n: 12, color: C.GOLD });
-      for (const a of [-.35, .35]) kit.group({ pos: [s * .3, -1.05, .05], rot: [-1.0, a, 0] }, () => horn(kit, [[0, 0, 0], [0, .08, 0], [0, .15, .05]], .035, C.CLAW));
+      kit.tube([[s * .3, -.5, .2], [s * .3, -1.05, .12]], [.1, .07], { n: 16, capStart: false, turn: FINE, color: C.GOLD });
+      for (const a of [-.35, .35]) tooth(kit, [s * .3 + Math.sin(a) * .04, -1.08, .06], [s * .3 + Math.sin(a) * .14, -1.15, -.08], .04, C.CLAW);
     }
-    for (let i = 0; i < 4; i++) blade(kit, { pos: [0, .55 - i * .04, -.9 + i * .55], rot: [-1.35, 0, 0], len: .35, w: .5 - i * .04, th: .02, tip: .3, m: 8, steps: 3, cols: [TD] });
   });
   rig('harrier', { hip: 5, hitbox: [6, 2.4, 4.4], gait: 'fly', core: 'CreatureHarrier', flap: 5, breath: .06,
     segs: [{ shape: 'FeatherWing', at: [.6, .25, -.2], role: 'wing', k: [3.6, 2.2, 2.8] }, { shape: 'FeatherWing', at: [-.6, .25, -.2], role: 'wing', mirror: 'roll', k: [3.6, 2.2, 2.8] }],
@@ -556,16 +538,15 @@ module.exports = ({ creature, C, PI, hash }) => {
   // cluster, chelicerae and fangs.
   creature('CreatureSpider', { smooth: ORG, tint: '4B3F72', kind: 'creature', boss: true }, kit => {
     kit.group({ pos: [0, .5, 1.35], rot: [-PI / 2 - .2, 0, 0] }, () => kit.lathe([[0, -1.55], [.5, -1.45], [.88, -1.2], [1.15, -.85], [1.3, -.45], [1.38, 0], [1.36, .4], [1.24, .8], [1.0, 1.15], [.66, 1.4], [.3, 1.53], [0, 1.56]],
-      { n: 22, sx: 1.0, sz: .92, color: bands(TL, TD, T, TD, T, TD, T, TD, T, TL, TL) }));
+      { n: 22, sz: .92, turn: 20 * DEG, color: bands(TL, TD, T, TD, T, TD, T, TD, T, TL, TL) }));
     ell(kit, 0, .05, -.55, .9, .7, .95, [TD, TD, T], 2);
     ell(kit, 0, .05, -1.35, .55, .5, .5, [TD, TD, T], 2);
-    const eyePts = [[-.3, .35, -1.72, .11], [.3, .35, -1.72, .11], [-.52, .18, -1.58, .08], [.52, .18, -1.58, .08], [-.15, .52, -1.65, .07], [.15, .52, -1.65, .07]];
-    for (const [x, y, z, r] of eyePts) eye(kit, x, y, z, r, C.ROSE);
+    for (const [x, y, z, r] of [[-.3, .35, -1.72, .11], [.3, .35, -1.72, .11], [-.52, .18, -1.58, .08], [.52, .18, -1.58, .08]]) eye(kit, x, y, z, r, C.ROSE);
     for (const s of [-1, 1]) {
-      kit.tube([[s * .22, -.2, -1.6], [s * .25, -.35, -1.7], [s * .26, -.5, -1.74]], [.15, .13, .11], { n: 12, color: T });
-      horn(kit, [[s * .26, -.5, -1.74], [s * .24, -.66, -1.72], [s * .17, -.8, -1.62], [s * .1, -.86, -1.52]], .1, C.BONE, 12);
+      kit.tube([[s * .22, -.2, -1.6], [s * .25, -.35, -1.7], [s * .26, -.5, -1.74]], [.15, .13, .11], { n: 16, capStart: false, capEnd: false, color: T });
+      horn(kit, [[s * .26, -.48, -1.74], [s * .24, -.66, -1.72], [s * .17, -.8, -1.62], [s * .1, -.86, -1.52]], .1, C.BONE);
     }
-    for (let i = 1; i < 5; i++) horn(kit, [[(i - 2.5) * .35, 1.62, .9 + (i % 2) * .5], [(i - 2.5) * .37, 1.75, .95 + (i % 2) * .5], [(i - 2.5) * .4, 1.88, 1.0 + (i % 2) * .5]], .06, C.HORN);
+    for (let i = 1; i < 5; i++) tooth(kit, [(i - 2.5) * .35, 1.55, .9 + (i % 2) * .5], [(i - 2.5) * .4, 1.88, 1.0 + (i % 2) * .5], .07, C.HORN);
   });
   rig('spider', { hip: 1.6, hitbox: [6, 3, 5.6], gait: 'octo', core: 'CreatureSpider', stride: 1.6, breath: .04,
     segs: [-1.0, -.6, -.2, .2].flatMap((z, i) => [
@@ -577,10 +558,10 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Void Wisp (hip 4, floating): a flame-crowned orb in a torus cage.
   creature('CreatureWisp', { smooth: ORG, tint: '6A4C93', kind: 'creature' }, kit => {
-    kit.lathe([[0, -.95], [.35, -.88], [.62, -.7], [.82, -.4], [.9, -.05], [.86, .25], [.7, .55], [.5, .85], [.36, 1.15], [.25, 1.45], [.15, 1.68], [0, 1.9]],
-      { n: 18, color: bands(TD, TD, T, T, T, T, TL, TL, TL, TL, TL), wobble: (l) => [0, l >= 7 ? (l - 6) * .08 : 0] });
-    for (const [t, y] of [[.45, 0], [-.45, .1]]) torus(kit, { pos: [0, y, 0], rot: [t, 0, 0], R: 1.25, r: .045, n: 32, color: C.INK });
-    for (let i = 0; i < 3; i++) ell(kit, 0, -.9 - i * .5, .35 + i * .45, .35 - i * .08, .35 - i * .08, .35 - i * .08, T, 1);
+    kit.lathe([[0, -.95], [.35, -.88], [.62, -.7], [.82, -.4], [.9, -.05], [.86, .25], [.7, .55], [.5, .85], [.36, 1.15], [.25, 1.45], [.15, 1.68], [.07, 1.82], [0, 1.9]],
+      { n: 20, turn: 22 * DEG, color: bands(TD, TD, T, T, T, T, TL, TL, TL, TL, TL), wobble: l => [0, l >= 7 ? (l - 6) * .08 : 0] });
+    torus(kit, { pos: [0, 0, 0], rot: [.45, 0, 0], R: 1.25, r: .05, n: 22, m: 16, color: C.INK });
+    ell(kit, 0, -.95, .4, .32, .32, .32, T, 1);
     eyes(kit, .28, .15, -.78, .12, C.GLINT);
   });
   rig('wisp', { hip: 4, hitbox: [3.4, 3.4, 3.4], gait: 'float', core: 'CreatureWisp', breath: .12,
@@ -590,14 +571,14 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Reef Lurker (hip 1.6): a toothy angler-lizard with a glowing lure and fins.
   creature('CreatureLurker', { smooth: ORG, tint: '4F8FBF', kind: 'creature', boss: true }, kit => {
-    along(kit, [0, 0, .3], [[.45, -2.5], [.68, -2.4], [.88, -2.2], [1.02, -1.85], [1.1, -1.4], [1.14, -.9], [1.15, -.4], [1.16, .1], [1.15, .5], [1.11, .95], [1.05, 1.4], [.98, 1.75], [.95, 1.9]], { n: 22, sz: 1.05, color: dorsal(TD, T, TL) });
-    along(kit, [0, .15, -1.7], [[1.0, 0], [1.1, .2], [1.15, .42], [1.13, .66], [1.06, .92], [.92, 1.18], [.72, 1.4], [.45, 1.56], [.2, 1.65], [0, 1.68]], { n: 20, sz: .85, color: dorsal(TD, T, TL) }, .05);
-    along(kit, [0, -.45, -1.6], [[.9, 0], [.95, .3], [.92, .6], [.78, .95], [.55, 1.3], [.28, 1.55], [0, 1.65]], { n: 18, sz: .35, color: TD }, -.12);
-    for (let i = 0; i < 8; i++) { const a = -1.2 + i * .34; horn(kit, [[Math.sin(a) * .82, -.2, -2.55 - Math.cos(a) * .55], [Math.sin(a) * .82, -.32, -2.57 - Math.cos(a) * .55], [Math.sin(a) * .8, -.46 - (i % 3) * .04, -2.58 - Math.cos(a) * .55]], .055, C.BONE) }
+    along(kit, [0, 0, .3], [[.45, -2.5], [.68, -2.4], [.88, -2.2], [1.02, -1.85], [1.1, -1.4], [1.14, -.9], [1.15, -.4], [1.16, .1], [1.15, .5], [1.11, .95], [1.05, 1.4], [.98, 1.75], [.85, 1.92], [.5, 2.0], [0, 2.02]], { n: 20, sz: 1.05, turn: 22 * DEG, color: dorsal(TD, T, TL) });
+    along(kit, [0, .15, -1.7], [[1.0, 0], [1.1, .2], [1.15, .42], [1.13, .66], [1.06, .92], [.92, 1.18], [.72, 1.4], [.45, 1.56], [.2, 1.65], [0, 1.68]], { n: 20, sz: .85, turn: 28 * DEG, color: dorsal(TD, T, TL) }, .05);
+    along(kit, [0, -.45, -1.6], [[.9, 0], [.95, .3], [.92, .6], [.78, .95], [.55, 1.3], [.28, 1.55], [0, 1.65]], { n: 20, sz: .35, turn: 28 * DEG, color: TD }, -.12);
+    for (let i = 0; i < 4; i++) { const a = -1.0 + i * .66; tooth(kit, [Math.sin(a) * .8, -.15, -2.55 - Math.cos(a) * .55], [Math.sin(a) * .8, -.46 - (i % 3) * .04, -2.58 - Math.cos(a) * .55], .055, C.BONE) }
     eyes(kit, .62, .65, -2.85, .16, C.AMBER);
-    kit.tube([[0, 1.2, -1.9], [0, 1.55, -1.98], [0, 1.85, -2.25], [0, 1.98, -2.6], [0, 1.95, -2.85]], [.08, .072, .062, .052, .045], { n: 12, color: TD });
-    for (const [y, z, h, l] of [[1.08, -1.4, .7, .9], [1.15, -.4, .8, 1.0], [1.15, .6, .7, .9], [1.05, 1.5, .55, .7]]) blade(kit, { pos: [0, y, z], rot: [-.45, 0, 0], len: h, w: l, th: .05, m: 8, steps: 3, cols: [TL] });
-    for (const s of [-1, 1]) blade(kit, { pos: [s * 1.0, -.6, -.5], rot: [PI / 2, 0, s * -1.1], len: .9, w: .6, th: .035, belly: .4, sweep: .25, cols: [T, TL] });
+    kit.tube([[0, 1.2, -1.9], [0, 1.55, -1.98], [0, 1.85, -2.25], [0, 1.98, -2.6], [0, 1.95, -2.85]], [.085, .075, .065, .055, .045], { n: 16, capStart: false, turn: 40 * DEG, color: TD });
+    blade(kit, { pos: [0, 1.15, -.3], rot: [-.45, 0, 0], len: .85, w: 1.1, th: .05, cols: [TL] });
+    for (const s of [-1, 1]) blade(kit, { pos: [s * 1.0, -.6, -.5], rot: [PI / 2, 0, s * -1.1], len: .9, w: .6, th: .04, belly: .4, sweep: .25, cols: [T, TL] });
   });
   rig('lurker', { hip: 1.6, hitbox: [3, 3.6, 7.6], gait: 'slither', core: 'CreatureLurker', stride: 2.4, breath: .06,
     segs: [{ shape: 'FishTail', at: [0, .05, 2.2], role: 'tail', k: [2.6, 2.6, 2.6] }],
@@ -607,16 +588,15 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Tempest Wraith (hip 3.6, floating): hooded storm-cloak with folds, torn
   // cloth strips and a void face.
   creature('CreatureWraith', { smooth: ORG, tint: '4A5A7A', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[1.55, -2.85], [1.42, -2.5], [1.3, -2.15], [1.18, -1.7], [1.06, -1.2], [.98, -.7], [.95, -.2], [1.02, .25], [1.1, .6], [1.02, .9], [.9, 1.12], [.6, 1.4]], {
-      n: 28, sz: .78, color: bands(TL, TL, T, T, T, T, TD, TD, TD, TD, TD),
-      jitter: (l, i) => 1 + Math.sin(i * PI * 6 / 28) * .07 * (l < 7 ? 1 : .3) + (l === 0 ? (hash(l, i, 61) - .5) * .4 : 0), lift: (l, i) => l === 0 ? (hash(l, i, 62) - .2) * .8 : 0 });
-    for (let i = 0; i < 6; i++) { const a = PI * .15 + i * PI * .34; blade(kit, { pos: [Math.cos(a) * 1.25, -2.6, Math.sin(a) * .95], rot: [PI, PI / 2 - a, 0], len: .5 + (i % 3) * .18, w: .32, th: .015, tip: .2, belly: .15, m: 8, steps: 3, cols: [TL] }) }
-    // Hood with a folded rim, the void face and a brass clasp.
-    kit.lathe([[.62, 1.2], [.85, 1.35], [.97, 1.6], [1.0, 1.85], [.95, 2.1], [.8, 2.4], [.55, 2.62], [.25, 2.75], [0, 2.78]], { n: 22, color: bands(TD, T, T, T, T, TD, TD, TD), jitter: (l, i) => 1 + Math.sin(i * PI * 4 / 22) * .035 });
+    // Cloak with soft vertical folds (a slow wave in the ring) and a flared hem.
+    kit.lathe([[1.4, -2.95], [1.55, -2.85], [1.5, -2.6], [1.38, -2.25], [1.24, -1.75], [1.1, -1.2], [1.0, -.7], [.96, -.2], [1.02, .25], [1.1, .6], [1.02, .9], [.9, 1.12], [.6, 1.4]], {
+      n: 24, sz: .78, turn: 24 * DEG, color: bands(TD, TL, TL, T, T, T, T, TD, TD, TD, TD, TD), jitter: (l, i) => 1 + Math.sin(i * PI * 4 / 24) * .035 * (l < 8 ? 1 : .3) });
+    for (let i = 0; i < 2; i++) { const a = PI * .35 + i * PI * .75; blade(kit, { pos: [Math.cos(a) * 1.3, -2.55, Math.sin(a) * 1.0], rot: [PI, PI / 2 - a, 0], len: .5 + i * .12, w: .34, th: .025, tip: .2, belly: .15, cols: [TL] }) }
+    // Hood with a brass rim band, the void face.
+    kit.lathe([[.6, 1.15], [.85, 1.3], [.97, 1.6], [1.0, 1.85], [.95, 2.1], [.8, 2.4], [.55, 2.62], [.25, 2.75], [0, 2.78]], { n: 22, turn: 26 * DEG, color: bands(C.BRASS, T, T, T, T, TD, TD, TD) });
     ell(kit, 0, 1.6, -.48, .66, .72, .5, C.VOID, 2);
-    torus(kit, { pos: [0, 1.25, -.02], R: .66, r: .05, n: 24, color: C.BRASS });
-    for (let i = 0; i < 5; i++) { const a = i * .5 - 1; gem(kit, Math.sin(a) * .98, .5 + Math.abs(a) * .2, -Math.cos(a) * .76, .06, .14, C.ICE, [PI / 2, a, 0]) }
     eye(kit, -.27, 1.7, -.86, .1, C.ICE); eye(kit, .27, 1.7, -.86, .1, C.ICE);
+    for (let i = 0; i < 1; i++) { const a = 0; stud(kit, Math.sin(a) * .98, .55 + Math.abs(a) * .2, -Math.cos(a) * .77, .07, .06, C.ICE, [0, -a + PI / 2, -PI / 2]) }
   });
   rig('wraith', { hip: 3.6, hitbox: [4, 5.6, 3], gait: 'float', core: 'CreatureWraith', breath: .12,
     segs: [{ shape: 'WraithArm', at: [1.0, .9, -.3], rot: [-.3, 0, .35], role: 'armA', k: 2.4 }, { shape: 'WraithArm', at: [-1.0, .9, -.3], rot: [-.3, 0, -.35], role: 'armB', mirror: 'yaw', k: 2.4 }],
@@ -626,16 +606,14 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Starborn Sentinel (hip 4.2): marble titan, carved pectorals, a filigree
   // gold girdle, inset rune grooves, a star core, a crystal head and a halo.
   creature('CreatureSentinel', { smooth: ORG, tint: '5FA8D3', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[.95, -1.25], [1.12, -.9], [1.32, -.4], [1.5, .2], [1.62, .8], [1.6, 1.3], [1.48, 1.85], [1.15, 2.28], [.75, 2.48], [.5, 2.55]],
-      { n: 24, sz: .7, color: bands(C.GOLD, TL, T, T, TL, TL, T, TD, TD) });
-    for (const s of [-1, 1]) ell(kit, s * .62, 1.55, -.95, .6, .45, .3, [TL, TL, T], 2, { seed: 5, amount: .02 });
-    for (const s of [-1, 1]) ell(kit, s * .3, .45, -1.0, .27, .26, .18, [TL, T, T], 1);
-    for (let i = 0; i < 4; i++) { const a = PI + .7 + i * (PI - 1.4) / 3; kit.group({ pos: [Math.cos(a) * 1.5, 1.0, Math.sin(a) * 1.05], rot: [0, PI / 2 - a, 0] }, () => kit.tube([[0, -.35, 0], [0, 0, 0], [0, .35, 0]], .025, { n: 10, color: C.RUNE })) }
-    kit.lathe([[1.0, -1.25], [1.2, -1.36], [1.24, -1.52], [1.1, -1.7], [.85, -1.85]], { n: 20, sz: .7, color: bands(C.BRASS, C.GOLD, C.BRASS, C.IRON), capEnd: true });
-    kit.group({ pos: [0, 1.0, -1.08], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.6, 0], [.68, .06], [.6, .11], [.5, .13]], { n: 16, color: C.GOLD, capEnd: true, capColor: C.SOCKET }));
-    kit.group({ pos: [0, 3.15, 0] }, () => kit.lathe([[0, -.75], [.28, -.5], [.48, -.2], [.55, .05], [.48, .3], [.3, .62], [0, .95]], { n: 12, color: bands(TD, TL, C.ICE, C.ICE, C.ICE, C.GLINT) }));
-    torus(kit, { pos: [0, 3.3, .1], rot: [PI / 2, 0, 0], R: 1.45, r: .07, n: 28, color: C.GOLD });
-    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; gem(kit, Math.cos(a) * 1.45, 3.3 + Math.sin(a) * 1.45, .1, .1, .16, C.GOLD, [PI / 2, 0, a]) }
+    // Marble torso running down into the gold girdle and iron hips (one lathe).
+    kit.lathe([[0, -1.92], [.7, -1.86], [1.1, -1.7], [1.24, -1.5], [1.15, -1.25], [1.22, -.8], [1.45, 0], [1.62, .8], [1.58, 1.4], [1.4, 1.95], [1.0, 2.38], [.5, 2.55], [0, 2.58]],
+      { n: 20, sz: .7, turn: 24 * DEG, color: bands(C.IRON, C.IRON, C.BRASS, C.GOLD, C.GOLD, T, C.RUNE, TL, TL, T, TD, TD) });
+    // Carved pectorals: two domed marble plates.
+    for (const s of [-1, 1]) stud(kit, s * .62, 1.55, -1.02, .55, .2, TL, [-PI / 2, 0, 0]);
+    kit.group({ pos: [0, 1.0, -1.08], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.6, -.05], [.68, .06], [.6, .11], [.35, .13], [0, .135]], { n: 16, turn: FINE, color: bands(C.GOLD, C.GOLD, C.SOCKET, C.SOCKET) }));
+    kit.group({ pos: [0, 3.15, 0] }, () => kit.lathe([[0, -.75], [.28, -.5], [.48, -.2], [.55, .05], [.48, .3], [.3, .62], [0, .95]], { n: 16, turn: 20 * DEG, color: bands(TD, TL, C.ICE, C.ICE, C.ICE, C.GLINT) }));
+    torus(kit, { pos: [0, 3.3, .1], rot: [PI / 2, 0, 0], R: 1.45, r: .07, n: 22, m: 16, color: C.GOLD });
   });
   rig('sentinel', { hip: 4.2, hitbox: [5.4, 8.4, 3], gait: 'biped', core: 'CreatureSentinel', stride: 2.4, breath: .05,
     segs: [
@@ -647,17 +625,16 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Serpent (hip 2.2): horned sea-serpent head and neck (coils follow).
   creature('CreatureSerpent', { smooth: ORG, tint: '3FB8AF', kind: 'creature', boss: true }, kit => {
-    kit.tube([[0, -.9, -.2], [0, -.5, -.75], [0, -.1, -1.3], [0, .25, -1.85], [0, .6, -2.4], [0, .8, -2.8], [0, .95, -3.15]], [.85, .82, .78, .74, .7, .66, .62], { n: 20, color: (i, k, p) => p[1] > -.2 + i * .2 + .4 ? TD : T });
-    for (let i = 0; i < 4; i++) along(kit, [0, -.85 + i * .45, -.25 - i * .75], [[.62, -.12], [.66, 0], [.62, .12]], { n: 16, sx: .8, sz: .55, color: TL }, -.6);
+    kit.tube([[0, -.9, -.2], [0, -.5, -.75], [0, -.1, -1.3], [0, .25, -1.85], [0, .6, -2.4], [0, .8, -2.8], [0, .95, -3.15]], [.85, .82, .78, .74, .7, .66, .62], { n: 22, capStart: false, capEnd: false, color: (i, k, p) => p[1] > -.2 + i * .2 + .4 ? TD : T });
     along(kit, [0, 1.15, -3.2], [[.75, 0], [.83, .2], [.86, .42], [.8, .7], [.68, .98], [.5, 1.25], [.3, 1.5], [.12, 1.6], [0, 1.62]], { n: 20, sz: .85, color: dorsal(TD, T, TL) }, .05);
-    along(kit, [0, .62, -3.3], [[.6, 0], [.62, .3], [.56, .6], [.42, .9], [.22, 1.15], [0, 1.25]], { n: 16, sz: .35, color: TD }, -.15);
-    for (let i = 0; i < 6; i++) { const a = -1.1 + i * .44; horn(kit, [[Math.sin(a) * .45, .72, -4.1 - Math.cos(a) * .3], [Math.sin(a) * .45, .62, -4.12 - Math.cos(a) * .3], [Math.sin(a) * .43, .52, -4.12 - Math.cos(a) * .3]], .04, C.BONE) }
+    along(kit, [0, .62, -3.3], [[.6, 0], [.62, .3], [.56, .6], [.42, .9], [.22, 1.15], [0, 1.25]], { n: 20, sz: .35, color: TD }, -.15);
+    for (let i = 0; i < 4; i++) { const a = -.9 + i * .6; tooth(kit, [Math.sin(a) * .45, .74, -4.1 - Math.cos(a) * .3], [Math.sin(a) * .44, .52, -4.12 - Math.cos(a) * .3], .045, C.BONE) }
     eyes(kit, .55, 1.45, -4.1, .15, C.GOLD);
     for (const s of [-1, 1]) {
-      horn(kit, [[s * .45, 1.75, -3.4], [s * .56, 2.0, -3.22], [s * .65, 2.25, -3.0], [s * .7, 2.45, -2.75], [s * .7, 2.6, -2.45], [s * .6, 2.75, -2.0]], .14, C.BONE, 12);
-      kit.tube([[s * .62, .95, -4.3], [s * .82, .86, -4.38], [s * 1.0, .75, -4.4], [s * 1.2, .62, -4.32], [s * 1.38, .45, -4.15], [s * 1.55, .2, -3.9]], [.05, .045, .04, .033, .027, .02], { n: 10, color: TL });
+      horn(kit, [[s * .45, 1.75, -3.4], [s * .62, 2.15, -3.1], [s * .72, 2.5, -2.65], [s * .6, 2.75, -2.0]], .14, C.BONE);
+      kit.tube([[s * .62, .95, -4.3], [s * 1.0, .75, -4.4], [s * 1.38, .45, -4.15], [s * 1.55, .2, -3.9]], [.05, .04, .028, .018], { n: 16, capStart: false, capEnd: false, turn: FINE, color: TL });
     }
-    for (let i = 0; i < 4; i++) blade(kit, { pos: [0, .55 + i * .32, -.6 - i * .8], rot: [-.55, 0, 0], len: .6, w: .7, th: .03, belly: .45, sweep: .2, m: 8, steps: 3, cols: [TL, C.GLASS] });
+    for (let i = 0; i < 2; i++) blade(kit, { pos: [0, .7 + i * .45, -.9 - i * 1.2], rot: [-.55, 0, 0], len: .6, w: .7, th: .035, belly: .45, sweep: .2, cols: [TL, C.GLASS] });
   });
   rig('serpent', { hip: 2.2, hitbox: [3, 4.4, 9.4], gait: 'slither', core: 'CreatureSerpent', stride: 3, breath: .05,
     segs: [
@@ -667,17 +644,15 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Crab (hip 1.4): ridged, spiked shell with coral growths and stalked eyes.
   creature('CreatureCrab', { smooth: ORG, tint: 'D9774B', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[1.75, -.45], [1.92, -.32], [2.02, -.15], [2.05, .1], [1.98, .28], [1.8, .48], [1.48, .66], [1.1, .82], [.7, .92], [.32, .97], [0, .98]],
-      { n: 28, sz: .78, color: bands(TL, TD, T, T, TD, T, T, T, TL, TL), jitter: (l, i) => l === 3 ? 1 + Math.sin(i * PI * 7 / 28) * .035 : 1 });
-    kit.lathe([[1.7, -.7], [1.73, -.6], [1.75, -.45]], { n: 28, sz: .78, color: TL, capStart: true, capColor: TL });
-    for (let i = 0; i < 9; i++) { const a = PI + .3 + i * (PI - .6) / 8; horn(kit, [[Math.cos(a) * 1.95, .05, Math.sin(a) * 1.5], [Math.cos(a) * 2.08, .08, Math.sin(a) * 1.6], [Math.cos(a) * 2.25, .12, Math.sin(a) * 1.72]], .1, C.BONE) }
-    for (let i = 0; i < 6; i++) { const a = i * 1.05 + .3; ell(kit, Math.cos(a) * .85, .84, Math.sin(a) * .62, .22, .12, .2, C.CORAL, 1, { seed: 20 + i, amount: .08 }) }
+    kit.lathe([[0, -.72], [1.0, -.7], [1.55, -.66], [1.73, -.58], [1.85, -.42], [1.98, -.28], [2.04, -.1], [2.05, .1], [1.98, .28], [1.8, .48], [1.48, .66], [1.1, .82], [.7, .92], [.32, .97], [0, .98]],
+      { n: 24, sz: .78, turn: 24 * DEG, color: bands(TL, TL, TL, TL, TL, TD, T, T, TD, T, T, T, TL, TL) });
+    for (let i = 0; i < 7; i++) { const a = PI + .4 + i * (PI - .8) / 6; tooth(kit, [Math.cos(a) * 1.95, .05, Math.sin(a) * 1.52], [Math.cos(a) * 2.28, .14, Math.sin(a) * 1.76], .1, C.BONE) }
+    ell(kit, .55, .86, .35, .26, .14, .24, C.CORAL, 1);
     for (const s of [-1, 1]) {
-      kit.tube([[s * .42, .55, -1.3], [s * .44, .85, -1.38], [s * .45, 1.15, -1.46], [s * .45, 1.35, -1.5]], [.1, .09, .08, .07], { n: 12, color: TD });
-      ell(kit, s * .45, 1.5, -1.52, .2, .2, .2, C.SOCKET, 1);
-      along(kit, [s * .45, 1.5, -1.66], [[.11, 0], [.1, .04], [.06, .08], [0, .09]], { n: 12, color: C.AMBER, capStart: true });
+      kit.tube([[s * .42, .55, -1.3], [s * .44, .85, -1.38], [s * .45, 1.15, -1.46], [s * .45, 1.38, -1.5]], [.1, .09, .08, .075], { n: 16, capStart: false, turn: FINE, color: TD });
+      eye(kit, s * .45, 1.48, -1.56, .12, C.AMBER);
     }
-    for (const x of [-.25, 0, .25]) horn(kit, [[x, -.05, -1.56], [x, -.15, -1.6], [x, -.27, -1.58]], .06, C.BONE);
+    for (const x of [-.25, 0, .25]) tooth(kit, [x, -.02, -1.5], [x, -.28, -1.6], .06, C.BONE);
   });
   rig('crab', { hip: 1.4, hitbox: [6.2, 2.8, 4.4], gait: 'hex', core: 'CreatureCrab', stride: 1.4, breath: .04,
     segs: [-.5, .4, 1.3].flatMap((z, i) => [
@@ -689,12 +664,11 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Ray (hip 2.8, flying): a manta disc with cephalic horns and a whip tail.
   creature('CreatureRay', { smooth: ORG, tint: '8FB8D6', kind: 'creature' }, kit => {
-    along(kit, [0, 0, .2], [[0, -2.0], [.3, -1.95], [.6, -1.75], [.9, -1.4], [1.1, -.9], [1.2, -.3], [1.18, .2], [1.1, .65], [.92, 1.1], [.7, 1.45], [.45, 1.75], [.2, 1.88], [0, 1.9]], { n: 20, sz: .42, color: dorsal(TD, T, C.FUR) });
-    kit.tube([[0, 0, 1.9], [0, .02, 2.35], [0, .05, 2.8], [0, .08, 3.25], [0, .12, 3.7], [0, .17, 4.15], [0, .2, 4.6]], [.16, .13, .1, .075, .055, .035, .02], { n: 10, color: TD });
-    blade(kit, { pos: [0, .2, 4.45], rot: [-PI / 2 + .3, 0, 0], len: .4, w: .2, th: .02, cols: [TL] });
-    for (const s of [-1, 1]) kit.tube([[s * .55, 0, -1.6], [s * .65, -.02, -1.85], [s * .7, -.08, -2.1], [s * .68, -.2, -2.3], [s * .62, -.3, -2.45]], [.16, .14, .11, .08, .05], { n: 12, color: TD });
+    along(kit, [0, 0, .2], [[0, -2.0], [.3, -1.95], [.6, -1.75], [.9, -1.4], [1.1, -.9], [1.2, -.3], [1.18, .2], [1.1, .65], [.92, 1.1], [.7, 1.45], [.45, 1.75], [.2, 1.88], [0, 1.9]], { n: 20, sz: .42, turn: 18 * DEG, color: dorsal(TD, T, C.FUR) });
+    kit.tube([[0, 0, 1.9], [0, .03, 2.5], [0, .08, 3.25], [0, .14, 3.95], [0, .2, 4.6]], [.16, .12, .08, .045, .02], { n: 16, capStart: false, capEnd: false, color: TD });
+    blade(kit, { pos: [0, .2, 4.45], rot: [-PI / 2 + .3, 0, 0], len: .4, w: .22, th: .025, cols: [TL] });
+    for (const s of [-1, 1]) kit.tube([[s * .55, 0, -1.6], [s * .68, -.03, -1.95], [s * .68, -.18, -2.28], [s * .62, -.3, -2.45]], [.16, .13, .09, .05], { n: 16, capStart: false, color: TD });
     eyes(kit, .82, .25, -1.45, .12, C.ICE);
-    for (const [x, z] of [[-.45, .3], [.45, .55], [0, .95], [-.3, 1.3], [.3, -.3]]) along(kit, [x, .33, z], [[.1, 0], [.08, .015], [0, .025]], { n: 12, color: C.ICE, capStart: true }, -PI / 2);
   });
   rig('ray', { hip: 2.8, hitbox: [7.4, 1.8, 5.4], gait: 'glide', core: 'CreatureRay', flap: 2.2, breath: .08,
     segs: [{ shape: 'RayFin', at: [.95, 0, .2], role: 'wing', k: [2.6, 1.0, 2.9] }, { shape: 'RayFin', at: [-.95, 0, .2], role: 'wing', mirror: 'roll', k: [2.6, 1.0, 2.9] }],
@@ -704,11 +678,11 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Driftbell Jelly (hip 3.4, floating): a bell (n = 28) with frill lobes, an
   // inner glow chamber and four oral arms.
   creature('CreatureJelly', { smooth: ORG, tint: 'B39DDB', kind: 'creature' }, kit => {
-    kit.lathe([[1.7, -.05], [1.7, .15], [1.66, .45], [1.58, .8], [1.45, 1.15], [1.28, 1.5], [1.05, 1.85], [.78, 2.15], [.5, 2.4], [.25, 2.56], [0, 2.62]], { n: 28, color: bands(TD, T, T, T, TL, T, T, TL, TL, TL) });
-    kit.lathe([[1.68, -.35], [1.8, -.25], [1.82, -.12], [1.72, -.04]], { n: 28, color: TL, jitter: (l, i) => 1 + Math.sin(i * PI * 8 / 28) * .06, lift: (l, i) => l === 0 ? Math.sin(i * PI * 8 / 28) * .1 : 0 });
+    // Bell running into its rolled frill lip (one lathe), the dark glow chamber inside.
+    kit.lathe([[1.2, .1], [1.5, -.1], [1.7, -.3], [1.8, -.25], [1.8, -.1], [1.72, .05], [1.7, .15], [1.66, .45], [1.58, .8], [1.45, 1.15], [1.28, 1.5], [1.05, 1.85], [.78, 2.15], [.5, 2.4], [.25, 2.56], [0, 2.62]],
+      { n: 24, turn: 24 * DEG, color: bands(C.VOID, TL, TL, TL, TL, TD, T, T, T, TL, C.GLINT, T, TL, TL, TL) });
     kit.lathe([[1.2, .1], [1.05, .2], [.8, .3], [.4, .36], [0, .38]], { n: 24, color: C.VOID });
-    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; kit.tube([[Math.cos(a) * .35, -.1, Math.sin(a) * .35], [Math.cos(a) * .48, -.5, Math.sin(a) * .48], [Math.cos(a) * .4, -.95, Math.sin(a) * .4], [Math.cos(a) * .25, -1.4, Math.sin(a) * .25]], [.16, .12, .08, .03], { n: 12, color: bands(TL, T, TL), jitter: (j, k) => 1 + Math.sin(k * PI * 4 / 12 + j) * .15 }) }
-    for (let i = 0; i < 10; i++) { const a = i * PI / 5; gem(kit, Math.cos(a) * 1.42, 1.2, Math.sin(a) * 1.42, .07, .28, C.GLINT) }
+    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; kit.tube([[Math.cos(a) * .35, 0, Math.sin(a) * .35], [Math.cos(a) * .48, -.5, Math.sin(a) * .48], [Math.cos(a) * .4, -.95, Math.sin(a) * .4], [Math.cos(a) * .25, -1.4, Math.sin(a) * .25]], [.16, .12, .08, .03], { n: 16, capStart: false, capEnd: false, color: bands(TL, T, TL) }) }
     eyes(kit, .45, 1.35, -1.38, .13, C.GLINT);
   });
   rig('jelly', { hip: 3.4, hitbox: [3.8, 5.6, 3.8], gait: 'float', core: 'CreatureJelly', breath: .18, pulse: true,
@@ -718,15 +692,14 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Riftmaw Stalker (hip 2.2): a hulking rift hound with crystal spines.
   creature('CreatureRiftmaw', { smooth: ORG, tint: '5B3F8C', kind: 'creature' }, kit => {
-    along(kit, [0, .25, .3], [[.4, -2.3], [.7, -2.2], [.95, -2.0], [1.12, -1.6], [1.2, -1.2], [1.3, -.7], [1.35, -.2], [1.45, .3], [1.5, .8], [1.45, 1.2], [1.4, 1.6], [1.25, 1.9], [1.1, 2.15]], { n: 20, sx: .9, color: dorsal(TD, T, TL) });
-    along(kit, [0, .95, -2.6], [[.75, 0], [.82, .2], [.85, .4], [.8, .62], [.72, .85], [.6, 1.05], [.48, 1.25], [.3, 1.4]], { n: 18, sz: .85, color: dorsal(TD, T, TL) }, .12);
+    along(kit, [0, .25, .3], [[.4, -2.3], [.7, -2.2], [.95, -2.0], [1.12, -1.6], [1.2, -1.2], [1.3, -.7], [1.35, -.2], [1.45, .3], [1.5, .8], [1.45, 1.2], [1.4, 1.6], [1.25, 1.9], [1.0, 2.15], [.5, 2.3], [0, 2.33]], { n: 20, sx: .9, turn: 20 * DEG, color: dorsal(TD, T, TL) });
+    along(kit, [0, .95, -2.6], [[.75, 0], [.82, .2], [.85, .4], [.8, .62], [.72, .85], [.6, 1.05], [.48, 1.25], [.3, 1.4], [0, 1.47]], { n: 18, sz: .85, color: dorsal(TD, T, TL) }, .12);
     along(kit, [0, .35, -2.7], [[.65, 0], [.66, .25], [.62, .5], [.5, .78], [.3, 1.0], [0, 1.15]], { n: 16, sz: .4, color: TD }, -.25);
-    for (let i = 0; i < 7; i++) { const a = -1.1 + i * .366; horn(kit, [[Math.sin(a) * .55, .6, -3.55 - Math.cos(a) * .2], [Math.sin(a) * .55, .5, -3.56 - Math.cos(a) * .2], [Math.sin(a) * .53, .38 - (i % 2) * .08, -3.56 - Math.cos(a) * .2]], .05, C.BONE) }
+    for (let i = 0; i < 5; i++) { const a = -1.0 + i * .5; tooth(kit, [Math.sin(a) * .55, .62, -3.55 - Math.cos(a) * .2], [Math.sin(a) * .53, .38 - (i % 2) * .08, -3.56 - Math.cos(a) * .2], .05, C.BONE) }
     eyes(kit, .45, 1.25, -3.6, .13, C.LAVENDER);
-    for (let i = 0; i < 5; i++) {
-      const z = -1.8 + i * .85, h = 1.3 - i * .15;
-      kit.group({ pos: [0, 1.35 - i * .05, z], rot: [-.35, 0, 0] }, () => kit.lathe([[0, -.1], [.14, .05], [.2, .25], [.2, h * .45], [.13, h * .75], [0, h]], { n: 10, color: bands(TL, TL, C.GLASS, C.GLASS, C.ICE) }));
-      for (const s of [-1, 1]) kit.group({ pos: [s * .55, 1.1 - i * .05, z + .3], rot: [-.4, 0, s * .6] }, () => kit.lathe([[0, -.05], [.08, .05], [.1, .2], [0, h * .5]], { n: 10, color: C.GLASS }));
+    for (let i = 0; i < 4; i++) {
+      const z = -1.6 + i * 1.0, h = 1.3 - i * .18;
+      kit.group({ pos: [0, 1.32 - i * .05, z], rot: [-.35, 0, 0] }, () => kit.lathe([[.1, -.2], [.18, 0], [.21, .25], [.19, h * .45], [.12, h * .75], [.05, h * .92], [0, h]], { n: 16, turn: FINE, color: bands(TL, TL, C.GLASS, C.GLASS, C.ICE, C.ICE) }));
     }
   });
   rig('riftmaw', { hip: 2.2, hitbox: [3.6, 4.2, 7.2], gait: 'quad', core: 'CreatureRiftmaw', stride: 2.6, breath: .07,
@@ -740,15 +713,12 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Shardglass Seer (hip 3.2, floating): crystal-faced oracle in a folded robe
   // with a gold hem, hood folds, sleeves of torn strips, a halo torus.
   creature('CreatureSeer', { smooth: ORG, tint: '7A5BC4', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[1.35, -2.9], [1.3, -2.7], [1.22, -2.3], [1.12, -1.8], [1.02, -1.2], [.92, -.6], [.86, -.1], [.92, .4], [.95, .7], [.82, 1.0], [.6, 1.15], [.4, 1.2]], {
-      n: 32, sz: .85, color: bands(C.GOLD, TL, TL, T, T, T, T, TD, TD, TD, TD), jitter: (l, i) => 1 + Math.sin(i * PI * 8 / 32) * .06 * (l < 7 ? 1 : .2), lift: (l, i) => l === 0 ? Math.sin(i * PI * 8 / 32) * .12 : 0 });
-    for (let i = 0; i < 5; i++) { const a = PI * .1 + i * PI * .42; blade(kit, { pos: [Math.cos(a) * 1.3, -2.7, Math.sin(a) * 1.1], rot: [PI, PI / 2 - a, 0], len: .25 + (i % 2) * .12, w: .3, th: .014, tip: .2, belly: .15, m: 8, steps: 3, cols: [TL] }) }
-    kit.group({ pos: [0, 1.65, 0] }, () => kit.lathe([[0, -.6], [.22, -.42], [.38, -.2], [.46, .05], [.4, .3], [.25, .55], [0, .8]], { n: 12, color: bands(C.ICE, C.ICE, C.ICE, C.GLINT, C.ICE, C.ICE) }));
-    kit.lathe([[.85, 1.25], [.88, 1.5], [.84, 1.8], [.74, 2.1], [.58, 2.35], [.38, 2.55], [.18, 2.7], [0, 2.75]], { n: 22, sz: .95, color: bands(C.GOLD, TD, TD, TD, TD, TD, TD), jitter: (l, i) => 1 + Math.sin(i * PI * 4 / 22) * .04 });
+    kit.lathe([[1.25, -2.95], [1.36, -2.85], [1.3, -2.7], [1.22, -2.3], [1.12, -1.8], [1.02, -1.2], [.92, -.6], [.86, -.1], [.92, .4], [.95, .7], [.82, 1.0], [.6, 1.15], [.4, 1.2]], {
+      n: 22, sz: .85, turn: 21 * DEG, color: bands(C.GOLD, C.GOLD, TL, TL, T, T, T, T, TD, TD, TD, TD) });
+    kit.group({ pos: [0, 1.65, 0] }, () => kit.lathe([[0, -.6], [.22, -.42], [.38, -.2], [.46, .05], [.4, .3], [.25, .55], [0, .8]], { n: 16, turn: 20 * DEG, color: bands(C.ICE, C.ICE, C.ICE, C.GLINT, C.ICE, C.ICE) }));
+    kit.lathe([[.85, 1.25], [.88, 1.5], [.84, 1.8], [.74, 2.1], [.58, 2.35], [.38, 2.55], [.18, 2.7], [0, 2.75]], { n: 22, sz: .95, color: bands(C.GOLD, TD, TD, TD, TD, TD, TD) });
     ell(kit, 0, 1.75, -.5, .55, .62, .3, C.VOID, 1);
-    torus(kit, { pos: [0, 3.05, 0], rot: [-.25, 0, 0], R: 1.15, r: .06, n: 40, color: C.GOLD });
-    for (let i = 0; i < 6; i++) { const a = i * PI / 3; gem(kit, Math.cos(a) * 1.15, 3.05 + Math.sin(a) * .28, Math.sin(a) * 1.12, .08, .16, C.ICE) }
-    for (let i = 0; i < 5; i++) gem(kit, 0, .4 - i * .5, -.93 - i * .05, .1, .1, C.GOLD, [PI / 2, 0, 0]);
+    torus(kit, { pos: [0, 3.05, 0], rot: [-.25, 0, 0], R: 1.15, r: .06, n: 18, m: 16, color: C.GOLD });
   });
   rig('seer', { hip: 3.2, hitbox: [3.4, 6.2, 3.4], gait: 'float', core: 'CreatureSeer', breath: .1,
     segs: [{ shape: 'WraithArm', at: [.95, .75, -.2], rot: [-.25, 0, .3], role: 'armA', k: 2.1 }, { shape: 'WraithArm', at: [-.95, .75, -.2], rot: [-.25, 0, -.3], role: 'armB', mirror: 'yaw', k: 2.1 },
@@ -760,18 +730,14 @@ module.exports = ({ creature, C, PI, hash }) => {
   // with trim bands, panel seams and rivets, a furnace core, a sculpted helm
   // with brow, visor and jaw, and a lofted crystal crest.
   creature('CreatureColossus', { smooth: HARD, tint: '8A6E9E', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[1.1, -1.2], [1.3, -1.08], [1.5, -.85], [1.7, -.4], [1.85, .1], [1.95, .6], [2.03, 1.0], [2.05, 1.08], [2.05, 1.16], [2.0, 1.6], [1.85, 2.2], [1.4, 2.7], [.7, 2.9]],
-      { n: 24, sz: .7, color: bands(TD, TD, T, T, T, T, C.BRASS, C.GOLD, T, T, TL, T) });
-    for (const y of [.4, 1.75]) kit.lathe([[1.92 - Math.abs(y - 1.1) * .1, y - .02], [1.89 - Math.abs(y - 1.1) * .1, y], [1.92 - Math.abs(y - 1.1) * .1, y + .02]], { n: 24, sz: .7, color: C.IRON });
-    kit.lathe([[1.2, -1.75], [1.3, -1.62], [1.35, -1.45], [1.25, -1.28], [1.15, -1.2]], { n: 18, sz: .72, color: C.IRON, capStart: true });
-    for (let l = 0; l < 2; l++) for (let i = 0; i < 5; i++) { const a = PI + .6 + i * (PI - 1.2) / 4; rivet(kit, Math.cos(a) * 1.93, .45 + l * 1.3, Math.sin(a) * 1.93 * .7, .06, C.BRASS, PI / 2 - a + PI, 0) }
-    kit.group({ pos: [0, 1.2, -1.42], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.75, 0], [.8, .05], [.82, .1], [.72, .17], [.6, .22], [.5, .24]], { n: 18, color: bands(C.IRON, C.GOLD, C.GOLD, C.IRON, C.IRON), capEnd: true, capColor: C.SOCKET }));
+    kit.lathe([[1.1, -1.2], [1.3, -1.08], [1.5, -.85], [1.7, -.4], [1.85, .1], [1.92, .45], [1.97, .75], [2.03, 1.0], [2.05, 1.12], [2.0, 1.6], [1.96, 1.8], [1.85, 2.2], [1.4, 2.7], [.7, 2.9], [0, 2.96]],
+      { n: 22, sz: .7, turn: 22 * DEG, color: bands(TD, TD, T, T, T, T, T, C.GOLD, C.GOLD, T, T, T, TL, TL) });
+    kit.lathe([[0, -1.78], [.8, -1.76], [1.2, -1.72], [1.32, -1.6], [1.35, -1.45], [1.25, -1.28], [1.15, -1.18]], { n: 20, sz: .72, turn: 28 * DEG, color: C.IRON });
+    kit.group({ pos: [0, 1.2, -1.42], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.75, -.05], [.8, .05], [.82, .1], [.72, .17], [.6, .22], [.3, .24], [0, .245]], { n: 20, turn: FINE, color: bands(C.IRON, C.GOLD, C.GOLD, C.IRON, C.SOCKET, C.SOCKET) }));
     kit.group({ pos: [0, 2.9, -.2] }, () => {
-      kit.lathe([[.75, 0], [.85, .15], [.92, .38], [.94, .52], [.94, .64], [.9, .78], [.8, .98], [.64, 1.14], [.42, 1.25], [.2, 1.3], [0, 1.32]], { n: 18, sz: .9, color: bands(TD, TD, T, C.SOCKET, C.SOCKET, T, TL, TL, TL, TL), capStart: true });
-      roundBox(kit, { pos: [0, .82, -.75], len: .22, w: 1.6, h: .15, steps: 2, m: 16, cols: [C.BRASS] });
-      roundBox(kit, { pos: [0, .22, -.74], len: .28, w: 1.15, h: .36, steps: 2, m: 16, shape: t => [1 - t * .1, 1, 0], cols: [TD] });
-      for (let i = 0; i < 5; i++) kit.group({ pos: [(i - 2) * .36, 1.2, 0], rot: [0, 0, (i - 2) * -.18] }, () =>
-        kit.lathe([[0, -.1], [.16, .15], [.17, .4], [.12, .8 - Math.abs(i - 2) * .15], [0, 1.25 - Math.abs(i - 2) * .3]], { n: 10, color: bands(TL, C.GLASS, C.GLASS, C.ICE) }));
+      kit.lathe([[.75, -.05], [.85, .15], [.92, .38], [.94, .52], [.94, .64], [.9, .78], [.8, .98], [.64, 1.14], [.42, 1.25], [.2, 1.3], [0, 1.32]], { n: 20, sz: .9, color: bands(TD, TD, T, C.SOCKET, C.SOCKET, T, C.BRASS, TL, TL, TL) });
+      for (let i = 0; i < 3; i++) kit.group({ pos: [(i - 1) * .4, 1.15, 0], rot: [0, 0, (i - 1) * -.22] }, () =>
+        kit.lathe([[0, -.15], [.16, .1], [.18, .4], [.13, .8 - Math.abs(i - 1) * .2], [.06, 1.05 - Math.abs(i - 1) * .3], [0, 1.25 - Math.abs(i - 1) * .35]], { n: 16, turn: FINE, color: bands(TL, C.GLASS, C.GLASS, C.ICE, C.ICE) }));
     });
   });
   rig('colossus', { hip: 4.6, hitbox: [6.2, 9.2, 4], gait: 'biped', core: 'CreatureColossus', stride: 3, breath: .05,
@@ -783,21 +749,20 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Voidcrown Drake (hip 3.6, flying) and the Wyrm world boss.
   const drakeBody = (kit, wyrm) => {
-    along(kit, [0, 0, .5], [[.3, -2.2], [.6, -2.1], [.85, -1.9], [1.02, -1.55], [1.1, -1.1], [1.14, -.6], [1.15, -.1], [1.12, .4], [1.05, .9], [.9, 1.3], [.7, 1.7], [.55, 1.88], [.45, 2.0]], { n: wyrm ? 16 : 20, sx: .95, color: dorsal(TD, T, TL) });
-    kit.tube([[0, .4, -1.35], [0, .7, -1.68], [0, 1.0, -2.0], [0, 1.25, -2.35], [0, 1.45, -2.65], [0, 1.55, -2.9], [0, 1.6, -3.1]], [.62, .57, .52, .48, .44, .41, .4], { n: 14, color: (i, k, p) => p[1] > 0 ? TD : TL });
-    along(kit, [0, 1.6, -3.05], [[.48, 0], [.53, .18], [.55, .38], [.5, .62], [.42, .85], [.3, 1.08], [.18, 1.28], [.08, 1.4], [0, 1.45]], { n: 16, sz: .8, color: dorsal(TD, T, TL) }, .06);
-    along(kit, [0, 1.25, -3.2], [[.4, 0], [.4, .3], [.35, .6], [.25, .85], [.12, 1.05], [0, 1.15]], { n: 14, sz: .35, color: TD }, -.18);
-    for (let i = 0; i < 4; i++) { const a = -.9 + i * .6; horn(kit, [[Math.sin(a) * .3, 1.4, -4.1 - Math.cos(a) * .12], [Math.sin(a) * .3, 1.33, -4.11 - Math.cos(a) * .12], [Math.sin(a) * .29, 1.25, -4.11 - Math.cos(a) * .12]], .035, C.BONE) }
+    along(kit, [0, 0, .5], [[.3, -2.2], [.6, -2.1], [.85, -1.9], [1.02, -1.55], [1.1, -1.1], [1.14, -.6], [1.15, -.1], [1.12, .4], [1.05, .9], [.9, 1.3], [.7, 1.7], [.5, 1.92], [.25, 2.02], [0, 2.05]], { n: 20, sx: .95, turn: 24 * DEG, color: dorsal(TD, T, wyrm ? TL : C.GOLD) });
+    kit.tube([[0, .4, -1.35], [0, .7, -1.68], [0, 1.0, -2.0], [0, 1.25, -2.35], [0, 1.45, -2.65], [0, 1.55, -2.9], [0, 1.6, -3.1]], [.62, .57, .52, .48, .44, .41, .4], { n: 18, capStart: false, capEnd: false, color: (i, k, p) => p[1] > 0 ? TD : TL });
+    along(kit, [0, 1.6, -3.05], [[.48, 0], [.53, .18], [.55, .38], [.5, .62], [.42, .85], [.3, 1.08], [.18, 1.28], [.08, 1.4], [0, 1.45]], { n: 18, sz: .8, color: dorsal(TD, T, TL) }, .06);
+    along(kit, [0, 1.25, -3.2], [[.4, 0], [.4, .3], [.35, .6], [.25, .85], [.12, 1.05], [0, 1.15]], { n: 20, sz: .35, color: TD }, -.18);
+    for (const a of [-.5, .5]) tooth(kit, [Math.sin(a) * .3, 1.42, -4.1 - Math.cos(a) * .12], [Math.sin(a) * .29, 1.22, -4.11 - Math.cos(a) * .12], .04, C.BONE);
     eyes(kit, .36, 1.85, -3.75, .11, C.LAVENDER);
     for (const s of [-1, 1]) {
-      horn(kit, [[s * .3, 2.0, -3.2], [s * .45, 2.28, -2.9], [s * .58, 2.5, -2.55], [s * .62, 2.62, -2.25], [s * .58, 2.75, -1.8]], .14, C.HORN, wyrm ? 10 : 12);
-      if (wyrm) horn(kit, [[s * .45, 1.7, -3.0], [s * .8, 1.84, -2.8], [s * 1.1, 1.86, -2.5], [s * 1.25, 1.85, -2.25]], .09, C.HORN);
+      horn(kit, [[s * .3, 2.0, -3.2], [s * .5, 2.35, -2.8], [s * .62, 2.6, -2.3], [s * .58, 2.75, -1.8]], .14, C.HORN);
+      if (wyrm) tooth(kit, [s * .42, 1.7, -3.0], [s * 1.2, 1.86, -2.4], .09, C.HORN);
     }
-    for (const [y, z, h, l] of (wyrm ? [[1.2, -.6, .6, .6], [1.15, .4, .55, .6], [1.0, 1.4, .45, .55]] : [[1.75, -1.6, .55, .5], [1.2, -.6, .6, .6], [1.15, .4, .55, .6], [1.0, 1.4, .45, .55]]))
-      blade(kit, { pos: [0, y, z], rot: [-.5, 0, 0], len: h, w: l, th: .06, m: 8, steps: 3, cols: [wyrm ? C.GLASS : TL] });
-    kit.group({ pos: [0, -.78, .4] }, () => along(kit, [0, 0, 0], [[.5, -1.6], [.62, -1.3], [.7, -1.0], [.72, -.5], [.72, 0], [.68, .5], [.6, 1.0], [.45, 1.35], [.3, 1.6]], { n: 14, sz: .4, color: bands(TL, C.GOLD, TL, C.GOLD, TL, C.GOLD, TL, C.GOLD) }));
+    for (const [y, z, h, l] of (wyrm ? [] : [[1.2, -.1, .65, .65]]))
+      blade(kit, { pos: [0, y, z], rot: [-.5, 0, 0], len: h, w: l, th: .06, cols: [wyrm ? C.GLASS : TL] });
     if (wyrm) {
-      for (let i = 0; i < 3; i++) { const a = i * .9 - .9; blade(kit, { pos: [Math.sin(a) * .5, 1.55 + Math.cos(a) * .3, -2.45], rot: [.6, a, 0], len: .62 - Math.abs(a) * .15, w: .2, th: .035, tip: .05, m: 8, steps: 3, cols: [TL, C.GLASS] }) }
+      for (const a of [0]) { blade(kit, { pos: [Math.sin(a) * .45, 1.55 + Math.cos(a) * .3, -2.45], rot: [.6, a, 0], len: .62 - Math.abs(a) * .15, w: .24, th: .035, tip: .05, cols: [TL, C.GLASS] }) }
     }
   };
   creature('CreatureDrake', { smooth: ORG, tint: '4B3F72', kind: 'creature' }, kit => drakeBody(kit, false));
@@ -820,19 +785,16 @@ module.exports = ({ creature, C, PI, hash }) => {
   // sinusoidal folds and a gold hem, a rolled fur mantle, a sculpted gold mask
   // under a glass helm, a heart gem, domed rivets on the breastplate.
   creature('CreatureSovereign', { smooth: ORG, tint: 'D9CBA3', kind: 'creature', boss: true }, kit => {
-    kit.lathe([[1.0, -1.2], [1.18, -.8], [1.42, -.1], [1.58, .7], [1.6, 1.4], [1.5, 1.95], [1.2, 2.45], [.9, 2.75]], { n: 24, sz: .7, color: bands(T, C.GOLD, T, TL, TL, T, T) });
-    kit.lathe([[2.0, -4.35], [2.02, -4.22], [1.95, -4.0], [1.8, -3.3], [1.6, -2.55], [1.38, -1.8], [1.18, -1.3], [1.05, -1.0]], { n: 32, sz: .8,
-      color: bands(C.GOLD, C.GOLD, C.CRIMSON, C.CRIMSON, C.CRIMSON, C.CRIMSON, C.CRIMSON), jitter: (l, i) => 1 + Math.sin(i * PI * 10 / 32) * .055 * Math.min(1, (7 - l) / 4) });
-    // Mantle: crimson cape over the shoulders with a rolled, tufted fur collar.
-    kit.lathe([[2.22, 2.2], [2.3, 2.35], [2.3, 2.5], [2.2, 2.68], [2.0, 2.85], [1.62, 3.02], [1.2, 3.12], [.7, 3.2]], { n: 24, sz: .72,
-      color: bands(C.CRIMSON, C.FUR, C.FUR, C.FUR, C.FUR, TD, TD), jitter: (l, i) => l >= 1 && l <= 4 ? 1 + Math.sin(i * PI * 12 / 24) * .045 : 1 });
-    kit.group({ pos: [0, 1.4, -1.12], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.62, 0], [.7, .07], [.62, .13], [.55, .16]], { n: 16, color: C.GOLD, capEnd: true, capColor: C.SOCKET }));
-    for (let i = 0; i < 6; i++) { const a = PI + .7 + i * (PI - 1.4) / 5; rivet(kit, Math.cos(a) * 1.58, 1.95, Math.sin(a) * 1.58 * .7, .06, C.GOLD, PI / 2 - a + PI, 0) }
-    // Helm: a glass dome over a sculpted gold mask with brow and cheek guards.
+    kit.lathe([[1.0, -1.2], [1.18, -.8], [1.42, -.1], [1.58, .7], [1.6, 1.4], [1.5, 1.95], [1.2, 2.45], [.9, 2.75]], { n: 22, sz: .7, turn: 28 * DEG, color: bands(T, C.GOLD, T, TL, TL, T, T) });
+    kit.lathe([[1.86, -4.38], [1.98, -4.34], [2.02, -4.24], [1.98, -4.05], [1.8, -3.3], [1.6, -2.55], [1.38, -1.8], [1.18, -1.3], [1.05, -1.0]], { n: 22, sz: .8, turn: 28 * DEG,
+      color: bands(C.GOLD, C.GOLD, C.GOLD, C.CRIMSON, C.CRIMSON, C.CRIMSON, C.CRIMSON, C.CRIMSON) });
+    // Mantle: crimson cape over the shoulders with a rolled fur collar.
+    kit.lathe([[2.22, 2.2], [2.3, 2.35], [2.3, 2.5], [2.2, 2.68], [2.0, 2.85], [1.62, 3.02], [1.2, 3.12], [.7, 3.2]], { n: 22, sz: .72, turn: 28 * DEG, color: bands(C.CRIMSON, C.FUR, C.FUR, C.FUR, C.FUR, TD, TD) });
+    kit.group({ pos: [0, 1.4, -1.12], rot: [-PI / 2, 0, 0] }, () => kit.lathe([[.62, -.05], [.7, .07], [.62, .13], [.35, .16], [0, .165]], { n: 16, turn: FINE, color: bands(C.GOLD, C.GOLD, C.SOCKET, C.SOCKET) }));
+    // Helm: a glass dome over a sculpted gold mask.
     ell(kit, 0, 4.1, -.1, .85, .9, .85, C.GLASS, 2);
     kit.group({ pos: [0, 4.0, -.55] }, () => kit.lathe([[0, -.55], [.32, -.5], [.52, -.32], [.6, -.08], [.61, .1], [.58, .25], [.5, .4], [.3, .52], [0, .55]],
-      { n: 18, sz: .45, color: bands(C.GOLD, C.GOLD, C.BRASS, C.SOCKET, C.GOLD, C.BRASS, C.GOLD, C.GOLD) }));
-    for (let i = 0; i < 3; i++) gem(kit, 0, -1.8 - i * .8, -1.18 - i * .2, .13, .13, C.GOLD, [PI / 2, 0, 0]);
+      { n: 18, sz: .45, turn: 34 * DEG, color: bands(C.GOLD, C.GOLD, C.BRASS, C.SOCKET, C.GOLD, C.BRASS, C.GOLD, C.GOLD) }));
   });
   rig('sovereign', { hip: 4.4, hitbox: [6, 9.4, 4], gait: 'biped', core: 'CreatureSovereign', stride: 2.2, breath: .05,
     segs: [
@@ -845,17 +807,16 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Hollowcap Shrieker (hip 2.2): a towering mushroom (cap n = 32) with gill
   // fins, raised spots and a gaping mouth.
   creature('CreatureShrieker', { smooth: ORG, tint: 'C88B5A', kind: 'creature' }, kit => {
-    kit.lathe([[.85, -1.9], [.8, -1.6], [.75, -1.2], [.68, -.7], [.65, -.2], [.66, .3], [.72, .7], [.8, 1.1]], { n: 14, color: bands(C.CLOTH, C.CLOTH, C.FUR, C.CLOTH, C.FUR, C.CLOTH, C.FUR), jitter: (l, i) => 1 + Math.sin(i * 1.9 + l) * .04 });
-    kit.lathe([[2.2, .95], [2.32, 1.08], [2.35, 1.25], [2.28, 1.48], [2.12, 1.75], [1.85, 2.08], [1.5, 2.38], [1.1, 2.62], [.62, 2.8], [.25, 2.88], [0, 2.9]], { n: 32, color: bands(TD, TD, T, T, T, T, T, TL, TL, TL) });
-    kit.lathe([[.75, 1.05], [1.2, .98], [1.7, .93], [2.2, .95]], { n: 32, color: C.FUR });
-    for (let i = 0; i < 8; i++) { const a = i * PI / 4 + PI / 8; blade(kit, { pos: [Math.cos(a) * .8, 1.0, Math.sin(a) * .8], rot: [PI / 2, -a + PI / 2, PI / 2], len: 1.35, w: .14, th: .02, tip: .4, belly: .1, m: 8, steps: 3, cols: [C.CLOTH] }) }
-    kit.lathe([[.9, .45], [1.0, .5], [1.05, .55], [1.0, .6], [.9, .65]], { n: 14, color: C.FUR, jitter: (l, i) => l === 2 ? 1 + Math.sin(i * PI * 6 / 18) * .08 : 1 });
-    for (const [a, h, r] of [[.3, 2.15, .3], [2.8, 2.0, .32], [4.0, 2.5, .22], [1.0, 2.75, .2]]) {
-      const rr = h > 2.6 ? .5 : h > 2.3 ? 1.35 : 1.75;
-      ell(kit, Math.cos(a) * rr, h + .05, Math.sin(a) * rr, r, .08, r, C.FUR, 1);
+    kit.lathe([[.85, -1.9], [.8, -1.6], [.75, -1.2], [.68, -.7], [.65, -.2], [.66, .3], [.72, .7], [.8, 1.1]], { n: 18, color: bands(C.CLOTH, C.CLOTH, C.FUR, C.CLOTH, C.FUR, C.CLOTH, C.FUR) });
+    // Cap with its gilled underside (one closed lathe: gills, rounded rim, dome).
+    kit.lathe([[.75, 1.02], [1.2, .97], [1.7, .93], [2.1, .94], [2.28, 1.0], [2.35, 1.12], [2.34, 1.28], [2.28, 1.48], [2.12, 1.75], [1.85, 2.08], [1.5, 2.38], [1.1, 2.62], [.62, 2.8], [.25, 2.88], [0, 2.9]],
+      { n: 26, turn: 24 * DEG, color: bands(C.FUR, C.FUR, C.FUR, TD, TD, TD, T, T, T, T, T, TL, TL, TL) });
+    kit.lathe([[.68, .4], [.92, .45], [1.04, .52], [1.04, .58], [.92, .64], [.7, .7]], { n: 16, turn: FINE, color: C.FUR });
+    for (const [a, h, rr, r] of [[.3, 2.15, 1.75, .3], [3.4, 2.4, 1.4, .28]]) {
+      stud(kit, Math.cos(a) * rr, h + .02, Math.sin(a) * rr, r, .08, C.FUR);
     }
-    ell(kit, 0, -.35, -.66, .42, .3, .12, C.SOCKET, 1);
-    for (const x of [-.2, .2]) horn(kit, [[x, -.12, -.72], [x, -.2, -.75], [x, -.28, -.75]], .045, C.BONE);
+    ell(kit, 0, -.35, -.64, .42, .3, .12, C.SOCKET, 1);
+    for (const x of [-.2, .2]) tooth(kit, [x, -.08, -.7], [x, -.3, -.76], .05, C.BONE);
     eyes(kit, .32, .25, -.72, .12, C.AMBER);
   });
   rig('shrieker', { hip: 2.2, hitbox: [4.4, 5, 4.4], gait: 'roots', core: 'CreatureShrieker', stride: 1.2, breath: .09, pulse: true,
@@ -865,11 +826,11 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Mirrorscale Basilisk (hip 1.4): a long lizard plated with mirror scales.
   creature('CreatureBasilisk', { smooth: ORG, tint: '6F8F7A', kind: 'creature' }, kit => {
-    along(kit, [0, 0, .2], [[.3, -2.4], [.55, -2.3], [.75, -2.1], [.88, -1.7], [.93, -1.2], [.95, -.5], [.94, .2], [.9, .9], [.78, 1.5], [.62, 2.0], [.45, 2.3]], { n: 18, color: dorsal(TD, T, TL) });
-    along(kit, [0, .3, -2.45], [[.6, 0], [.66, .2], [.68, .4], [.62, .7], [.5, .98], [.32, 1.3], [.15, 1.48], [0, 1.55]], { n: 16, sz: .78, color: dorsal(TD, T, TL) }, .05);
+    along(kit, [0, 0, .2], [[.3, -2.4], [.55, -2.3], [.75, -2.1], [.88, -1.7], [.93, -1.2], [.95, -.5], [.94, .2], [.9, .9], [.78, 1.5], [.62, 2.0], [.45, 2.3]], { n: 20, color: dorsal(TD, T, TL) });
+    along(kit, [0, .3, -2.45], [[.6, 0], [.66, .2], [.68, .4], [.62, .7], [.5, .98], [.32, 1.3], [.15, 1.48], [0, 1.55]], { n: 18, sz: .78, color: dorsal(TD, T, TL) }, .05);
     eyes(kit, .42, .58, -3.55, .12, C.GOLD);
-    for (let i = 0; i < 9; i++) { const z = -1.9 + i * .47; along(kit, [0, .9 - Math.abs(z) * .04, z], [[.3, -.03], [.32, 0], [.3, .03], [0, .045]], { n: 16, sz: .45, color: bands(C.GLASS, C.GLASS, C.GLINT), capStart: true }, -PI / 2 - .25) }
-    for (let i = 0; i < 5; i++) blade(kit, { pos: [0, 1.0 - i * .08, -3.0 + i * .3], rot: [-.6, 0, 0], len: .5 - i * .06, w: .4, th: .03, cols: [TL, C.GLASS] });
+    for (let i = 0; i < 4; i++) { const z = -1.6 + i * .95; stud(kit, 0, .86 - Math.abs(z) * .04, z, .3, .06, C.GLASS, [-.15, 0, 0]) }
+    for (let i = 0; i < 2; i++) blade(kit, { pos: [0, .98 - i * .12, -3.0 + i * .5], rot: [-.6, 0, 0], len: .5 - i * .08, w: .42, th: .035, cols: [TL, C.GLASS] });
   });
   rig('basilisk', { hip: 1.4, hitbox: [3, 2.8, 8.4], gait: 'quad', core: 'CreatureBasilisk', stride: 1.8, breath: .04, sprawl: true,
     segs: [
@@ -881,17 +842,17 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Thundercrag Gargant (hip 4): a crag giant (sub-3 torso mass) with glowing
   // inset cracks under a soft thunderhead.
   creature('CreatureGargant', { smooth: ORG, tint: '6F7B8C', kind: 'creature' }, kit => {
-    ell(kit, 0, 1.0, 0, 2.35, 2.05, 1.55, [TL, T, TD], 3, { seed: 51, amount: .035 });
-    ell(kit, 0, -1.25, 0, 1.55, .8, 1.15, [T, TD, TD], 1, { seed: 52, amount: .05 });
+    ell(kit, 0, 1.0, 0, 2.35, 2.05, 1.55, [TL, T, TD], 2, { seed: 51, amount: .02 });
+    ell(kit, 0, -1.25, 0, 1.55, .8, 1.15, [T, TD, TD], 2, { seed: 52, amount: .02 });
     ell(kit, 0, 3.55, -.35, 1.0, .85, .95, [TL, T, TD], 2, { seed: 53, amount: .06 });
-    // Glowing cracks: thin tubes pressed into the torso.
-    for (const [x0, y0, x1, y1] of [[-.9, 2.0, -.3, .4], [.5, 2.3, .9, .9], [1.1, 1.6, 1.6, .9]]) {
+    // Glowing cracks: tubes pressed into the torso.
+    for (const [x0, y0, x1, y1] of [[-.9, 2.0, -.3, .4], [.6, 2.2, 1.1, .8]]) {
       const pts = [];
       for (let s = 0; s <= 4; s++) { const t = s / 4, x = x0 + (x1 - x0) * t + Math.sin(t * 9) * .08, y = y0 + (y1 - y0) * t; const zz = -Math.sqrt(Math.max(.01, 1 - (x / 2.35) ** 2 - ((y - 1) / 2.05) ** 2)) * 1.55 * .985; pts.push([x, y, zz]) }
-      kit.tube(pts, .05, { n: 10, color: C.RUNE });
+      kit.tube(pts, .055, { n: 16, color: C.RUNE, capStart: false, capEnd: false, turn: FINE });
     }
-    for (let i = 0; i < 3; i++) { const a = i * 2.1 + .4; ell(kit, Math.cos(a) * .85, 5.1, Math.sin(a) * .65 + .3, .7, .5, .62, C.STONE_LIGHT, 1, { seed: 60 + i, amount: .05 }) }
-    ell(kit, 0, 5.3, .3, 1.0, .65, .9, C.GLINT, 1, { seed: 70, amount: .05 });
+    ell(kit, -.75, 5.05, .45, .72, .5, .62, C.STONE_LIGHT, 2, { seed: 60, amount: .03 });
+    ell(kit, 0, 5.3, .3, 1.0, .65, .9, C.GLINT, 2, { seed: 70, amount: .05 });
     for (const s of [-1, 1]) horn(kit, [[s * 1.7, 2.3, .5], [s * 1.95, 2.5, .68], [s * 2.15, 2.7, .82]], .22, C.STONE_DARK);
   });
   rig('gargant', { hip: 4, hitbox: [6.4, 9, 4], gait: 'biped', core: 'CreatureGargant', stride: 2.8, breath: .06,
@@ -903,13 +864,13 @@ module.exports = ({ creature, C, PI, hash }) => {
 
   // Umbral Dreadmaw (hip 2.2): a shadow beast with tattered shade fins.
   creature('CreatureDreadmaw', { smooth: ORG, tint: '2B2238', kind: 'creature' }, kit => {
-    along(kit, [0, .2, .4], [[.35, -2.4], [.65, -2.3], [.9, -2.1], [1.08, -1.75], [1.2, -1.2], [1.28, -.6], [1.3, -.1], [1.38, .4], [1.4, .9], [1.35, 1.3], [1.25, 1.75], [1.08, 2.1], [.9, 2.35]], { n: 20, sx: .88, color: dorsal(C.VOID, T, TD) });
-    along(kit, [0, .95, -2.7], [[.78, 0], [.86, .2], [.88, .45], [.82, .7], [.72, .95], [.58, 1.15], [.42, 1.35], [.2, 1.45]], { n: 18, sz: .82, color: dorsal(C.VOID, T, TD) }, .1);
-    along(kit, [0, .3, -2.85], [[.7, 0], [.71, .28], [.66, .55], [.52, .8], [.3, 1.02], [0, 1.15]], { n: 16, sz: .42, color: TD }, -.3);
-    for (let i = 0; i < 7; i++) { const a = -1.12 + i * .373; horn(kit, [[Math.sin(a) * .6, .58, -3.7 - Math.cos(a) * .2], [Math.sin(a) * .6, .46, -3.71 - Math.cos(a) * .2], [Math.sin(a) * .58, .32 - (i % 2) * .1, -3.71 - Math.cos(a) * .2]], .05, C.BONE) }
+    along(kit, [0, .2, .4], [[.35, -2.4], [.65, -2.3], [.9, -2.1], [1.08, -1.75], [1.2, -1.2], [1.28, -.6], [1.3, -.1], [1.38, .4], [1.4, .9], [1.35, 1.3], [1.25, 1.75], [1.08, 2.1], [.8, 2.38], [.4, 2.5], [0, 2.52]], { n: 20, sx: .88, turn: 23 * DEG, color: dorsal(C.VOID, T, TD) });
+    along(kit, [0, .95, -2.7], [[.78, 0], [.86, .2], [.88, .45], [.82, .7], [.72, .95], [.58, 1.15], [.42, 1.35], [.2, 1.45], [0, 1.48]], { n: 18, sz: .82, color: dorsal(C.VOID, T, TD) }, .1);
+    along(kit, [0, .3, -2.85], [[.7, 0], [.71, .28], [.66, .55], [.52, .8], [.3, 1.02], [0, 1.15]], { n: 20, sz: .42, color: TD }, -.3);
+    for (let i = 0; i < 5; i++) { const a = -1.0 + i * .5; tooth(kit, [Math.sin(a) * .6, .6, -3.7 - Math.cos(a) * .2], [Math.sin(a) * .58, .32 - (i % 2) * .1, -3.71 - Math.cos(a) * .2], .05, C.BONE) }
     eyes(kit, .48, 1.3, -3.75, .13, C.LAVENDER);
-    for (let i = 0; i < 6; i++) blade(kit, { pos: [0, 1.45 - i * .08, -2.0 + i * .75], rot: [-.65, 0, 0], len: 1.15 - i * .1, w: .75, th: .02, tip: .15, belly: .3, sweep: .2, cols: [C.VOID, T, TL] });
-    for (const s of [-1, 1]) horn(kit, [[s * .45, 1.6, -2.5], [s * .65, 1.8, -2.38], [s * .85, 1.95, -2.2], [s * 1.0, 2.1, -1.7]], .13, C.BONE, 12);
+    for (let i = 0; i < 2; i++) blade(kit, { pos: [0, 1.45 - i * .12, -1.6 + i * 1.5], rot: [-.65, 0, 0], len: 1.15 - i * .2, w: .75, th: .03, tip: .15, belly: .3, sweep: .2, cols: [C.VOID, T, TL] });
+    for (const s of [-1, 1]) horn(kit, [[s * .45, 1.6, -2.5], [s * .72, 1.85, -2.32], [s * .95, 2.05, -2.0], [s * 1.0, 2.1, -1.7]], .13, C.BONE);
   });
   rig('dreadmaw', { hip: 2.2, hitbox: [3.6, 4.2, 7.8], gait: 'quad', core: 'CreatureDreadmaw', stride: 2.6, breath: .07,
     segs: [
@@ -922,48 +883,44 @@ module.exports = ({ creature, C, PI, hash }) => {
   // Fallback slime (any unknown body): a glossy blob with a face.
   creature('CreatureBlob', { smooth: ORG, tint: '88C0A8', kind: 'creature' }, kit => {
     ell(kit, 0, -.45, 0, 1.5, 1.35, 1.5, [T, T, TD], 3, { squash: .75 });
-    ell(kit, .55, .3, -.75, .32, .2, .2, C.GLINT, 2);
-    eyes(kit, .45, -.1, -1.25, .17, C.GLINT);
-    along(kit, [0, -.6, -1.38], [[.22, -.02], [.25, 0], [.22, .02]], { n: 14, sz: .4, color: C.SOCKET, capStart: true, capEnd: true });
+    ell(kit, .55, .3, -.75, .32, .2, .2, C.GLINT, 1, { lo: true });
+    eyes(kit, .45, -.1, -1.4, .17, C.GLINT);
+    stud(kit, 0, -.62, -1.46, .22, .06, C.SOCKET, [-PI / 2, 0, 0]);
   });
   rig('blob', { hip: 1.5, hitbox: [3, 3, 3], gait: 'hop', core: 'CreatureBlob', stride: 1.2, breath: .1,
-    segs: [], glow: glowEyes(.45, -.1, -1.25, .17, 'FFE680'), anchors: { crown: [0, .9, 0], chest: [0, -.4, -1.4], ring: 1.8 } });
+    segs: [], glow: glowEyes(.45, -.1, -1.4, .17, 'FFE680'), anchors: { crown: [0, .9, 0], chest: [0, -.4, -1.4], ring: 1.8 } });
 
   // Pet companions -----------------------------------------------------------
   creature('PetFlyer', { smooth: ORG, tint: 'F2C14E', kind: 'pet' }, kit => {
     ell(kit, 0, 0, 0, .5, .46, .62, [TD, T, C.FUR], 2);
-    ell(kit, 0, .5, -.45, .38, .36, .38, [TD, T, C.FUR], 2);
-    kit.group({ pos: [0, .44, -.82], rot: [-PI / 2 + .3, 0, 0] }, () => kit.lathe([[.1, 0], [.09, .06], [.06, .13], [0, .2]], { n: 12, color: C.GOLD, capStart: true }));
+    ell(kit, 0, .5, -.45, .38, .36, .38, [TD, T, C.FUR], 1);
+    kit.group({ pos: [0, .44, -.8], rot: [-PI / 2 + .3, 0, 0] }, () => kit.lathe([[.1, -.03], [.09, .06], [.06, .13], [0, .2]], { n: 16, turn: FINE, color: C.GOLD }));
     eyes(kit, .17, .58, -.74, .07, C.GLINT);
-    for (let i = -1; i <= 1; i++) blade(kit, { pos: [i * .1, .05, .55], rot: [PI / 2 - .3, i * .3, 0], len: .45, w: .12, th: .02, cols: [T, TL] });
-    for (let i = 0; i < 2; i++) blade(kit, { pos: [0, .82, -.42 + i * .1], rot: [-.4 - i * .3, 0, 0], len: .25 - i * .06, w: .1, th: .02, cols: [TL] });
+    for (const i of [-1, 1]) blade(kit, { pos: [i * .1, .05, .55], rot: [PI / 2 - .3, i * .3, 0], len: .45, w: .14, th: .025, cols: [T, TL] });
+    blade(kit, { pos: [0, .82, -.42], rot: [-.4, 0, 0], len: .25, w: .12, th: .025, cols: [TL] });
   });
   creature('PetQuad', { smooth: ORG, tint: 'C98D4F', kind: 'pet' }, kit => {
-    along(kit, [0, 0, 0], [[0, -.8], [.2, -.77], [.32, -.68], [.4, -.48], [.42, -.2], [.42, .15], [.39, .45], [.32, .65], [.2, .78]], { n: 16, sz: .95, color: dorsal(TD, T, C.FUR) });
-    ell(kit, 0, .42, -.82, .36, .32, .34, [TD, T, C.FUR], 2);
-    along(kit, [0, .32, -1.05], [[.18, 0], [.17, .1], [.13, .2], [.06, .26], [0, .28]], { n: 12, color: C.FUR }, -.1);
-    ell(kit, 0, .36, -1.33, .05, .04, .03, C.SOCKET, 1);
+    along(kit, [0, 0, 0], [[0, -.8], [.2, -.77], [.32, -.68], [.4, -.48], [.42, -.2], [.42, .15], [.39, .45], [.32, .65], [.18, .78], [0, .82]], { n: 18, sz: .95, color: dorsal(TD, T, C.FUR) });
+    ell(kit, 0, .42, -.82, .36, .32, .34, [TD, T, C.FUR], 1);
+    along(kit, [0, .32, -1.0], [[.18, -.05], [.18, .1], [.14, .2], [.07, .27], [0, .29]], { n: 18, turn: 20 * DEG, color: bands(C.FUR, C.FUR, C.FUR, C.SOCKET) }, -.1);
     eyes(kit, .15, .5, -1.08, .06, C.GLINT);
-    for (const s of [-1, 1]) kit.group({ pos: [s * .2, .7, -.8], rot: [0, 0, s * -.25] }, () => kit.lathe([[.1, 0], [.095, .08], [.075, .17], [.04, .25], [0, .3]], { n: 12, sz: .5, color: bands(TD, T, T, TL), capStart: true }));
+    for (const s of [-1, 1]) kit.group({ pos: [s * .2, .7, -.8], rot: [0, 0, s * -.25] }, () => kit.lathe([[.1, -.02], [.095, .08], [.075, .17], [.04, .25], [0, .3]], { n: 16, sz: .5, turn: FINE, color: bands(TD, T, T, TL) }));
   });
   creature('PetShell', { smooth: ORG, tint: '6BAF5A', kind: 'pet' }, kit => {
-    kit.lathe([[.72, -.12], [.77, -.04], [.78, .05], [.74, .18], [.66, .3], [.54, .41], [.4, .5], [.22, .56], [0, .58]], { n: 22, sz: .95, color: bands(C.GOLD, C.GOLD, TD, T, TD, T, TD, TL) });
-    kit.lathe([[.7, -.25], [.71, -.18], [.72, -.12]], { n: 22, sz: .95, color: C.FUR, capStart: true, capColor: C.FUR });
-    for (let i = 0; i < 6; i++) { const a = i * PI / 3; along(kit, [Math.cos(a) * .4, .45, Math.sin(a) * .38], [[.12, 0], [.1, .025], [0, .04]], { n: 12, color: TL, capStart: true }, -PI / 2 - .5) }
-    ell(kit, 0, .02, -.88, .26, .24, .3, [T, T, C.FUR], 2);
+    kit.lathe([[0, -.25], [.5, -.24], [.68, -.2], [.72, -.12], [.77, -.04], [.78, .05], [.74, .18], [.66, .3], [.54, .41], [.4, .5], [.22, .56], [0, .58]], { n: 24, sz: .95, turn: 20 * DEG, color: bands(C.FUR, C.FUR, C.FUR, C.GOLD, C.GOLD, TD, T, TD, T, TD, TL) });
+    for (let i = 0; i < 1; i++) { const a = PI / 2; stud(kit, Math.cos(a) * .36, .5, Math.sin(a) * .34, .14, .035, TL, [Math.sin(a) * .5, 0, -Math.cos(a) * .5]) }
+    ell(kit, 0, .02, -.88, .26, .24, .3, [T, T, C.FUR], 1);
     eyes(kit, .13, .1, -1.1, .055, C.GLINT);
   });
   creature('PetHopper', { smooth: ORG, tint: '8EF0F8', kind: 'pet' }, kit => {
     ell(kit, 0, 0, 0, .56, .5, .56, [T, T, C.FUR], 2, { squash: .85 });
-    ell(kit, 0, -.12, -.28, .38, .32, .28, C.FUR, 2);
-    for (const s of [-1, 1]) { ell(kit, s * .35, -.42, -.05, .2, .1, .3, TD, 1); ell(kit, s * .42, .08, -.24, .1, .1, .08, C.CORAL, 1) }
+    for (const s of [-1, 1]) stud(kit, s * .35, -.4, -.05, .22, .1, TD, [PI, 0, 0], 7);
     eyes(kit, .24, .38, -.4, .1, C.GLINT);
-    for (const s of [-1, 1]) kit.group({ pos: [s * .2, .45, .05], rot: [-.35, 0, s * -.2] }, () => kit.lathe([[.09, 0], [.1, .12], [.1, .25], [.08, .36], [.05, .45], [0, .5]], { n: 12, sz: .5, color: bands(T, T, T, TL, TL), capStart: true }));
+    for (const s of [-1, 1]) kit.group({ pos: [s * .2, .45, .05], rot: [-.35, 0, s * -.2] }, () => kit.lathe([[.09, -.02], [.1, .12], [.1, .25], [.08, .36], [.05, .45], [0, .5]], { n: 18, sz: .5, turn: 16 * DEG, color: bands(T, T, T, TL, TL) }));
   });
   creature('PetFloat', { smooth: ORG, tint: '9583B9', kind: 'pet' }, kit => {
-    kit.lathe([[0, -.55], [.22, -.5], [.38, -.38], [.5, -.18], [.52, .02], [.46, .25], [.34, .42], [.22, .55], [.12, .68], [.05, .78], [0, .82]], { n: 16, color: bands(TD, TD, T, T, T, T, TL, TL, TL, TL), wobble: (l) => [0, l >= 6 ? (l - 5) * .05 : 0] });
-    torus(kit, { rot: [.3, 0, 0], R: .7, r: .035, color: C.GOLD });
-    for (let i = 0; i < 3; i++) ell(kit, 0, -.55 - i * .2, .15 + i * .2, .14 - i * .03, .14 - i * .03, .14 - i * .03, T, 1);
+    kit.lathe([[0, -.55], [.22, -.5], [.38, -.38], [.5, -.18], [.52, .02], [.46, .25], [.34, .42], [.22, .55], [.12, .68], [.05, .78], [0, .82]], { n: 18, turn: 15 * DEG, color: bands(TD, TD, T, T, T, T, TL, TL, TL, TL), wobble: l => [0, l >= 6 ? (l - 5) * .05 : 0] });
+    torus(kit, { rot: [.3, 0, 0], R: .7, r: .045, n: 22, m: 16, color: C.GOLD });
     eyes(kit, .14, .05, -.44, .06, C.GLINT);
   });
   const petRig = (core, gait, segs, glow, anchors, yaw = PI) => ({ hip: gait === 'float' ? 1.2 : .5, hitbox: [1.2, 1.2, 1.6], gait, core, stride: .9, breath: .06, yaw, segs, glow, anchors });

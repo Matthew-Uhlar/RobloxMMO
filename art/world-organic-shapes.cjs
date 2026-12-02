@@ -232,7 +232,7 @@ module.exports = ({ world, C, PI, hash }) => {
   // twigs and shelf fungus.
   organic('DeadTree', { smooth: 35, tint: 'B8A68A', kind: 'tree', maxScale: 2 }, kit => {
     trunk(kit, { h: 5.4, r0: .55, r1: .26, flare: .45, lobes: 4, seed: 1051, s: 2, top: false, bend: t => [.12 * Math.sin(t * PI * 1.5), .05 * Math.sin(t * PI)] });
-    const limbs = [[[.05, 4.4, 0], [.9, 5.7, .25], [1.6, 7.0, .4], [1.85, 7.7, .35]], [[0, 4.9, 0], [-.55, 6.2, -.2], [-.95, 7.4, -.3]], [[.05, 5.1, 0], [.25, 6.6, .1], [.1, 7.6, 0]], [[-.1, 3.3, 0], [-.8, 3.9, .1], [-1.2, 4.8, .15]]];
+    const limbs = [[[.05, 4.4, 0], [.9, 5.7, .25], [1.6, 7.0, .4], [1.85, 7.7, .35]], [[0, 4.9, 0], [-.55, 6.2, -.2], [-.95, 7.4, -.3]], [[.05, 5.1, 0], [.16, 5.85, .06], [.25, 6.6, .1], [.2, 7.15, .05], [.1, 7.6, 0]], [[-.1, 3.3, 0], [-.8, 3.9, .1], [-1.2, 4.8, .15]]];
     for (const l of limbs) limb(kit, l, .26, .07, C.BARK_DARK, { capEnd: true });
     for (const [p, q] of [[[1.25, 6.3, .3], [1.75, 6.5, -.2]], [[-.75, 6.8, -.25], [-1.2, 7.0, .2]], [[-1.0, 4.4, .1], [-1.35, 4.3, -.3]]]) limb(kit, [p, q], .09, .045, C.BARK_DARK, { capEnd: true });
     for (const [y, a] of [[1.6, .3], [2.4, 2.4], [3.1, 4.0]]) kit.group({ pos: [Math.cos(a) * .5, y, Math.sin(a) * .5], rot: [0, -a, 0] }, () =>
@@ -468,4 +468,130 @@ module.exports = ({ world, C, PI, hash }) => {
     return { z: x, points: OK.roundRect(1.9 * (.92 + .08 * k), .16 * (.85 + .15 * k), .12, { kArc: 4, kW, kH: 1 }).map(([z, y]) => [z, .16 + y + (furrows && y > 0 ? .02 * Math.cos(z * PI / .95) * sstep(1.75, 1.3, Math.abs(z)) : 0)]) };
   }), { capSteps, color: (sq, e) => TINT });
   organic('TilledSoil', { smooth: 50, tint: '5C422C', kind: 'node', maxScale: 1.5 }, kit => tilled(kit, [0, 2, 4], 12, true, 4), kit => tilled(kit, [0, 2, 4], 3, false, 3));
+  // =========================================================================
+  // §56: the last five legacy world shapes, re-authored to the strict bar
+  // within the 4095-vertex packing limit (each near shape <= 4k triangles,
+  // its far LOD <= 1.2k). Same frames and aspect as their §42 / §51 builds,
+  // so slot fits and Uniform placement are unchanged (the reef and the wreck
+  // are lifted to stand on y = 0: Uniform fits are translation-free).
+  // =========================================================================
+  // Glimmerbark: a pale marble trunk twisting up into four branches, each
+  // ending in a crystal-leafed crown (painted glints), and a tall glinting
+  // crown on top.
+  const glimBranches = [[1, 5.2, 0], [-1, 6.6, .6], [.3, 8.0, -1], [-.6, 9.2, .2]];
+  const glimEnd = ([dx, y, dz], b) => [dx * 2.6, y + 1.4, dz * 2.6 + (b % 2 ? .6 : -.6)];
+  const glimLeaves = seed => (c, up) => {
+    const f = fbm([c[0] * 1.3, c[1] * 1.3, c[2] * 1.3], 1, seed, 2);
+    if (fbm([c[0] * 3, c[1] * 3, c[2] * 3], 1, seed + 3, 2) > .45) return C.GLINT;
+    return up > .35 + .2 * f ? TINT_LIGHT : TINT;
+  };
+  organic('GlimmerbarkTree', { smooth: 50, tint: '7FD3C4', kind: 'tree', maxScale: 2, sphere: [[0, 10.4, 0, 4.2, .5]] }, kit => {
+    trunk(kit, { h: 11.4, r0: .5, r1: .14, flare: .4, lobes: 4, seed: 41, s: 2, n: 22, bark: C.MARBLE, dark: C.BARK_DARK, bend: t => [.3 * Math.sin(t * PI * 1.4), .25 * Math.sin(t * PI * 1.1 + 1)] });
+    glimBranches.forEach((br, b) => {
+      const [dx, y, dz] = br, end = glimEnd(br, b), mid = [dx * 1.3, y + 1.1, dz * 1.3];
+      limb(kit, OK.curve([dx * .1, y - .3, dz * .1], mid, end, 5), .18, .08, C.MARBLE, { turn: .3 });
+      lump(kit, { pos: [end[0], end[1] + .35, end[2]], r: 1.3, hb: .95, ht: 1.15, sz: .95, seed: 50 + b, amp: .07, s: 2, steps: 4, n: 20, color: glimLeaves(50 + b) });
+    });
+    lump(kit, { pos: [0, 11.7, 0], r: 1.5, hb: .8, ht: 1.6, seed: 59, amp: .07, s: 2, steps: 4, color: glimLeaves(59) });
+  }, kit => {
+    // The twisting trunk and a crown per side keep the near silhouette.
+    ftrunk(kit, { h: 11.4, r0: .5, r1: .14, s: 2, bark: C.MARBLE, dark: C.BARK_DARK, bend: t => [.3 * Math.sin(t * PI * 1.4), .25 * Math.sin(t * PI * 1.1 + 1)] });
+    for (const b of [0, 1]) { const br = glimBranches[b], end = glimEnd(br, b);
+      kit.tube([[br[0] * .1, br[1] - .3, br[2] * .1], end], [.17, .09], { n: 16, color: C.MARBLE, capStart: false, capEnd: false, turn: PI });
+      flump(kit, { pos: [end[0], end[1] + .35, end[2]], r: 1.4, hb: .95, ht: 1.15, sz: .95, seed: 50 + b, s: 2, color: glimLeaves(50 + b) }); }
+    flump(kit, { pos: [0, 11.7, 0], r: 1.5, hb: .8, ht: 1.6, seed: 59, s: 2, color: glimLeaves(59) });
+  });
+  // Sunwheat: seven golden ears on slender, leaning stalks over the soil bed;
+  // the ears are spindles banded grain by grain.
+  const wheat = (kit, i, far) => {
+    const x = -1.15 + (i % 5) * .57 + (hash(i, 171, 1) - .5) * .2, z = (i < 5 ? -.5 : .5) + (hash(i, 171, 2) - .5) * .2, h = 1.9 + hash(i, 171, 3) * .5, lean = (hash(i, 171, 4) - .5) * .5;
+    const top = [x + lean, .4 + h, z + lean * .3];
+    limb(kit, [[x, .3, z], [x + lean * .3, .4 + h * .5, z], top], .05, .035, C.LEAF, { turn: far ? .7 : .35 });
+    kit.group({ pos: top, rot: [0, i, lean * .5] }, () => lat(kit, OK.spindleProfile(.13, -.06, .3, .82, far ? 3 : 4), { n: 16, color: (l, k, c) => Math.floor((c[1] + .06) * 11) % 2 ? TINT : TINT_DARK }));
+  };
+  organic('CropWheat', { smooth: 50, tint: 'E9C46A', kind: 'crop', maxScale: 1.2 }, kit => {
+    soilBed(kit);
+    for (const i of [0, 1, 3, 4, 5, 7, 9]) wheat(kit, i);
+  }, kit => {
+    soilBed(kit, true);
+    for (const i of [1, 4, 7]) wheat(kit, i, true);
+  });
+  // Herb bed: a rounded soil mound inside a lumpy stone kerb (one fbm-lumped
+  // torus), four leafy rosettes (buds painted with five leaf lobes) with glinting tips.
+  const kerb = (kit, m, n, far) => {
+    const sec = OK.section(.32, .26, m);
+    lat(kit, [...sec, sec[0]].map(([x, y]) => [2.02 + x, .26 + y]), { n, turn: PI,
+      jitter: far ? undefined : (l, i) => 1 + .03 * fbm([Math.cos(i * 2 * PI / n) * 3, 0, Math.sin(i * 2 * PI / n) * 3], 1, 981, 2),
+      lift: far ? undefined : (l, i) => .05 * fbm([Math.cos(i * 2 * PI / n) * 4, 1, Math.sin(i * 2 * PI / n) * 4], 1, 984, 2),
+      color: (l, i, c) => fbm([c[0] * 1.6, c[1], c[2] * 1.6], 1, 985, 2) > .2 ? C.STONE_LIGHT : c[1] > .4 ? C.MOSS : C.STONE });
+  };
+  const rosette = (kit, x, z, s, c, far) => kit.group({ pos: [x, .55, z], scale: s }, () => {
+    const N = far ? 16 : 20;
+    lat(kit, OK.ellipsoid(.5, .12, .2, .78, far ? 3 : 5), { n: N,
+      color: (l, k, p) => p[1] > .74 ? (c % 2 ? C.GLINT : C.LAVENDER) : p[1] > .45 ? TINT_LIGHT : Math.cos(5 * Math.atan2(p[2], p[0]) + c) > .2 ? TINT : TINT_DARK });
+  });
+  const bedClumps = [[0, 0, 1.0], [1.05, .3, .8], [-.95, .5, .85], [-.1, -1.05, .78]];
+  organic('CropBed', { smooth: 50, tint: '9DF3D7', kind: 'crop', maxScale: 1.2 }, kit => {
+    lat(kit, P([[1.95, .02], [1.92, .48], [1.55, .6], [.8, .66], [0, .68]], [0, .15, .3, .4], 18), { n: 24, color: (l, i, c) => c[1] < .4 ? C.SOIL : fbm([c[0] * 2, 0, c[2] * 2], 1, 982, 2) > .3 ? C.BARK_DARK : C.SOIL });
+    kerb(kit, 16, 36);
+    bedClumps.forEach(([x, z, s], c) => rosette(kit, x, z, s, c));
+  }, kit => {
+    lat(kit, P([[1.95, .02], [1.92, .48], [1.55, .6], [.8, .66], [0, .68]], [0, .15, .3, .4], 30), { n: 16, color: (l, i, c) => C.SOIL });
+    kerb(kit, 14, 20, true);
+    bedClumps.slice(0, 2).forEach(([x, z, s], c) => rosette(kit, x, z, s, c, true));
+  });
+  // Sky reef: a floating coral reef (lifted 5 studs: it stands on y = 0 of
+  // its own frame) - a lumpy reef mass with two side mounds, branching coral
+  // stands on top, moss trailing beneath (lifted so its lowest moss tip is y = 0).
+  const REEF_Y = 4.8;
+  const reefField = seed => (c, up) => { const f = fbm([c[0] * .5, c[1] * .5, c[2] * .5], 1, seed, 2); return up > .55 + .2 * f ? C.MOSS : up < -.35 ? C.STONE_DARK : f > .3 ? C.STONE_LIGHT : C.STONE; };
+  const reefCoral = (kit, k, far) => {
+    const a = k * 1.05 + .3, r = 2.6 + hash(k, 2, 64) * 1.8, x = Math.cos(a) * r, z = Math.sin(a) * r * .8, h = 1.4 + hash(k, 6, 65) * 1.4;
+    const base = [x, REEF_Y + 1.9 + .15 * hash(k, 3, 64), z], tip = [x * 1.08, base[1] + h, z * 1.08];
+    limb(kit, [base, [x * 1.03, base[1] + h * .55, z * 1.03], tip], .3, .16, k % 2 ? C.CORAL : TINT, { capEnd: true, capSteps: 3, turn: far ? .8 : .5 });
+  };
+  organic('SkyReef', { smooth: 50, tint: '4FC3B0', kind: 'rock', maxScale: 1, range: 1400 }, kit => {
+    lump(kit, { pos: [0, REEF_Y, 0], r: 6.4, hb: 3.1, ht: 2.4, sz: .84, seed: 61, amp: .08, s: 1, steps: 6, color: reefField(61) });
+    lump(kit, { pos: [-3.8, REEF_Y + 1.4, 1.6], r: 2.6, hb: 1.6, ht: 1.8, sz: .92, seed: 62, amp: .08, s: 1, steps: 5, color: reefField(62) });
+    lump(kit, { pos: [3.4, REEF_Y - .4, -2.2], r: 2.2, hb: 1.5, ht: 1.5, sz: .9, seed: 63, amp: .08, s: 1, steps: 5, color: reefField(63) });
+    for (let k = 0; k < 6; k++) reefCoral(kit, k);
+    for (let k = 0; k < 4; k++) limb(kit, [[-2 + k * 1.3, REEF_Y - 2.4, .5], [-2.1 + k * 1.3, REEF_Y - 3.3, .65], [-2.2 + k * 1.3, REEF_Y - 4.1 - hash(k, 7, 66) * 1.4, .8]], .2, .05, C.MOSS, { capEnd: true, turn: .5 });
+  }, kit => {
+    flump(kit, { pos: [0, REEF_Y, 0], r: 6.4, hb: 3.1, ht: 2.4, sz: .84, seed: 61, s: 1, color: reefField(61) });
+    flump(kit, { pos: [-3.8, REEF_Y + 1.4, 1.6], r: 2.6, hb: 1.6, ht: 1.8, sz: .92, seed: 62, s: 1, color: reefField(62) });
+    for (const k of [0, 2, 4]) reefCoral(kit, k, true);
+  });
+  // Sky wreck: a broken skyship hull (lofted rounded sections, its stern
+  // torn open), keel ribs around the break, a snapped mast with a torn sail,
+  // a bowsprit and a brass fitting. Listing .28 about Z, lifted .85 so its box starts at y = 0.
+  const hullSections = (N, far) => {
+    const out = [];
+    for (let s = 0; s <= N; s++) {
+      const t = s / N, z = -12 + 16 * t;
+      const w = Math.max(.6, 4.3 * Math.pow(Math.sin(Math.min(1, (t + .04) / .7) * PI / 2), .6));
+      const top = 4.4 + 1.2 * Math.pow(1 - t, 3), keel = 1.6 * Math.pow(1 - t, 3), cy = (top + keel) / 2, hh = (top - keel) / 2;
+      // A rounded hull deepening into a soft keel along the centre line.
+      out.push({ z, points: OK.section(w, hh, far ? 16 : 24, 2).map(([x, y]) => [x, cy + (y < 0 ? y * (1 + .35 * (1 - (x / w) ** 2)) : y * .85)]) });
+    }
+    return out;
+  };
+  const wreck = (kit, far) => kit.group({ pos: [0, .85, 0], rot: [0, 0, .28] }, () => {
+    kit.loft(hullSections(far ? 6 : 14, far), { capStart: true, capEnd: true, capSteps: far ? 3 : 4, turn: far ? .7 : .24, color: (s, e) => s % 4 === 1 ? C.BARK_DARK : C.BARK });
+    // Bare keel ribs reach past the torn stern.
+    for (let k = 0; k < (far ? 1 : 2); k++) {
+      const z = 5.6 + k * 3, w = 4.2 - k * .4, y0 = 4.2 - k * .6, y1 = 3.2 - k * .5, n = far ? 6 : 12;
+      kit.tube(Array.from({ length: n + 1 }, (_, i) => { const a = PI * i / n; return [-w * Math.cos(a), y0 + (y1 - y0) * i / n - (y0 - .45) * Math.sin(a), z]; }), .16, { n: 16, color: C.PLANK, capSteps: far ? 2 : 3, turn: PI });
+    }
+    limb(kit, OK.curve([0, 4.0, -2], [.3, 6.6, -1.5], [.9, 8.6, -1.0], 5), .52, .3, C.BARK, { capEnd: true, capSteps: 3, turn: far ? .8 : .3 });
+    // The torn sail hangs from the broken yard: a thin cloth loft along X, its
+    // drop shortening toward the torn end.
+    // A broad crimson sail hangs from the yard, its drop torn short at the far end.
+    if (!far) kit.group({ pos: [.7, 8.3, -1.05], rot: [0, PI / 2, 0] }, () => kit.loft([0, 1, 2, 3].map((q, _, all) => {
+      const t = q / (all.length - 1), h = 2.1 - 1.0 * t;
+      return { z: -3.6 * t, points: OK.roundRect(h, .06, .06, { kArc: 4, kW: 2 }).map(([a, b]) => [b + .3 * Math.sin(PI * t), a - h]) };
+    }), { capStart: true, capEnd: true, capSteps: 2, turn: PI, color: () => C.CRIMSON }));
+    limb(kit, [[0, 4.6, -11.5], [0, 5.0, -13], [0, 5.4, -14.5]], .2, .08, C.PLANK, { capEnd: true, capSteps: 3, turn: .8 });
+    if (!far) for (const [x, y, z, r] of [[-2.4, 4.6, -6, .4]]) kit.group({ pos: [x, y, z] }, () => lat(kit, OK.ellipsoid(r, 0, r * .75, r * .75, 4), { n: 16, color: () => C.BRASS }));
+  });
+  organic('SkyWreck', { smooth: 50, tint: '6E4A30', kind: 'rock', maxScale: 1, range: 1400 }, kit => wreck(kit, false), kit => wreck(kit, true));
 };

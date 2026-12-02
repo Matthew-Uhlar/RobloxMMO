@@ -138,7 +138,8 @@ local function frameFor(item, centre, mode)
 	local s = item.scale
 	local base
 	if item.class == "cliff" then
-		local x, y, z = T.cliffPosition(item, mode == "hull")
+		local b = T.Budgets[Terrain.tierKey or "High"] or T.Budgets.High
+		local x, y, z = T.cliffPosition(item, mode == "hull", b.hullLevels)
 		local pos = Vector3.new(x, y, z)
 		base = CFrame.lookAt(pos, pos + Vector3.new(item.out[1], 0, item.out[2]))
 	else
@@ -177,6 +178,13 @@ local function place(entry)
 	clone.CFrame = frameFor(item, centre, mode)
 	clone.CanCollide, clone.CanQuery, clone.CanTouch = false, false, false
 	clone.CastShadow = item.class ~= "clutter"
+	-- §56 (QC M2): only the crack crystals glow (Neon over their region tint);
+	-- CrystalVein cliff dressing stays a lit material, so cracks read apart.
+	if item.crack and shape == "CrackCrystal" then
+		clone.Material = Enum.Material.Neon
+		clone.CastShadow = false
+		clone:SetAttribute("CrackCrystal", true)
+	end
 	clone:SetAttribute("Dressing", item.kind)
 	clone.Parent = folder()
 	local rec = {token = token, clone = clone, centre = centre, mode = mode, shape = shape}
@@ -293,11 +301,15 @@ local function absorb(state)
 		if part.Parent then
 			local o = T.addObstacle(desc, part)
 			if o then
+				desc._cracks = nil -- §56 QC L2: cracks re-derive against the new footprint
 				local kept = {}
 				for _, item in ipairs(state.items) do
 					local near = math.abs(item.x - o.cx) < 30 and math.abs(item.z - o.cz) < 30
 					local foot = if item.class == "tree" then T.FOOT.foliage elseif item.class == "rock" then T.FOOT.rock else T.FOOT.clutter
-					if near and (item.class == "clutter" or item.class == "rock" or item.class == "tree") and not T.free(desc, item.x, item.z, foot, item.class == "tree") then
+					local blocked = near and (item.class == "clutter" or item.class == "rock" or item.class == "tree") and not T.free(desc, item.x, item.z, foot, item.class == "tree")
+					-- §56 QC L2: cliff dressing and crack crystals re-check against the new obstacle.
+					if item.class == "cliff" and not T.cliffStillClear(desc, item) then blocked = true end
+					if blocked then
 						Terrain.release(item)
 					else
 						table.insert(kept, item)

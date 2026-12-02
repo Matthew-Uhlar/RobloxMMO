@@ -120,7 +120,7 @@ module.exports = ({ outfit, C, PI }) => {
       forward(kit, [x, .33, -.64], P([[0, -.02], [.2, -.02], [.215, .1], [.19, .15], [.15, .13], [0, .13]], [0, .02, .03, .02, .02]), { n: 20, color: byR([.165, GLASS], [9, BRASS]) });
       forward(kit, [x, .33, -.77], P([[.15, 0], [.12, .045], [0, .07]], [0, .04]), { n: 20, color: () => GLASS });
     }
-    rod(kit, [[-.08, .35, -.74], [-.03, .38, -.76], [.03, .38, -.76], [.08, .35, -.74]], .03, BRASS, { capStart: false, capEnd: false });
+    rod(kit, OK.curve([-.08, .35, -.74], [0, .4, -.77], [.08, .35, -.74], 5), .03, BRASS, { capStart: false, capEnd: false });
     roundBox(kit, { pos: [0, .33, .7], len: .06, w: .22, h: .16, rc: .03, steps: 2, kArc: 3, cols: [BRASS] });
   });
   // Knight's helm: a domed bowl over a raised brass brow band, cheek guards,
@@ -299,7 +299,7 @@ module.exports = ({ outfit, C, PI }) => {
     rod(kit, [[0, -1.88, 0], [0, 0, 0], [0, 2.5, 0]], (i) => [.065, .07, .065][i], WOOD, { capStart: false, capEnd: false });
     kit.group({ pos: [0, 2.48, 0] }, () => lat(kit, P([[0, -.05], [.08, -.05], [.1, .05], [.09, .16], [.06, .21], [0, .21]], [0, .02, .03, .03, .02]), { n: 16, color: () => BRASS }));
     blade(kit, { pos: [0, 2.66, 0], len: .9, w: .32, th: .05, tip: .04, root: .3, belly: .35, steps: 9, cols: [T] });
-    kit.group({ pos: [0, -1.92, 0] }, () => lat(kit, [...OK.bowl(.08, 0, .07, 3), [.08, 0], [.075, .08], [0, .08]], { n: 16, color: () => IRON }));
+    kit.group({ pos: [0, -1.92, 0] }, () => lat(kit, [...OK.bowl(.08, 0, .07, 3), [.08, 0], [.079, .045], [.072, .068], [.058, .079], [.03, .083], [0, .084]], { n: 16, color: () => IRON }));
   });
   // Sword: a fullered blade, a curved crossguard, a wrapped grip, a pommel.
   outfit('PropSword', { smooth: HARD, tint: 'D8DEE6', kind: 'outfit', slot: 'hand' }, kit => {
@@ -345,7 +345,7 @@ module.exports = ({ outfit, C, PI }) => {
   });
   // Shepherd's crook: a long staff curling into a hook.
   outfit('PropCrook', { smooth: HARD, tint: '8B5A2B', kind: 'outfit', slot: 'hand' }, kit => {
-    const pts = [[0, -1.8, 0], [0, 0, 0], [0, 2.3, 0]];
+    const pts = [[0, -1.8, 0], [0, 0, 0], [0, 1.7, 0], [0, 2.1, 0], [0, 2.3, 0]];
     for (let i = 1; i <= 7; i++) { const a = i / 7 * PI * 1.15; pts.push([0, 2.3 + Math.sin(a) * .28, -(1 - Math.cos(a)) * .28]); }
     kit.tube(pts, .07, { n: 16, color: T });
   });
