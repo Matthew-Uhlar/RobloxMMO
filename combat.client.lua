@@ -518,12 +518,25 @@ local target -- Model
 local targetHighlight = make("Highlight", nil, {
 	FillTransparency = 1, OutlineColor = gold, OutlineTransparency = 0.1, DepthMode = Enum.HighlightDepthMode.Occluded,
 })
+-- §58 Sky Colosseum: while a duel is live (server attributes DuelLive /
+-- DuelFoe on this player) the opponent's character is a target like a monster.
+-- The server still refuses any blow outside an active duel.
+local function duelFoe()
+	if player:GetAttribute("DuelLive") ~= true then return nil end
+	local foe = Players:GetPlayerByUserId(tonumber(player:GetAttribute("DuelFoe")) or 0)
+	local character = foe and foe.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 or not character.PrimaryPart then return nil end
+	return character
+end
 local function liveMonster(model)
+	if model ~= nil and model == duelFoe() then return true end
 	return model and model.Parent and CollectionService:HasTag(model, "IsleMonster") and not model:GetAttribute("Dead")
 		and (model:GetAttribute("Health") or 1) > 0
 end
 local function canTarget(model)
 	if not liveMonster(model) then return false end
+	if model == duelFoe() then return true end
 	local owner = model:GetAttribute("OwnerUserId")
 	return owner == nil or owner == player.UserId
 end
@@ -564,6 +577,8 @@ local function setTarget(model)
 	targetHighlight.Parent = if model then Workspace.CurrentCamera else nil
 end
 local function monsterFromPart(part)
+	local foe = duelFoe()
+	if foe and part and part:IsDescendantOf(foe) then return foe end
 	local node = part
 	while node and node ~= Workspace do
 		if node:IsA("Model") and CollectionService:HasTag(node, "IsleMonster") then return node end
@@ -592,6 +607,8 @@ local function nearestMonster(fresh, range)
 	if not fresh and now - scanAt < SCAN_INTERVAL and (scanned == nil or canTarget(scanned)) and (scanned == nil or distanceTo(scanned) <= range) then return scanned end
 	scanAt = now
 	local best, bestDist = nil, range
+	local foe = duelFoe() -- §58: the duel opponent first (a Colosseum arena has no monsters)
+	if foe and distanceTo(foe) <= bestDist then best, bestDist = foe, distanceTo(foe) end
 	for _, model in ipairs(CollectionService:GetTagged("IsleMonster")) do
 		if canTarget(model) then
 			local d = distanceTo(model)
@@ -796,6 +813,8 @@ local function pick(screenPosition)
 	local camera = Workspace.CurrentCamera
 	if not camera then return nil end
 	local monsters = CollectionService:GetTagged("IsleMonster")
+	local foe = duelFoe()
+	if foe then table.insert(monsters, foe) end -- §58
 	if #monsters == 0 then return nil end
 	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
 	rayParams.FilterDescendantsInstances = monsters

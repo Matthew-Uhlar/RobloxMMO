@@ -119,10 +119,12 @@ local C = {
 	EXECUTE_THRESHOLD = 30,     -- Skill Mastery execute: target strictly below this % of max health
 	MULTISHOT_MAX = 3,          -- Skill Mastery multishot: never more targets per shot (Volley)
 	MULTISHOT_RADIUS = 12,      -- extra multishot targets lie within this many studs of the first
+	PVP_RADIUS = 1.5,           -- §58: a duelling character's body radius (reach is measured to its surface)
 }
 -- Refusal reasons worth telling the player about (cooldown/target spam stays silent).
 local DENY_REASONS = {style = true, weapon = true, ammo = true, ammoTier = true, sight = true, range = true,
-	mana = true, glyphs = true, level = true, spell = true, immune = true, combat = true, teleport = true}
+	mana = true, glyphs = true, level = true, spell = true, immune = true, combat = true, teleport = true,
+	rules = true, pvp = true} -- §58: a style the duel's rules forbid; a blow at a player outside an active duel
 
 ------------------------------------------------------------------------------
 -- 2. Creature blueprints (pure). Forward is -Z, root sits `hip` above ground.
@@ -1303,6 +1305,109 @@ local function createLogic(env)
 		else
 			if spell.kind == "heal" then env.heal(player, spell.heal or 0) end
 			L.reportXp(player, nil, "magic", 0, spell.id)
+		end
+		return result
+	end
+	-- §58 Sky Colosseum: a blow at another player. Only inside an active duel:
+	-- bridge "duelCheck" answers (both fighters of one live duel, the style
+	-- allowed by its rules, both on the floor) BEFORE any arrow, mana or glyph is
+	-- spent, and the Adventure script computes the damage itself ("duelHit":
+	-- separate PvP multipliers, the duel's health pool). PvP pays no XP, no kill
+	-- credit, no lifesteal and no mastery perks; heal / snare / teleport spells
+	-- are never PvP. victim is the other Player.
+	function L.pvp(player, verb, victim, spellId)
+		if type(victim) ~= "table" and typeof(victim) ~= "Instance" then return nil, "target" end
+		if victim == player then return nil, "target" end
+		local style = if verb == "attack" then "melee" elseif verb == "ranged" then "ranged" elseif verb == "cast" then "magic" else nil
+		if not style then return nil, "verb" end
+		if not env.alive(player) or not env.alive(victim) then return nil, "target" end
+		local pos, vpos = env.position(player), env.position(victim)
+		if not pos or not vpos then return nil, "position" end
+		local check = env.bridge("duelCheck", player, {victim = victim.UserId, style = style})
+		if type(check) ~= "table" or check.ok ~= true then
+			return nil, if type(check) == "table" and check.reason == "rules" then "rules" else "pvp"
+		end
+		local info = L.statsFor(player)
+		if not info then return nil, "stats" end
+		local loadout = loadoutOf(info)
+		local stats = info.stats
+		local dist = (pos - vpos).Magnitude - C.PVP_RADIUS
+		local result = {pvp = true, victim = victim, style = style, from = pos, crit = false}
+		local raw = 0
+		if style == "melee" then
+			if loadout.style ~= "melee" then return nil, "style" end
+			if dist > C.ATTACK_RANGE then return nil, "range" end
+			if onCooldown(player) then return nil, "cooldown" end
+			scheduleNext(player, L.attackCooldown(stats.attackSpeed))
+			raw, result.crit = Progression.meleeDamage(stats, env.rng)
+		elseif style == "ranged" then
+			if onCooldown(player) then return nil, "cooldown" end
+			local bow = loadout.style == "ranged" and Data.Items[loadout.weapon]
+			if not bow or type(bow.ranged) ~= "table" then return nil, "weapon" end
+			if dist > math.min(maxRange, bow.ranged.range or maxRange) then return nil, "range" end
+			local arrow = loadout.ammo and Data.Items[loadout.ammo]
+			if not arrow or type(arrow.ammo) ~= "table" or (tonumber(loadout.ammoCount) or 0) < 1 then return nil, "ammo" end
+			if arrow.ammo.tier > (bow.ranged.maxAmmoTier or 0) then return nil, "ammoTier" end
+			local paid = env.bridge("consume", player, {items = {[loadout.ammo] = 1}})
+			if type(paid) ~= "table" or paid.ok ~= true then loadout.ammoCount = 0 return nil, "ammo" end
+			local left = type(paid.remaining) == "table" and tonumber(paid.remaining[loadout.ammo])
+			loadout.ammoCount = left or math.max(0, loadout.ammoCount - 1)
+			result.ammoLeft, result.color = loadout.ammoCount, arrow.color
+			scheduleNext(player, Progression.weaponCooldown(bow.ranged.speed, stats.attackSpeed))
+			local level = loadout.levels and loadout.levels.Ranged or 1
+			local chance = Progression.hitChance(stats.rangedAccuracy, level, tonumber(check.level) or 1, tonumber(check.defense) or 0)
+			if env.rng() < chance then raw, result.crit = Progression.rangedDamage(stats, bow, arrow, level, env.rng) end
+		else
+			if spellId == nil or spellId == "" then spellId = loadout.autocast end
+			local spell = type(spellId) == "string" and Data.Spells[spellId]
+			if not spell then return nil, "spell" end
+			if spell.kind ~= "damage" then return nil, "pvp" end
+			local allowed, why = Progression.spellAllowed(loadout, spell)
+			if not allowed then return nil, why end
+			if dist > math.min(maxRange, spell.range or maxRange) then return nil, "range" end
+			if onCooldown(player) then return nil, "cooldown" end
+			local now = env.now()
+			local ready = spellReady[player] and spellReady[player][spell.id]
+			if ready and now < ready then return nil, "cooldown" end
+			local weapon = if loadout.style == "magic" then Data.Items[loadout.weapon] else nil
+			local m = L.manaOf(player, stats)
+			local manaCost = L.spellManaCost(spell, 0) -- no mastery thrift in PvP
+			if m.current < manaCost then return nil, "mana" end
+			local costs = Progression.glyphCost(spell, weapon)
+			local supplies = type(loadout.supplies) == "table" and loadout.supplies or {}
+			local RB = Data.Runebinding
+			if RB and RB.payPlan and next(costs) then costs = RB.payPlan(costs, supplies) or costs end
+			for id, n in pairs(costs) do
+				if (tonumber(supplies[id]) or 0) < n then return nil, "glyphs" end
+			end
+			if next(costs) then
+				local paid = env.bridge("consume", player, {items = costs})
+				if type(paid) ~= "table" or paid.ok ~= true then
+					for id in pairs(costs) do supplies[id] = 0 end
+					return nil, "glyphs"
+				end
+				for id, n in pairs(costs) do
+					local left = type(paid.remaining) == "table" and tonumber(paid.remaining[id])
+					supplies[id] = left or math.max(0, (tonumber(supplies[id]) or 0) - n)
+				end
+			end
+			m.current -= manaCost
+			scheduleNext(player, Progression.weaponCooldown(weapon and weapon.magic and weapon.magic.speed or 1.2, stats.attackSpeed))
+			if spell.cooldown then
+				spellReady[player] = spellReady[player] or {}
+				spellReady[player][spell.id] = now + spell.cooldown
+			end
+			result.spell, result.color, result.mana, result.maxMana = spell.id, spell.color, math.floor(m.current), m.max
+			raw = Progression.spellDamage(stats, spell, weapon, loadout.levels and loadout.levels.Magic or 1)
+		end
+		result.miss = raw <= 0
+		result.damage = 0
+		if raw > 0 then
+			local hit = env.bridge("duelHit", player, {victim = victim.UserId, style = style, raw = raw, crit = result.crit == true, spell = result.spell})
+			if type(hit) == "table" and hit.ok == true then
+				result.damage = math.max(0, math.floor(tonumber(hit.amount) or 0))
+				result.ended = hit.ended == true
+			end
 		end
 		return result
 	end
@@ -3400,7 +3505,8 @@ local Logic = createLogic({
 	end,
 	bridge = function(op, player, payload, done)
 		-- "stats", "consume" (ammo/glyph payment) and "refund" answer synchronously and never yield.
-		if op == "stats" or op == "consume" or op == "refund" then return invokeBridge(op, player, payload) end
+		-- §58: "duelCheck" / "duelHit" answer synchronously too (the Adventure script never yields on them).
+		if op == "stats" or op == "consume" or op == "refund" or op == "duelCheck" or op == "duelHit" then return invokeBridge(op, player, payload) end
 		-- Mutating ops may yield inside the Adventure script; never block the AI loop.
 		task.spawn(function()
 			local result = invokeBridge(op, player, payload)
@@ -3455,6 +3561,9 @@ local function hubDestination()
 	return nil
 end
 teleportToHub = function(player)
+	-- §58: nobody leaves the Sky Colosseum by tablet (fighters forfeit, spectators leave the stands).
+	local duel = player:GetAttribute("DuelArena")
+	if type(duel) == "string" and duel ~= "" then return false end
 	local character, humanoid, root = characterOf(player)
 	if not character or not root or not humanoid or humanoid.Health <= 0 then return false end
 	local destination = hubDestination()
@@ -4308,8 +4417,34 @@ local function deny(player, verb, reason)
 	denyAt[player] = now + C.DENY_INTERVAL
 	fxRemote:FireClient(player, "denied", {action = verb, reason = reason})
 end
+-- §58 Sky Colosseum: a blow aimed at another player's character goes through
+-- Logic.pvp (only inside an active duel; the Adventure script owns the damage).
+local function pvpBlow(player, verb, victim, spellId)
+	local result, reason = Logic.pvp(player, verb, victim, spellId)
+	if not result then deny(player, verb, reason) return end
+	if result.ammoLeft ~= nil then player:SetAttribute("QuiverCount", result.ammoLeft) end
+	if result.mana ~= nil then player:SetAttribute("Mana", result.mana) end
+	local _, _, root = characterOf(victim)
+	if not root then return end
+	local top = root.Position + Vector3.new(0, 2.5, 0)
+	if result.style ~= "melee" then
+		broadcast(root.Position, "projectile", {from = result.from + Vector3.new(0, C.EYE_HEIGHT, 0), to = top, style = result.style,
+			spell = result.spell, color = result.color, attacker = player.UserId})
+	end
+	broadcast(root.Position, "hit", {position = top, amount = result.damage, crit = result.crit, attacker = player.UserId,
+		style = result.style, miss = result.miss == true, spell = result.spell, pvp = true})
+	if result.damage > 0 and victim.Parent then fxRemote:FireClient(victim, "hurt", {amount = result.damage}) end
+end
 combatRemote.OnServerEvent:Connect(function(player, verb, target, spellId)
 	local result, reason
+	if (verb == "attack" or verb == "ranged" or verb == "cast") and typeof(target) == "Instance" then
+		local okVictim, victim = pcall(function() return Players:GetPlayerFromCharacter(target) end)
+		if okVictim and victim then
+			if spellId ~= nil and (type(spellId) ~= "string" or #spellId > 40) then return end
+			pvpBlow(player, verb, victim, spellId)
+			return
+		end
+	end
 	if verb == "attack" or verb == "ranged" then
 		if typeof(target) ~= "Instance" then return end
 		if verb == "attack" then

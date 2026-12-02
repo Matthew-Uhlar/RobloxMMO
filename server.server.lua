@@ -216,6 +216,8 @@ local Hearts={verbs={heartPerk=true,heartRespec=true,heartAbility=true},next={},
 -- Direct Trade (§57: secure two-player trade window, two-phase commit); filled in by the Direct Trade block after the IsleAction wiring.
 -- closing[player] (close() began) and shuttingDown (BindToClose began) refuse every new window, accept and commit (QC H1).
 local Trade={verbs={},closing={},shuttingDown=false,resolving={},busy={}}
+-- Sky Colosseum (§58: opt-in stakeless PvP duels, arena slots, seasonal ladder); filled in by the Sky Colosseum block after Direct Trade.
+local Duel={verbs={},closing={},shuttingDown=false}
 -- Runebinding (§49: shards, altars, pouches, combination runes, the Glyph Rift); filled in by the Runebinding block before perform().
 local Runebinding={verbs={runeAltar=true,rbIntro=true,rbGate=true,rbWaygate=true,rbTravel=true,rbCombo=true,pouchRepair=true,riftJoin=true,riftLeave=true,riftShape=true,riftCharge=true,riftBuy=true},gseq={}}
 -- Skysailing (§51: ship building, vessels, charting, cargo contracts, salvage, reef fishing, corsairs, crew); filled in by the Skysailing block before perform().
@@ -4695,6 +4697,7 @@ local function snapshot(player,message)
 		hearts=Hearts.state and Hearts.state(p), -- §46: Heart of the Deep / Rootheart / Loamheart trees, currency, abilities
 		tutorial=Tutorial.state and Tutorial.state(player,p), -- §43 coach cards: {card, read, dots, next, tips, skipped, off, vet, done, owed, rewards}
 		trade=Trade.state and Trade.state(player,p), -- §57: requests, the trade window, pending escrow, log (on request)
+		duel=Duel.state and Duel.state(player,p), -- §58: challenges, rules screen, fight / stands, ladder record, board (on request)
 		systems=Systems.state and Systems.state(player,p)} -- §33: pinned guide, goals (ETA), XP rates, price checks, daily stock
 end
 -- Prayer & Thieving: drain-loop notices (prayer points ran out).
@@ -4801,6 +4804,7 @@ local function migrate(profile)
 	if Contests.migrate then Contests.migrate(profile) end
 	if Tutorial.migrate then Tutorial.migrate(profile) end -- §43: p.tutorial (after §31 marks a veteran's skipped Path)
 	if Hearts.migrate then Hearts.migrate(profile) end -- §46: p.hearts (veteran tree XP seed once, perks / timers sanitised)
+	if Duel.migrate then Duel.migrate(profile) end -- §58: p.duel (season ladder record; a past season archives its cosmetic reward)
 	if Trade.migrate then Trade.migrate(profile) end -- §57: p.tradePending (escrowed half of a two-phase trade), p.tradeLog (last 50)
 	if QoL.migrate then QoL.migrate(profile) end -- §41: p.lectern, p.wardrobe, p.vault, pet.kin -- §39: p.contests, p.trophy, p.perkStats.contests
 end
@@ -4873,6 +4877,7 @@ end
 local function forget(player)
 	if Features.forget then Features.forget(player,profiles[player]) end -- §31: announcement ring, queue, renown cache
 	if Trade.forget then Trade.forget(player) end -- §57: requests, an open (uncommitted) window
+	if Duel.forget then Duel.forget(player) end -- §58: challenges, rules screen, fight, stands
 	if Systems.forget then Systems.forget(player) end -- §33: XP / goal samples, price checks, pinned-step cache
 	if Council.forget then Council.forget(player) end -- §36: (nothing per session since QC H1; kept as the hook)
 	if Contests.forget then Contests.forget(player) end
@@ -4973,6 +4978,8 @@ local function open(player)
 		if QoL.watchHealth then QoL.watchHealth(player,humanoid) end
 		humanoid.Died:Connect(function()
 			local p=profiles[player]
+			-- §58: falling in the Sky Colosseum loses the duel, never coins or items.
+			if Duel.died and Duel.died(player) then return end
 			-- Raids (§38): a death inside the vaults costs raid points (raids.server.lua), not purse coins.
 			if p and Raids.deathExempt and Raids.deathExempt(player) then
 				update:FireClient(player,snapshot(player,"You fell in the Undertide Vaults: your raid points take the loss. Your purse is safe."))
@@ -11123,6 +11130,8 @@ local function perform(player,verb,item,prompt)
 	if not p or (not preview[player] and os.time()>=(leaseEnd[player] or 0)) then return "Waiting for journal sync." end
 	-- §43 QC L3: coach card taps need no living character (a tap while respawning still lands).
 	if Tutorial.verbs[verb] and not prompt then return Tutorial.action(player,p,verb,item) end
+	-- §58: inside the Sky Colosseum only duel verbs (and the duel's allowed supplies) pass.
+	if Duel.locked then local why=Duel.locked(player,p,verb,item,prompt) if why then return why end end
 	local character=player.Character
 	local humanoid=character and character:FindFirstChildOfClass("Humanoid")
 	if not humanoid or humanoid.Health<=0 then return "Return to your island first." end
@@ -11138,7 +11147,9 @@ local function perform(player,verb,item,prompt)
 	end
 	local region=prompt and prompt:GetAttribute("IsleRegion")
 	if region and not regionAllowed(p,region) then return regionDenied(region) end
-	if Trade.verbs[verb] and not prompt then
+	if Duel.verbs[verb] and not prompt then
+		return Duel.action(player,p,verb,item) -- §58: Sky Colosseum challenges, rules screen, forfeit, spectating, ladder
+	elseif Trade.verbs[verb] and not prompt then
 		return Trade.action(player,p,verb,item) -- §57: direct player trade (request, window, two-step accept, two-phase commit, log)
 	elseif Features.verbs[verb] then
 		return Features.action(player,p,verb,item,prompt) -- §31: Wayfarer's Path talk, Resonance
@@ -12290,6 +12301,856 @@ do
 	end)
 end
 -- <<< END Direct Trade <<<
+------------------------------------------------------------------------------
+-- >>> BEGIN Sky Colosseum (Colosseum team; docs/DEPTH-CONTRACT.md §58) >>>
+-- Opt-in, stakeless PvP duels (rules: Data.Duel). Nothing is ever staked,
+-- dropped or paid: no item, coin or XP moves because of a duel. Verbs
+-- (IsleAction, never from a prompt):
+--   duelRequest <UserId>    challenge a nearby player (both opted in, alive, out of
+--                           combat, not busy / trading / aboard / seated); a mutual
+--                           challenge opens the rules screen
+--   duelAccept <UserId>     accept a challenge: opens the rules screen
+--   duelDecline <UserId>    decline (the challenger waits DU.DECLINE_COOLDOWN)
+--   duelCancel              close the rules screen / withdraw your challenge
+--   duelRule <key>=<value>  style=any|melee|magic, prayer / food / normalized / ranked = 0|1
+--                           (any change bumps the revision and clears both accepts)
+--   duelReady <rev>         accept the rules of revision <rev> (after DU.ACCEPT_DELAY);
+--                           both accepted: both are carried into a free arena slot
+--   duelForfeit             concede (the opponent wins)
+--   duelSpectate <UserId>   watch that duellist's fight from the stands
+--   duelLeave               leave the stands (back to where you stood)
+--   duelLadder              the next snapshot carries the (cached) season leaderboard
+--   duelTitle <tier|none>   wear a season title / banner colour you earned
+-- Inside the Colosseum (fighters and spectators) every other verb and every
+-- prompt is refused (Duel.locked): no gear swaps, no outside healing, no travel.
+-- Fights are resolved here: combat.server.lua asks IsleBridge "duelCheck" before
+-- spending ammo / mana and reports "duelHit"; the damage is computed here from
+-- DU.hitDamage (separate PvP multipliers) against a duel health pool, so no
+-- player can ever hurt another outside an active duel, nobody dies, nothing drops.
+------------------------------------------------------------------------------
+do
+	local DU=Data.Duel
+	for _,verb in ipairs({"duelRequest","duelAccept","duelDecline","duelCancel","duelRule","duelReady","duelForfeit","duelSpectate","duelLeave","duelLadder","duelTitle"}) do Duel.verbs[verb]=true end
+	Duel.requests={}  -- [target] = {[from] = os.clock() expiry}
+	Duel.blocked={}   -- ["<fromUid>:<toUid>"] = os.clock() until which <from> may not challenge <to>
+	Duel.buckets={}   -- [UserId] = {req, edit} token buckets (survive a rejoin)
+	Duel.setups={}    -- [player] = rules screen (both players share it)
+	Duel.fights={}    -- [player] = fight (both fighters share it)
+	Duel.slots={}     -- [slot] = fight
+	Duel.watching={}  -- [spectator] = fight
+	Duel.board={season=0,at=-math.huge,rows={}}
+	Duel.dirty={}     -- [UserId] = {season, rating}: leaderboard writes waiting for the flush
+	Duel.wroteAt={}   -- [UserId] = os.clock() of the last leaderboard write
+	Duel.wantBoard={}
+	Duel.flushedAt=os.clock()
+	Duel.stats={boardWrites=0,boardReads=0,returns=0}
+	Duel.seq=0
+	local function nameOf(player)
+		local ok,display=pcall(function() return player.DisplayName end)
+		local name=tostring(player.Name or ("Traveller "..tostring(player.UserId)))
+		if ok and type(display)=="string" and display~="" and display~=name then
+			return string.sub(display,1,20).." (@"..string.sub(name,1,20)..")"
+		end
+		return string.sub(name,1,44)
+	end
+	local function rootOf(player)
+		local c=player.Character
+		return c and c:FindFirstChild("HumanoidRootPart")
+	end
+	local function humanoidOf(player)
+		local c=player.Character
+		return c and c:FindFirstChildOfClass("Humanoid")
+	end
+	local function alive(player)
+		local h=humanoidOf(player)
+		return h~=nil and h.Health>0
+	end
+	local function v3(t) return Vector3.new(t.x,t.y,t.z) end
+	local function push(player,message)
+		if player and player.Parent and profiles[player] then update:FireClient(player,snapshot(player,message)) end
+	end
+	local function playerById(id)
+		for pl in pairs(profiles) do if pl.UserId==id and pl.Parent then return pl end end
+		return nil
+	end
+	local function other(t,player) return if t.a==player then t.b else t.a end
+	local function bucket(player,kind)
+		local burst,rate=DU.EDIT_BURST,DU.EDIT_RATE
+		if kind=="req" then burst,rate=DU.REQUEST_BURST,DU.REQUEST_RATE end
+		local b=Duel.buckets[player.UserId] or {}
+		Duel.buckets[player.UserId]=b
+		local now=os.clock()
+		local t=b[kind] or {tokens=burst,at=now}
+		t.tokens=math.min(burst,t.tokens+(now-t.at)*rate); t.at=now
+		b[kind]=t
+		if t.tokens<1 then return false,math.max(1,math.ceil((1-t.tokens)/rate)) end
+		t.tokens-=1
+		return true
+	end
+	local function season() return DU.seasonAt(os.time()) end
+	-- The journal's ladder record for the current season (a season rollover
+	-- archives the old one: cosmetic reward once, rating reset).
+	local function record(player,p)
+		local rec=p.duel
+		if type(rec)~="table" or rec.v~=DU.VERSION or rec.season~=season() then
+			local granted
+			rec,granted=DU.migrate(rec,season(),os.time())
+			p.duel=rec
+			if granted and player then task.defer(push,player,"Season reward: the title "..granted.title.." is yours (Menu › Colosseum).") end
+		end
+		return rec
+	end
+	function Duel.migrate(p) p.duel=(DU.migrate(p.duel,season(),os.time())) end
+	-- Ranked needs an established account and some combat (alt-farming guard).
+	local function eligible(player,p)
+		if not p or preview[player] then return false,"practice session" end
+		local okAge,age=pcall(function() return player.AccountAge end)
+		if not okAge or type(age)~="number" or age<DU.MIN_ACCOUNT_DAYS then return false,"accounts under "..DU.MIN_ACCOUNT_DAYS.." days old duel unranked" end
+		if level(p.xp.Combat)<DU.MIN_COMBAT then return false,"ranked duels need Combat "..DU.MIN_COMBAT end
+		return true,nil
+	end
+	-- Why `player` cannot start a duel right now, or nil. self: "you" wording.
+	local function blocker(player,self)
+		local who=nameOf(player)
+		if Duel.shuttingDown then return "The Colosseum is closing." end
+		if Duel.closing[player] then return if self then "Your journal is closing." else who.." is leaving." end
+		local p=live(player)
+		if not p then return if self then "Waiting for journal sync." else who.." is not ready to duel." end
+		if preview[player] then return "Duels need a saved journal (this is a practice session)." end
+		if not (type(p.settings)=="table" and p.settings[DU.SETTING]==true) then
+			return if self then "Turn on Duel challenges in Settings first." else who.." is not accepting duels (Settings › Duel challenges)."
+		end
+		if not alive(player) then return if self then "You cannot duel while down." else who.." cannot duel right now." end
+		local hurt=QoL.hurtAt and QoL.hurtAt[player]
+		if hurt and os.clock()-hurt<DU.COMBAT_GRACE then return if self then "You are in combat. Catch your breath first." else who.." is in combat." end
+		if Duel.fights[player] or Duel.watching[player] then return if self then "You are already in the Colosseum." else who.." is already in the Colosseum." end
+		local okBusy,busy=pcall(DU.busyAttr,function(k) return player:GetAttribute(k) end)
+		if not okBusy or busy then return if self then "Finish your current activity first." else who.." is busy right now." end
+		if Trade.sessions and Trade.sessions[player] then return if self then "Finish your trade first." else who.." is trading." end
+		local block=Data.Story.travelBlock(player) -- §51 / §53 travel guards: ships, seats, encounters
+		if block then return if self then block else who.." cannot travel right now." end
+		return nil
+	end
+	-- ServerStorage.IsleTravelGate (npc.server.lua: alive, not hurt, not in an expedition, §53 guards) when present.
+	local function gate(player)
+		local okFind,g=pcall(function() return ServerStorage:FindFirstChild("IsleTravelGate") end)
+		if not okFind or not g then return nil end
+		local okGate,verdict=pcall(g.Invoke,g,player)
+		if not okGate then return "The Colosseum gate will not open right now." end
+		return if verdict==true then nil elseif type(verdict)=="string" then verdict else "The Colosseum gate will not open right now."
+	end
+	local function near(a,b)
+		local ra,rb=rootOf(a),rootOf(b)
+		return ra~=nil and rb~=nil and (ra.Position-rb.Position).Magnitude<=DU.RANGE
+	end
+	-- Puts a player on solid ground: unseat, pivot facing `look`, mark server travel.
+	local function land(player,at,look)
+		local character=player.Character
+		local root=rootOf(player)
+		if not character or not root or not at then return false end
+		pcall(function() local h=humanoidOf(player); if h then h.Sit=false end end)
+		local cf=if look then CFrame.lookAt(at,Vector3.new(look.X,at.Y,look.Z)) else CFrame.new(at)
+		local ok=pcall(function() character:PivotTo(cf) end)
+		if ok then
+			pcall(function() player:SetAttribute("FastTravelAt",os.clock()) end)
+			pcall(function() root.AssemblyLinearVelocity=Vector3.zero end)
+		end
+		return ok
+	end
+	local FIGHT_ATTRS={"DuelFoe","DuelLive","DuelHp","DuelMaxHp","DuelFoeHp","DuelFoeMaxHp","DuelSlot"}
+	local function clearAttrs(player)
+		pcall(function()
+			player:SetAttribute(DU.FLAG,"")
+			for _,k in ipairs(FIGHT_ATTRS) do player:SetAttribute(k,nil) end
+		end)
+	end
+	-- Mirrors the duel health onto the attributes (HUD) and the humanoid (bars).
+	local function mirror(d)
+		for _,pl in ipairs({d.a,d.b}) do
+			local foe=other(d,pl)
+			pcall(function()
+				pl:SetAttribute("DuelHp",d.hp[pl]); pl:SetAttribute("DuelMaxHp",d.max[pl])
+				pl:SetAttribute("DuelFoeHp",d.hp[foe]); pl:SetAttribute("DuelFoeMaxHp",d.max[foe])
+				pl:SetAttribute("DuelLive",d.stage=="live")
+			end)
+			local h=humanoidOf(pl)
+			if h and h.Health>0 and d.max[pl]>0 then
+				pcall(function() h.Health=math.max(1,h.MaxHealth*d.hp[pl]/d.max[pl]) end)
+			end
+		end
+	end
+	-- Back to where they stood; a full heal on exit (never mid-fight).
+	local function sendHome(player,origin)
+		clearAttrs(player)
+		if not player.Parent then return false end
+		local h=humanoidOf(player)
+		if not h or h.Health<=0 then return false end -- a fallen character respawns at home on its own
+		local ok=land(player,origin)
+		pcall(function() h.Health=h.MaxHealth end)
+		if ok then Duel.stats.returns+=1 end
+		return ok
+	end
+	------------------------------------------------------------------------
+	-- Rules screen.
+	------------------------------------------------------------------------
+	local function openSetup(a,b)
+		local pa,pb=profiles[a],profiles[b]
+		local okA,whyA=eligible(a,pa)
+		local okB,whyB=eligible(b,pb)
+		local s={a=a,b=b,rules=DU.cleanRules(nil),rev=1,accepted={},changedAt=os.clock(),touchedAt=os.clock(),
+			eligible=okA and okB,why=whyA or whyB}
+		if not s.eligible then s.rules.ranked=false end
+		Duel.setups[a],Duel.setups[b]=s,s
+		if Duel.requests[a] then Duel.requests[a][b]=nil end
+		if Duel.requests[b] then Duel.requests[b][a]=nil end
+		return s
+	end
+	local function endSetup(s,message,by)
+		if s.closed then return end
+		s.closed=true
+		if Duel.setups[s.a]==s then Duel.setups[s.a]=nil end
+		if Duel.setups[s.b]==s then Duel.setups[s.b]=nil end
+		local until_=os.clock()+DU.CANCEL_COOLDOWN
+		Duel.blocked[s.a.UserId..":"..s.b.UserId]=until_
+		Duel.blocked[s.b.UserId..":"..s.a.UserId]=until_
+		for _,pl in ipairs({s.a,s.b}) do if pl~=by and message then push(pl,message) end end
+	end
+	local function setupProblem(s)
+		for _,pl in ipairs({s.a,s.b}) do
+			if not pl.Parent or not profiles[pl] then return nameOf(pl).." left." end
+			local why=blocker(pl,false)
+			if why then return why end
+		end
+		if not near(s.a,s.b) then return "you walked too far apart." end
+		return nil
+	end
+	------------------------------------------------------------------------
+	-- Fights.
+	------------------------------------------------------------------------
+	local function promote(d)
+		if d.stage=="countdown" and os.clock()>=d.liveAt then
+			d.stage="live"
+			mirror(d)
+			for _,pl in ipairs({d.a,d.b}) do push(pl,"Fight!") end
+		end
+	end
+	local function freeSlot()
+		for i=1,DU.SLOTS do if not Duel.slots[i] then return i end end
+		return nil
+	end
+	local function start(s)
+		for _,pl in ipairs({s.a,s.b}) do
+			local why=blocker(pl,false) or gate(pl)
+			if why then return "Cannot start: "..why end
+		end
+		if not near(s.a,s.b) then return "Cannot start: you walked too far apart." end
+		local slot=freeSlot()
+		if not slot then return "All "..DU.SLOTS.." arenas are in use. Accept again in a moment." end
+		Duel.seq+=1
+		local now=os.clock()
+		local d={id="D"..Duel.seq.."-"..os.time()%100000,a=s.a,b=s.b,slot=slot,rules=DU.cleanRules(s.rules),stage="countdown",
+			at=now,liveAt=now+DU.COUNTDOWN,hp={},max={},def={},origin={},dealt={},spectators={},warned={}}
+		d.endsAt=d.liveAt+DU.FIGHT_SECONDS
+		d.ranked=d.rules.ranked and s.eligible
+		for side,pl in ipairs({s.a,s.b}) do
+			local p=profiles[pl]
+			local stats=Progression.computeStats(p,os.time())
+			d.max[pl]=math.max(1,math.floor(if d.rules.normalized then DU.TEMPLATE.health else stats.health))
+			d.hp[pl]=d.max[pl]
+			d.def[pl]=if d.rules.normalized then DU.TEMPLATE.defense else stats.defense
+			d.origin[pl]=rootOf(pl).Position
+			d.dealt[pl]=0
+			d.side=d.side or {}
+			d.side[pl]=side
+			-- No-prayer duels start with every prayer off (and Duel.locked keeps them off).
+			if not d.rules.prayer and type(p.prayer)=="table" and type(p.prayer.active)=="table" and next(p.prayer.active) then
+				p.prayer.active,p.prayer.credit,p.prayer.since={},{},nil
+				pcall(Prayer.publish,pl,p)
+			end
+		end
+		endSetup(s,nil,nil)
+		Duel.blocked[s.a.UserId..":"..s.b.UserId],Duel.blocked[s.b.UserId..":"..s.a.UserId]=nil,nil
+		Duel.slots[slot]=d
+		Duel.fights[s.a],Duel.fights[s.b]=d,d
+		local centre=v3(DU.slotCenter(slot))
+		for side,pl in ipairs({s.a,s.b}) do
+			pl:SetAttribute(DU.FLAG,d.id..":fighter")
+			pl:SetAttribute("DuelFoe",other(d,pl).UserId)
+			pl:SetAttribute("DuelSlot",slot)
+			land(pl,v3(DU.spawnFor(slot,side))+Vector3.new(0,3,0),centre)
+		end
+		mirror(d)
+		return nil,d
+	end
+	-- Applies a result (winner nil = draw) and returns everyone home.
+	local function finish(d,winner,how)
+		if d.stage=="done" then return end
+		local elapsed=math.max(0,os.clock()-d.liveAt)
+		if d.stage~="live" then elapsed=0 end
+		d.stage="done"
+		local a,b=d.a,d.b
+		local pa,pb=profiles[a],profiles[b]
+		local note=""
+		if how~="shutdown" and pa and pb then
+			local ra,rb=record(a,pa),record(b,pb)
+			local t=os.time()
+			local ranked=d.ranked
+			if ranked and elapsed<DU.MIN_FIGHT then ranked=false; note=" (under "..DU.MIN_FIGHT.." s: no ladder points)" end
+			if ranked and not (DU.pairOk(ra.pairs[tostring(b.UserId)],t) and DU.pairOk(rb.pairs[tostring(a.UserId)],t)) then
+				ranked=false; note=" (pair limit: "..DU.PAIR_CAP.." ranked duels per hour)"
+			end
+			local sa=if winner==a then 1 elseif winner==b then 0 else 0.5
+			local before={[a]=ra.rating,[b]=rb.rating}
+			local deltas={}
+			deltas[a]=DU.apply(ra,before[b],sa,ranked,t,b.UserId,nameOf(b),how)
+			deltas[b]=DU.apply(rb,before[a],1-sa,ranked,t,a.UserId,nameOf(a),how)
+			d.result={winner=winner,how=how,ranked=ranked,deltas=deltas,elapsed=elapsed}
+			if ranked then
+				local s=season()
+				Duel.dirty[a.UserId]={season=s,rating=ra.rating}
+				Duel.dirty[b.UserId]={season=s,rating=rb.rating}
+			end
+			for _,pl in ipairs({a,b}) do
+				local foe=other(d,pl)
+				local head=if winner==pl then "Victory over " elseif winner==foe then "Defeat by " else "Draw with "
+				local why=if how=="forfeit" then (if winner==pl then " (forfeit)" else " (you forfeited)")
+					elseif how=="disconnect" then " (they left)" elseif how=="timeout" then " (time ran out)" elseif how=="down" then " (fell)" else ""
+				local points=if ranked then string.format("  ·  %+d ladder points",deltas[pl]) else "  ·  friendly"..note
+				d.result[pl]=head..nameOf(foe)..why..points.."."
+			end
+		elseif how=="shutdown" then
+			d.result={how="shutdown"}
+		end
+		if Duel.slots[d.slot]==d then Duel.slots[d.slot]=nil end
+		for _,pl in ipairs({a,b}) do
+			if Duel.fights[pl]==d then Duel.fights[pl]=nil end
+			sendHome(pl,d.origin[pl])
+		end
+		for spectator in pairs(d.spectators) do
+			Duel.watching[spectator]=nil
+			sendHome(spectator,d.spectators[spectator].origin)
+			push(spectator,"The duel is over: back to where you stood.")
+		end
+		d.spectators={}
+		for _,pl in ipairs({a,b}) do
+			push(pl,if d.result and d.result[pl] then d.result[pl] else "The duel ended with no result (the island is closing).")
+		end
+	end
+	Duel.finish=finish
+	------------------------------------------------------------------------
+	-- Bridge: combat.server.lua asks before a PvP blow and reports it.
+	------------------------------------------------------------------------
+	local STYLE_OK={melee=true,ranged=true,magic=true}
+	function Duel.bridge(op,player,payload)
+		local d=Duel.fights[player]
+		if not d or d.stage=="done" then return {ok=false,reason="duel"} end
+		promote(d)
+		if d.stage~="live" then return {ok=false,reason="countdown"} end
+		local victim=other(d,player)
+		if type(payload.victim)~="number" or payload.victim~=victim.UserId or Duel.fights[victim]~=d then return {ok=false,reason="target"} end
+		local style=payload.style
+		if not STYLE_OK[style] or not DU.styleAllowed(d.rules,style) then return {ok=false,reason="rules"} end
+		if not alive(player) or not alive(victim) then return {ok=false,reason="target"} end
+		local ra,rv=rootOf(player),rootOf(victim)
+		if not ra or not rv or not DU.onFloor(d.slot,ra.Position) or not DU.onFloor(d.slot,rv.Position) then return {ok=false,reason="arena"} end
+		if op=="duelCheck" then return {ok=true,defense=d.def[victim],level=level(profiles[victim] and profiles[victim].xp.Combat or 0)} end
+		local raw
+		if d.rules.normalized then raw=DU.normalRaw(style,payload.crit==true)
+		else
+			raw=tonumber(payload.raw) or 0
+			if raw~=raw then raw=0 end
+		end
+		local protect=nil
+		if d.rules.prayer then
+			local pv=profiles[victim]
+			local pc=pv and Prayer.combat(pv)
+			protect=pc and pc.protect
+		end
+		local amount=DU.hitDamage(raw,style,d.def[victim],protect,d.max[victim])
+		if amount<=0 then return {ok=true,amount=0,hp=d.hp[victim],max=d.max[victim]} end
+		amount=math.min(amount,d.hp[victim])
+		d.hp[victim]-=amount
+		d.dealt[player]+=amount
+		mirror(d)
+		local ended=false
+		if d.hp[victim]<=0 then finish(d,player,"defeat"); ended=true end
+		return {ok=true,amount=amount,hp=d.hp[victim],max=d.max[victim],ended=ended}
+	end
+	-- Fighters and spectators take no damage from anything but the duel.
+	function Duel.shielded(player) return Duel.fights[player]~=nil or Duel.watching[player]~=nil end
+	-- Bridge "stats" for a fighter: the normalized sheet, no lifesteal, prayer only with the rule.
+	function Duel.adjustStats(player,reply)
+		local d=Duel.fights[player]
+		if not d or type(reply)~="table" then return reply end
+		reply.stats=if d.rules.normalized then table.clone(DU.TEMPLATE) else table.clone(reply.stats)
+		reply.stats.lifesteal=0
+		if not d.rules.prayer then reply.prayer=nil end
+		reply.mastery=nil
+		return reply
+	end
+	-- A character that falls inside the Colosseum loses the duel (spectators just
+	-- go home); never the §29 purse penalty: no item or coin loss on death.
+	function Duel.died(player)
+		local d=Duel.fights[player]
+		if d and d.stage~="done" then
+			task.defer(function() finish(d,other(d,player),"down") end)
+			return true
+		end
+		local w=Duel.watching[player]
+		if w then
+			w.spectators[player]=nil
+			Duel.watching[player]=nil
+			clearAttrs(player)
+			return true
+		end
+		return false
+	end
+	------------------------------------------------------------------------
+	-- The Colosseum lock: inside, only duel verbs (and the allowed supplies).
+	------------------------------------------------------------------------
+	local FREE={snapshot=true,satchelMove=true,satchelSort=true,priceCheck=true,autocast=true}
+	local function eat(player,p,d,item)
+		local def=validId(item) and Data.Items[item]
+		if not def or def.kind~="consumable" then return "Choose food." end
+		if def.buff then return "Potions and buffs are not allowed in the Colosseum." end
+		if not def.heal then return "Only food heals in a duel." end
+		if not d.rules.food then return "Food is off in this duel." end
+		if d.stage~="live" then return "Wait for the fight to begin." end
+		if (p.items[item] or 0)<1 then return "You have no "..def.name.."." end
+		if d.hp[player]>=d.max[player] then return "Already at full health." end
+		if os.time()<(p.mealReadyAt or 0) then return "Wait "..(p.mealReadyAt-os.time()).." seconds before eating again." end
+		spend(p,{[item]=1})
+		if def.recovery then p.mealReadyAt=os.time()+def.recovery end
+		local healed=math.min(def.heal,d.max[player]-d.hp[player])
+		d.hp[player]+=healed
+		mirror(d)
+		return def.name.." restored "..healed.." health."
+	end
+	function Duel.locked(player,p,verb,item,prompt)
+		local d=Duel.fights[player]
+		local w=Duel.watching[player]
+		if not d and not w then return nil end
+		if d then promote(d) end
+		if prompt then return "Not from inside the Colosseum." end
+		if Duel.verbs[verb] or FREE[verb] then return nil end
+		if w then return "You are watching a duel: leave the stands first." end
+		if verb=="prayerOff" then return nil end
+		if verb=="prayer" or verb=="prayerQuick" or verb=="prayerQuickToggle" then
+			return if d.rules.prayer then nil else "Prayer is off in this duel."
+		end
+		if verb=="consume" then
+			if Prayer.isRestore(item) then return if d.rules.prayer then nil else "Prayer is off in this duel." end
+			return eat(player,p,d,item)
+		end
+		return "You are in a duel: forfeit to leave the arena."
+	end
+	------------------------------------------------------------------------
+	-- Spectators.
+	------------------------------------------------------------------------
+	local function spectate(player,p,target)
+		local d=target and Duel.fights[target]
+		if not d or d.stage=="done" then return "That player is not fighting right now." end
+		if Duel.fights[player] or Duel.watching[player] then return "You are already in the Colosseum." end
+		if Duel.setups[player] then return "Finish or cancel your duel rules first." end
+		if preview[player] then return "Spectating needs a saved journal (this is a practice session)." end
+		if not alive(player) then return "You cannot travel while down." end
+		local hurt=QoL.hurtAt and QoL.hurtAt[player]
+		if hurt and os.clock()-hurt<DU.COMBAT_GRACE then return "You are in combat. Catch your breath first." end
+		local okBusy,busy=pcall(DU.busyAttr,function(k) return player:GetAttribute(k) end)
+		if not okBusy or busy then return "Finish your current activity first." end
+		if Trade.sessions and Trade.sessions[player] then return "Finish your trade first." end
+		local block=Data.Story.travelBlock(player) or gate(player)
+		if block then return block end
+		local used={}
+		local n=0
+		for _,seat in pairs(d.spectators) do used[seat.k]=true; n+=1 end
+		if n>=DU.SPECTATE_MAX then return "The stands are full." end
+		local k=1
+		while used[k] do k+=1 end
+		local allowed,wait=bucket(player,"req")
+		if not allowed then return "Too many requests. Try again in "..wait.."s." end
+		local root=rootOf(player)
+		if not root then return "You cannot travel right now." end
+		d.spectators[player]={k=k,origin=root.Position}
+		Duel.watching[player]=d
+		player:SetAttribute(DU.FLAG,d.id..":spectator")
+		land(player,v3(DU.galleryFor(d.slot,k))+Vector3.new(0,3,0),v3(DU.slotCenter(d.slot)))
+		return "Watching "..nameOf(d.a).." vs "..nameOf(d.b)..". Leave the stands any time."
+	end
+	local function unwatch(player)
+		local d=Duel.watching[player]
+		if not d then return false end
+		local seat=d.spectators[player]
+		d.spectators[player]=nil
+		Duel.watching[player]=nil
+		sendHome(player,seat and seat.origin)
+		return true
+	end
+	------------------------------------------------------------------------
+	-- Leaderboard: OrderedDataStore per season, throttled writes and cached reads.
+	------------------------------------------------------------------------
+	local function boardStore(s)
+		local ok,store=pcall(function() return game:GetService("DataStoreService"):GetOrderedDataStore(DU.boardName(s)) end)
+		return if ok then store else nil
+	end
+	-- Writes at most DU.BOARD.PER_FLUSH entries, each player at most once per DU.BOARD.PLAYER_GAP.
+	function Duel.flushBoard()
+		Duel.flushedAt=os.clock()
+		local now=os.clock()
+		local n=0
+		for uid,entry in pairs(Duel.dirty) do
+			if n>=DU.BOARD.PER_FLUSH then break end
+			if now-(Duel.wroteAt[uid] or -math.huge)>=DU.BOARD.PLAYER_GAP then
+				Duel.dirty[uid]=nil
+				Duel.wroteAt[uid]=now
+				n+=1
+				local store=boardStore(entry.season)
+				local ok=store~=nil and pcall(function() store:SetAsync(tostring(uid),math.floor(entry.rating)) end)
+				Duel.stats.boardWrites+=1
+				if not ok and not Duel.dirty[uid] then Duel.dirty[uid]=entry end -- retried after the gap
+			end
+		end
+		return n
+	end
+	-- Reads the top DU.BOARD.SIZE at most once per DU.BOARD.CACHE seconds per server.
+	function Duel.refreshBoard()
+		local s=season()
+		if Duel.board.loading then return Duel.board end
+		if Duel.board.season==s and os.clock()-Duel.board.at<DU.BOARD.CACHE then return Duel.board end
+		Duel.board.loading=true
+		local rows={}
+		local store=boardStore(s)
+		if store then
+			pcall(function()
+				local pages=store:GetSortedAsync(false,DU.BOARD.SIZE)
+				for i,e in ipairs(pages:GetCurrentPage()) do
+					local uid=tonumber(e.key)
+					if uid and i<=DU.BOARD.SIZE then table.insert(rows,{rank=i,uid=uid,rating=math.floor(tonumber(e.value) or 0)}) end
+				end
+			end)
+			Duel.stats.boardReads+=1
+		end
+		Duel.board={season=s,at=os.clock(),rows=rows}
+		return Duel.board
+	end
+	------------------------------------------------------------------------
+	-- Housekeeping: expiry, the rules screen, countdowns, timeouts, bounds.
+	------------------------------------------------------------------------
+	function Duel.tick()
+		local now=os.clock()
+		for target,box in pairs(Duel.requests) do
+			for from,expires in pairs(box) do if now>expires or not from.Parent then box[from]=nil end end
+			if not next(box) or not target.Parent then Duel.requests[target]=nil end
+		end
+		for key,untilAt in pairs(Duel.blocked) do if now>untilAt then Duel.blocked[key]=nil end end
+		for id,b in pairs(Duel.buckets) do
+			local newest=-math.huge
+			for _,t in pairs(b) do newest=math.max(newest,t.at) end
+			if now-newest>600 then Duel.buckets[id]=nil end
+		end
+		local seen={}
+		for _,s in pairs(Duel.setups) do
+			if not seen[s] then
+				seen[s]=true
+				local why=setupProblem(s)
+				if why then endSetup(s,"Duel cancelled: "..why,nil)
+				elseif now-s.touchedAt>DU.SETUP_IDLE then endSetup(s,"Duel rules closed (idle).",nil) end
+			end
+		end
+		for slot=1,DU.SLOTS do
+			local d=Duel.slots[slot]
+			if d and d.stage~="done" then
+				promote(d)
+				for side,pl in ipairs({d.a,d.b}) do
+					if d.stage~="done" and pl.Parent then
+						if not alive(pl) then finish(d,other(d,pl),"down")
+						else
+							local root=rootOf(pl)
+							if root and not DU.onFloor(slot,root.Position) then
+								land(pl,v3(DU.spawnFor(slot,side))+Vector3.new(0,3,0),v3(DU.slotCenter(slot)))
+								push(pl,"Stay inside the arena.")
+							end
+						end
+					end
+				end
+				if d.stage=="live" and now>=d.endsAt then finish(d,nil,"timeout") end
+				for spectator,seat in pairs(d.spectators) do
+					local root=rootOf(spectator)
+					if not spectator.Parent then d.spectators[spectator]=nil; Duel.watching[spectator]=nil
+					elseif root and not DU.inStands(slot,root.Position) then
+						land(spectator,v3(DU.galleryFor(slot,seat.k))+Vector3.new(0,3,0),v3(DU.slotCenter(slot)))
+					end
+				end
+			end
+		end
+		if now-Duel.flushedAt>=DU.BOARD.FLUSH and next(Duel.dirty) then Duel.flushBoard() end
+	end
+	-- Disconnect = forfeit (settled while the journal is still live, before the final save).
+	function Duel.depart(player)
+		Duel.closing[player]=true
+		local d=Duel.fights[player]
+		if d and d.stage~="done" then finish(d,other(d,player),"disconnect") end
+		unwatch(player)
+		local s=Duel.setups[player]
+		if s then endSetup(s,"Duel cancelled: "..nameOf(player).." left.",player) end
+		Duel.requests[player]=nil
+		for _,box in pairs(Duel.requests) do box[player]=nil end
+	end
+	function Duel.forget(player)
+		Duel.requests[player]=nil
+		for _,box in pairs(Duel.requests) do box[player]=nil end
+		Duel.wantBoard[player],Duel.closing[player]=nil,nil
+		local s=Duel.setups[player]
+		if s then endSetup(s,nil,player) end
+		Duel.setups[player]=nil
+		local d=Duel.fights[player]
+		if d and d.stage~="done" then finish(d,other(d,player),"disconnect") end
+		Duel.fights[player]=nil
+		local w=Duel.watching[player]
+		if w then w.spectators[player]=nil end
+		Duel.watching[player]=nil
+	end
+	-- Shutdown: every fight ends with no result (no ladder change) and everyone goes home.
+	function Duel.drain()
+		Duel.shuttingDown=true
+		for slot=1,DU.SLOTS do
+			local d=Duel.slots[slot]
+			if d then finish(d,nil,"shutdown") end
+		end
+		local seen={}
+		for _,s in pairs(Duel.setups) do if not seen[s] then seen[s]=true; endSetup(s,"Duel cancelled: the island is closing.",nil) end end
+		pcall(Duel.flushBoard)
+	end
+	------------------------------------------------------------------------
+	-- Snapshot (snapshot.duel).
+	------------------------------------------------------------------------
+	function Duel.publish(player,p)
+		local rec=record(player,p)
+		local tier=rec.title and DU.TierById[rec.title]
+		pcall(function()
+			player:SetAttribute("DuelTitle",if tier then tier.title else "")
+			player:SetAttribute("DuelBanner",if tier then tier.banner else "")
+		end)
+	end
+	function Duel.state(player,p)
+		local now=os.clock()
+		local rec=record(player,p)
+		Duel.publish(player,p)
+		local ok,why=eligible(player,p)
+		local s=season()
+		local projected=DU.tierFor(rec.rating,rec.games)
+		local out={opted=type(p.settings)=="table" and p.settings[DU.SETTING]==true,range=DU.RANGE,season=s,seasonEndsIn=math.max(0,DU.seasonEnds(s)-os.time()),
+			rating=rec.rating,games=rec.games,wins=rec.wins,losses=rec.losses,draws=rec.draws,peak=rec.peak,provisional=rec.games<DU.PROVISIONAL,
+			tier=projected and projected.id or nil,rewards=deepCopy(rec.rewards),title=rec.title,recent=deepCopy(rec.recent),
+			eligible=ok,why=why,incoming={},outgoing={},live={}}
+		for from,expires in pairs(Duel.requests[player] or {}) do
+			if now<=expires and from.Parent then table.insert(out.incoming,{uid=from.UserId,name=nameOf(from),expiresIn=math.ceil(expires-now)}) end
+		end
+		for target,box in pairs(Duel.requests) do
+			local expires=box[player]
+			if expires and now<=expires then table.insert(out.outgoing,{uid=target.UserId,name=nameOf(target),expiresIn=math.ceil(expires-now)}) end
+		end
+		local st=Duel.setups[player]
+		if st and not st.closed then
+			local them=other(st,player)
+			out.setup={partner={uid=them.UserId,name=nameOf(them)},rules=table.clone(st.rules),rev=st.rev,
+				accepted={me=st.accepted[player]==true,them=st.accepted[them]==true},readyIn=math.max(0,math.ceil(st.changedAt+DU.ACCEPT_DELAY-now)),
+				rankedAllowed=st.eligible,why=st.why,text=DU.describeRules(st.rules)}
+		end
+		local d=Duel.fights[player]
+		if d and d.stage~="done" then
+			promote(d)
+			local foe=other(d,player)
+			out.fight={id=d.id,slot=d.slot,stage=d.stage,partner={uid=foe.UserId,name=nameOf(foe)},rules=table.clone(d.rules),text=DU.describeRules(d.rules),
+				ranked=d.ranked,liveIn=math.max(0,math.ceil(d.liveAt-now)),endsIn=math.max(0,math.ceil(d.endsAt-now)),
+				hp=d.hp[player],max=d.max[player],foeHp=d.hp[foe],foeMax=d.max[foe]}
+		end
+		local w=Duel.watching[player]
+		if w and w.stage~="done" then
+			out.watching={id=w.id,a={uid=w.a.UserId,name=nameOf(w.a),hp=w.hp[w.a],max=w.max[w.a]},b={uid=w.b.UserId,name=nameOf(w.b),hp=w.hp[w.b],max=w.max[w.b]},
+				stage=w.stage,endsIn=math.max(0,math.ceil(w.endsAt-now)),text=DU.describeRules(w.rules)}
+		end
+		for slot=1,DU.SLOTS do
+			local f=Duel.slots[slot]
+			if f and f.stage~="done" then table.insert(out.live,{slot=slot,a={uid=f.a.UserId,name=nameOf(f.a)},b={uid=f.b.UserId,name=nameOf(f.b)},stage=f.stage}) end
+		end
+		if Duel.wantBoard[player] then
+			Duel.wantBoard[player]=nil
+			local b=Duel.board
+			out.board={season=b.season,age=math.floor(now-b.at),rows=deepCopy(b.rows)}
+		end
+		return out
+	end
+	------------------------------------------------------------------------
+	-- Verbs.
+	------------------------------------------------------------------------
+	local function startable(player,target)
+		if target==player then return "You cannot duel yourself." end
+		local why=blocker(player,true) or blocker(target,false)
+		if why then return why end
+		if Duel.setups[player] then return "You are already setting up a duel. Finish or cancel it first." end
+		if Duel.setups[target] then return nameOf(target).." is already setting up a duel." end
+		if not near(player,target) then return "Get closer to "..nameOf(target).." (within "..DU.RANGE.." studs) to duel." end
+		return nil
+	end
+	local STARTS={duelRequest=true,duelAccept=true,duelReady=true,duelSpectate=true}
+	function Duel.action(player,p,verb,item)
+		record(player,p)
+		if (Duel.shuttingDown or Duel.closing[player]) and STARTS[verb] then return "The Colosseum is closing." end
+		if verb=="duelLadder" then
+			Duel.refreshBoard()
+			Duel.wantBoard[player]=true
+			return ""
+		end
+		if verb=="duelTitle" then
+			local rec=record(player,p)
+			if item=="none" or item=="" or item==nil then rec.title=nil; Duel.publish(player,p) return "Season title hidden." end
+			if not DU.TierById[item] or not DU.owns(rec,item) then return "Earn that title in a season first." end
+			rec.title=item
+			Duel.publish(player,p)
+			return "Wearing the title "..DU.TierById[item].title.."."
+		end
+		if verb=="duelSpectate" then
+			local id=DU.whole(item,1,1e15)
+			return spectate(player,p,id and playerById(id))
+		end
+		if verb=="duelLeave" then
+			if unwatch(player) then return "You leave the stands." end
+			return if Duel.fights[player] then "Forfeit to leave the arena." else "You are not in the stands."
+		end
+		if verb=="duelForfeit" then
+			local d=Duel.fights[player]
+			if not d or d.stage=="done" then return "You are not duelling." end
+			finish(d,other(d,player),"forfeit")
+			return ""
+		end
+		if verb=="duelRequest" or verb=="duelAccept" or verb=="duelDecline" then
+			local id=DU.whole(item,1,1e15)
+			local target=id and playerById(id)
+			if not target or not profiles[target] then return "That player is not on this island." end
+			local box=Duel.requests[player]
+			local asked=box and box[target]
+			if asked and os.clock()>asked then box[target]=nil; asked=nil end
+			if verb=="duelDecline" then
+				if not asked then return "No duel challenge from "..nameOf(target).."." end
+				box[target]=nil
+				Duel.blocked[target.UserId..":"..player.UserId]=os.clock()+DU.DECLINE_COOLDOWN
+				push(target,nameOf(player).." declined your duel challenge.")
+				return "Declined "..nameOf(target).."'s challenge."
+			end
+			if verb=="duelAccept" then
+				if not asked then return "That challenge has expired. Ask "..nameOf(target).." to send another." end
+				local why=startable(player,target)
+				if why then return why end
+				local allowed,wait=bucket(player,"req")
+				if not allowed then return "Too many duel requests. Try again in "..wait.."s." end
+				openSetup(target,player)
+				push(target,nameOf(player).." accepted your duel challenge. Choose the rules.")
+				return "Duel with "..nameOf(target)..": choose the rules, then Accept."
+			end
+			local blockedUntil=Duel.blocked[player.UserId..":"..target.UserId]
+			if blockedUntil and os.clock()<blockedUntil then
+				return "Wait "..math.ceil(blockedUntil-os.clock()).."s before challenging "..nameOf(target).." again."
+			end
+			local why=startable(player,target)
+			if why then return why end
+			local tbox=Duel.requests[target]
+			if tbox and tbox[player] and os.clock()<=tbox[player] then return "Your challenge to "..nameOf(target).." is still waiting." end
+			local allowed,wait=bucket(player,"req")
+			if not allowed then return "Too many duel requests. Try again in "..wait.."s." end
+			if asked then
+				openSetup(target,player)
+				push(target,nameOf(player).." accepted your duel challenge. Choose the rules.")
+				return "Duel with "..nameOf(target)..": choose the rules, then Accept."
+			end
+			tbox=tbox or {}
+			Duel.requests[target]=tbox
+			tbox[player]=os.clock()+DU.REQUEST_TTL
+			push(target,nameOf(player).." challenges you to a duel (no stakes).")
+			return "Duel challenge sent to "..nameOf(target).."."
+		end
+		local s=Duel.setups[player]
+		if verb=="duelCancel" then
+			if Duel.fights[player] then return "Use Forfeit to leave a fight." end
+			if s then
+				endSetup(s,"Duel cancelled by "..nameOf(player)..".",player)
+				return "Duel cancelled."
+			end
+			local withdrawn=false
+			for target,box in pairs(Duel.requests) do
+				if box[player] then box[player]=nil; withdrawn=true; push(target,"") end
+			end
+			return if withdrawn then "Duel challenge withdrawn." else "You have no duel to cancel."
+		end
+		if not s or s.closed then return "You are not setting up a duel." end
+		local them=other(s,player)
+		local problem=setupProblem(s)
+		if problem then endSetup(s,"Duel cancelled: "..problem,player); return "Duel cancelled: "..problem end
+		s.touchedAt=os.clock()
+		if verb=="duelRule" then
+			local allowed,wait=bucket(player,"edit")
+			if not allowed then return "Slow down: try again in "..wait.."s." end
+			local key,value=DU.parseRule(item)
+			if not key then return "Unknown duel rule." end
+			if key=="ranked" and value==true and not s.eligible then return "This duel can only be friendly: "..tostring(s.why).."." end
+			if s.rules[key]==value then return "" end
+			s.rules[key]=value
+			s.rev+=1
+			s.accepted={}
+			s.changedAt=os.clock()
+			push(them,nameOf(player).." changed the rules: "..DU.describeRules(s.rules)..". Both accepts were reset.")
+			return "Rules: "..DU.describeRules(s.rules).."."
+		end
+		if verb=="duelReady" then
+			local rev=DU.whole(item,1,1e9)
+			if rev~=s.rev then return "The rules changed. Review them again before accepting." end
+			local now=os.clock()
+			if now<s.changedAt+DU.ACCEPT_DELAY then return "The rules just changed. Check them, then accept in "..math.ceil(s.changedAt+DU.ACCEPT_DELAY-now).."s." end
+			s.accepted[player]=true
+			if not s.accepted[them] then
+				push(them,nameOf(player).." accepted the rules.")
+				return "Accepted. Waiting for "..nameOf(them).."."
+			end
+			local why,d=start(s)
+			if why then
+				s.accepted={}
+				push(them,why)
+				return why
+			end
+			push(them,"To the Sky Colosseum! The fight begins in "..DU.COUNTDOWN.."s.")
+			return "To the Sky Colosseum! The fight begins in "..DU.COUNTDOWN.."s ("..DU.describeRules(d.rules)..")."
+		end
+		return "Unknown duel action."
+	end
+	-- Server-only inspection (verify-duels; never replicated).
+	local debug=Instance.new("BindableFunction")
+	debug.Name="IsleDuelDebug"
+	debug.OnInvoke=function(op,player)
+		if op=="stats" then
+			local fights,slots,watching=0,0,0
+			for _ in pairs(Duel.fights) do fights+=1 end
+			for _ in pairs(Duel.slots) do slots+=1 end
+			for _ in pairs(Duel.watching) do watching+=1 end
+			local dirty=0
+			for _ in pairs(Duel.dirty) do dirty+=1 end
+			return {fights=fights,slots=slots,watching=watching,dirty=dirty,boardWrites=Duel.stats.boardWrites,boardReads=Duel.stats.boardReads,returns=Duel.stats.returns}
+		elseif op=="fight" then
+			local d=Duel.fights[player]
+			return d and {id=d.id,slot=d.slot,stage=d.stage,hp=d.hp[player],max=d.max[player],liveAt=d.liveAt,endsAt=d.endsAt,ranked=d.ranked}
+		elseif op=="flush" then
+			return Duel.flushBoard()
+		elseif op=="markDirty" then
+			for i=1,math.clamp(tonumber(player) or 0,0,100) do Duel.dirty[900000+i]={season=season(),rating=DU.START+i} end
+			return true
+		end
+		return nil
+	end
+	debug.Parent=ServerStorage
+	task.spawn(function()
+		while task.wait(1) do pcall(Duel.tick) end
+	end)
+end
+-- <<< END Sky Colosseum <<<
 ------------------------------------------------------------------------------
 
 ------------------------------------------------------------------------------
@@ -14485,6 +15346,8 @@ local function close(player)
 	-- resolve) finishes first (both journals or neither).
 	if Trade.depart then pcall(Trade.depart,player) end
 	while Trade.busy[player] or Trade.resolving[player] do task.wait(0.1) end
+	-- §58: a disconnect mid-duel is a forfeit, settled on both journals before the final save.
+	if Duel.depart then pcall(Duel.depart,player) end
 	-- Lairs: a disconnect dodging a death is settled while the journal is live (lairs.server.lua "depart").
 	pcall(function() local lairs=ServerStorage:FindFirstChild("IsleLairs"); if lairs then lairs:Invoke("depart",player) end end)
 	-- Raids (§38): a disconnect dodging a death is a raid death; the member is held for a rejoin.
@@ -14531,6 +15394,7 @@ game:BindToClose(function()
 	-- §57 QC H1 / L1: no trade may start from here on; open windows close before any other drain.
 	Trade.shuttingDown=true
 	if Trade.drain then pcall(Trade.drain) end
+	if Duel.drain then pcall(Duel.drain) end -- §58: running duels end with no result; everyone goes home
 	-- §39 QC L7: the contest drain runs beside the council drain and the journal
 	-- saves (a journal is its own score's source of truth), so it never spends their budget.
 	local contestsDrained=Contests.drain==nil
@@ -14988,7 +15852,13 @@ bridge.OnInvoke=function(op,player,payload)
 		-- Lairs: a member removed while offline (player = UserId).
 		return Lairs.offline(player,payload)
 	end
+	if op=="duelCheck" or op=="duelHit" then
+		-- §58: player-on-player blows (combat.server.lua); only inside an active duel.
+		if not profiles[player] or not Duel.bridge then return {ok=false,reason="duel"} end
+		return Duel.bridge(op,player,payload)
+	end
 	if op=="damage" then
+		if Duel.shielded and Duel.shielded(player) then return 0 end -- §58: nothing but the duel hurts fighters and spectators
 		local raw=payload.amount
 		if type(raw)~="number" or raw~=raw or raw<=0 then return 0 end
 		local humanoid=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -15009,12 +15879,14 @@ bridge.OnInvoke=function(op,player,payload)
 		return if op=="slayerBoss" or op=="seaCreature" or op=="worldBoss" or op=="slayerSuperior" or op=="lair" or op=="raid" then {ok=false,reason="sync"} else nil
 	end
 	if op=="stats" then
-		return {stats=Progression.computeStats(p,os.time()),combatLevel=level(p.xp.Combat),ironman=p.ironman==true,
+		local reply={stats=Progression.computeStats(p,os.time()),combatLevel=level(p.xp.Combat),ironman=p.ironman==true,
 			loadout=Progression.combatLoadout(p), -- Combat styles: weapon style, quiver, supplies, autocast
 			mastery=Progression.masteryCombat(p,os.time()), -- Skill Mastery perks combat applies (see Mastery block)
 			prayer=Prayer.combat(p), -- Prayer: protection / offence / sap / mana (see Prayer & Thieving block)
 			slayer=SlayerTasks.combat(p), -- Slayer tasks: Slayer level, task family, visor bonus
 			armor=Feats.armorCount and Feats.armorCount(p) or nil} -- Combat Feats (§45): armour pieces worn (restriction tasks)
+		if Duel.adjustStats then reply=Duel.adjustStats(player,reply) end -- §58: a fighter's sheet (normalized template, no lifesteal / mastery, prayer per the rules)
+		return reply
 	elseif op=="consume" then
 		return CombatStyles.consume(p,payload)
 	elseif op=="refund" then

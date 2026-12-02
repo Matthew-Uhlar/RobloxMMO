@@ -246,3 +246,14 @@ Trade team. A secure OSRS / SkyBlock-style direct trade between two players (con
 - **Log:** last 50 trades per journal (`p.tradeLog`), Log button / `/tradelog`.
 - Tests: `verify-trade.luau` (478 checks: rules, every refusal, accept resets, the swap, crash at 7 write points, disconnect at 5, shutdown, outages and lost acks, Bazaar listing mid-trade, logs, persistence, client / packaging).
 - Needs Studio: phone layout of the window, the right-click button beside the §34 world menu, the 3 s delays' feel, the TextChatService `/trade` command on live chat.
+
+## Update: §58 Sky Colosseum (2026-12-02)
+
+Colosseum team. Opt-in PvP duels with **no stakes**: no items, coins or XP move (contract §58; not yet QC-reviewed or published).
+
+- **Ask:** `/duel <name>` or right-click a player; both opt in via Menu › Settings › **Duel challenges**. The §57 refusal set plus the §51 / §53 travel guards, a decline cooldown and rate limits.
+- **Rules screen:** style (any / melee only / magic only), prayer, food, normalized gear (a fixed stat template), ranked or friendly. Both players accept the same revision.
+- **Arena:** `colosseum.server.lua` builds 4 parallel slots far off the archipelago (forged ColosseumFloor, ColosseumStands and ColosseumPillar, banners, a keel). Fighters are carried onto their marks and back to where they stood; spectators watch from the promenade.
+- **Fights:** the existing combat system via `Logic.pvp` and bridge `duelCheck` / `duelHit`. Separate PvP multipliers act on a server-held duel health pool. Forfeit, timeout draw, disconnect = forfeit, a fall = loss without the purse penalty, a full heal on exit, no XP.
+- **Ladder:** seasonal Elo (provisional K, no decay, 56-day seasons with a reset). Pair cap 3 per hour, 20 s minimum, new accounts and low Combat duel friendly only. Throttled OrderedDataStore board; cosmetic titles and banner colours only. Menu › **Colosseum**.
+- Tests: `verify-duels.luau`. Needs Studio: the arena look and lighting, the HUD on phones, PvP balance feel, a nameplate title.
