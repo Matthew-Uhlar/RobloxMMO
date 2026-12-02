@@ -293,8 +293,9 @@ for _, c in ipairs(CL.MuseumOrder) do
 	end
 end
 for id, def in pairs(Data.Items) do
-	if def.kind == "weapon" then eq(inCat[id], "Weapons", id .. " weapon") end
-	if def.kind == "armor" then eq(inCat[id], "Armor", id .. " armor") end
+	if def.cryptWorn then eq(inCat[id], nil, id .. " (a worn crypt twin, §60 QC L2) is not a museum piece")
+	elseif def.kind == "weapon" then eq(inCat[id], "Weapons", id .. " weapon")
+	elseif def.kind == "armor" then eq(inCat[id], "Armor", id .. " armor") end
 	if def.kind == "accessory" then eq(inCat[id], "Rarities", id .. " rarity") end
 	if def.kind == "pet" or def.kind == "consumable" or def.kind == "tool" then eq(inCat[id], nil, id .. " not donatable") end
 	if def.category == "gem" then eq(inCat[id], "Minerals", id .. " gem is a mineral") end
@@ -1209,7 +1210,7 @@ do
 	for id in pairs(full.museum.donated) do size += #id + 8 end
 	print("Worst-case Commissions & Logs save: ~" .. size .. " bytes")
 	-- Crafting added ~56 museum pieces (jewellery, leathers, cut gems): 12 KB budget.
-	ok(size < 12000, "worst-case log + museum save under 12 KB")
+	ok(size < 14000, "worst-case log + museum save under 14 KB") -- §60: +24 crypt set pieces (log + museum)
 end
 print("PASS: " .. (checks - partD) .. " Commissions & Logs server assertions.")
 

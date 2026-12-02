@@ -627,6 +627,23 @@ local function blueprint(kind, colorHex, boss)
 		add("LegL", "Block", V(1.2, 2.4, 1.2), CF(-0.8, -3.2, 0), base, "Marble", "legA")
 		add("LegR", "Block", V(1.2, 2.4, 1.2), CF(0.8, -3.2, 0), base, "Marble", "legB")
 		light3 = gold
+	elseif kind == "warden" then
+		-- §60 Hollow Crypts: an entombed Warden (barrow revenant in shroud and plate).
+		hip, hitbox = 3.0, V(4.2, 6.6, 3)
+		local ember = hexColor("9FE6FF")
+		add("Shroud", "Wedge", V(3.0, 3.2, 2.2), CF(0, -0.9, 0.1) * A(0, pi, 0), dark, "Fabric", "sway")
+		add("Cuirass", "Block", V(2.8, 2.6, 1.9), CF(0, 0.9, 0), base, "Metal")
+		add("Helm", "Ball", V(1.7, 1.9, 1.7), CF(0, 2.85, -0.05), base, "Metal")
+		add("Visor", "Block", V(1.2, 0.25, 0.15), CF(0, 2.85, -0.85), hexColor("101018"))
+		eyes(0.3, 2.9, -0.92, 0.22, if boss then eye else ember)
+		add("PauldronL", "Ball", V(1.4, 1.1, 1.4), CF(-1.75, 2.0, 0), light, "Metal")
+		add("PauldronR", "Ball", V(1.4, 1.1, 1.4), CF(1.75, 2.0, 0), light, "Metal")
+		add("ArmL", "Block", V(0.9, 2.6, 0.9), CF(-1.9, 0.6, 0), base, "Metal", "legB", {pivot = V(0, 1.3, 0)})
+		add("ArmR", "Block", V(0.9, 2.6, 0.9), CF(1.9, 0.6, 0), base, "Metal", "legA", {pivot = V(0, 1.3, 0)})
+		add("LegL", "Block", V(1.0, 2.2, 1.0), CF(-0.65, -1.9, 0), dark, "Metal", "legA")
+		add("LegR", "Block", V(1.0, 2.2, 1.0), CF(0.65, -1.9, 0), dark, "Metal", "legB")
+		add("Sigil", "Ball", V(0.7, 0.7, 0.7), CF(0, 1.1, -0.98), ember, "Neon")
+		light3 = ember
 	elseif SLAYER_BODY[kind] then -- Slayer tasks section: slayer-only monster bodies
 		hip, hitbox, flying, light3 = SLAYER_BODY[kind]({add = add, eyes = eyes, base = base, dark = dark, light = light, hex = hexColor, upright = upright, alongZ = alongZ})
 	else
@@ -3277,7 +3294,7 @@ local function createLogic(env)
 			local def = ST and ST.boss(bossId)
 			if type(fight) ~= "string" or not def or lairFights[fight] then return nil end
 			local live = 0
-			for _, r in pairs(lairFights) do if r.story then live += 1 end end
+			for _, r in pairs(lairFights) do if r.story and not r.crypt then live += 1 end end -- §60: crypt Wardens have their own cap
 			if live >= ST.MAX_FIGHTS then return nil end
 			opts = opts or {}
 			local uid = type(opts.members) == "table" and opts.members[1]
@@ -3405,6 +3422,169 @@ local function createLogic(env)
 		end
 	end
 	-- End Story section.
+
+	------------------------------------------------------------------------
+	-- Crypts section (Crypts team). Data.Crypts (CR), docs/DEPTH-CONTRACT.md §60.
+	-- A Warden is a lair-shaped record flagged r.story (the Story section's
+	-- lanterns and cross / beam telegraphs run it) and r.crypt (its own cap,
+	-- CR.MAX_INSTANCES; never counted against lairs or story encounters):
+	--   * fury: Ossric's swing damage follows his health (CR.furyDamage);
+	--   * siphon: Veyl heals per member struck by her siphon telegraphs
+	--     (CR.siphonHeal; the strike event carries `siphon`);
+	--   * the kill credits each member by CR.credit (alive, damage > 0, a duo
+	--     member >= CR.MIN_SHARE of the health: no carry), pays damage XP to
+	--     the credited and carries each member's feat summary.
+	--   * crypt set effects (CR.setMult / CR.setHeal) act on every hit of a
+	--     player whose stat sheet has a crypt set active (mitigate / landHit).
+	------------------------------------------------------------------------
+	do
+		local CR = Data.Crypts
+		function L.crRegister(fight, wardenId, model, position, opts)
+			local def = CR and CR.warden(wardenId)
+			if type(fight) ~= "string" or not def or lairFights[fight] then return nil end
+			local live = 0
+			for _, r in pairs(lairFights) do if r.crypt then live += 1 end end
+			if live >= CR.MAX_INSTANCES then return nil end
+			opts = opts or {}
+			local members, party = {}, 0
+			for _, uid in ipairs(type(opts.members) == "table" and opts.members or {}) do
+				if type(uid) == "number" and not members[uid] and party < CR.MAX_PARTY then members[uid] = true; party += 1 end
+			end
+			if party == 0 then return nil end
+			local inside = math.clamp(math.floor(tonumber(opts.party) or party), 1, party)
+			local hp = CR.partyHp(def, inside)
+			local now = env.now()
+			local weakness, defenceStyle = LR.weaknessAt(def, 1)
+			local center = typeof(opts.center) == "Vector3" and opts.center or position
+			local r = newRecord({
+				id = wardenId, def = def, lair = true, story = true, crypt = true, fight = fight, name = def.name, level = def.level, maxHp = hp, hp = hp,
+				damage = def.damage, defense = def.defense, speed = def.speed, attackCooldown = LR.ATTACK_SECONDS, passive = false, provoked = true,
+				home = position, position = position, model = model, radius = math.clamp(opts.radius or 0, 0, C.MAX_RADIUS_BONUS),
+				weakness = weakness, defenceStyle = defenceStyle, attackStyle = LR.stanceAt(def, 1, 1), swings = 0,
+				phase = 1, step = 0, nextSpecial = now + 5, nextHit = now + 2.5, telegraphs = {}, adds = {}, members = members, party = inside,
+				dmg = {}, started = now, enrageAt = now + def.enrage, expires = now + def.duration, lastSeen = now,
+				seed = math.floor(tonumber(opts.seed) or 1), center = center, ground = if type(opts.ground) == "number" then opts.ground else center.Y,
+				lit = nil, relightAt = now, lightStep = 0,
+			})
+			lairFights[fight] = r
+			lairResults[fight] = nil
+			return r
+		end
+		-- Per-UserId damage on a Warden (the journal turns it into chest points).
+		function L.crDamage(fight)
+			local r = lairFights[fight]
+			if not r or not r.crypt then return nil end
+			local out = {}
+			for uid, d in pairs(r.dmg) do out[uid] = {damage = math.floor(d.damage), lastHit = d.lastHit} end
+			return out
+		end
+		local cryptTick = L.lrTick
+		function L.lrTick()
+			local events = cryptTick()
+			for _, e in ipairs(events) do
+				local r, tg = e.record, e.telegraph
+				if r and r.crypt and not r.lairAdd and e.kind == "strike" and tg and tg.attack and tg.attack.siphon and records[r] then
+					local heal = CR.siphonHeal(r.def, r.maxHp, #(e.hits or {}))
+					if heal > 0 and r.hp > 0 then
+						r.hp = math.min(r.maxHp, r.hp + heal)
+						e.siphon = heal
+					end
+				end
+			end
+			for _, r in pairs(lairFights) do
+				if r.crypt and r.def.sig and r.def.sig.id == "fury" and r.maxHp > 0 then
+					r.damage = CR.furyDamage(r.def, r.hp / r.maxHp, r.enraged == true)
+				end
+			end
+			return events
+		end
+		function L.crKill(r)
+			local now = env.now()
+			r.hp = 0
+			local credit, credited = {}, {}
+			local n = 0
+			for _ in pairs(r.members) do n += 1 end
+			local uids = {}
+			for uid in pairs(r.members) do table.insert(uids, uid) end
+			table.sort(uids)
+			for _, uid in ipairs(uids) do
+				local d = r.dmg[uid]
+				local player = onlineByUserId(uid)
+				local aliveNow = player ~= nil and env.alive(player) == true
+				local share = if d then d.damage / r.maxHp else 0
+				local ok, reason = CR.credit({alive = aliveNow, share = share, party = n})
+				credit[uid] = {share = share, damage = if d then math.floor(d.damage) else 0, ok = ok == true, reason = reason,
+					feat = if L.featSummary then L.featSummary(r, uid) else nil}
+				if ok then
+					table.insert(credited, player)
+					for _, style in ipairs(XP_STYLES) do
+						local dmg = d.xp[style]
+						if dmg and dmg > 0 then L.reportXp(player, r, style, dmg) end
+					end
+				end
+			end
+			r.removedAdds = lairRemove(r)
+			table.remove(r.removedAdds) -- the Warden itself (its view goes with the kill)
+			lairResults[r.fight] = {result = "win", credit = credit, seconds = now - r.started, party = r.party, members = n}
+			return credited
+		end
+		local cryptKill = L.kill
+		function L.kill(r)
+			if r.crypt and r.lair and not r.lairAdd then return L.crKill(r) end
+			return cryptKill(r)
+		end
+		-- Set effects. A streak counts consecutive hits by one player on one record.
+		local streaks = {}
+		local function activeSet(player)
+			local info = L.peekStats(player)
+			local set = type(info) == "table" and type(info.stats) == "table" and info.stats.activeSet or nil
+			return if type(set) == "string" and CR.SetOf[set] then set else nil
+		end
+		L.crActiveSet = activeSet
+		-- QC L4: set effects only on hits whose source is the player's own weapon
+		-- (never a ship's deck cannon fired by a set wearer).
+		local cannonDepth = 0
+		local cryptCannon = L.cannon
+		function L.cannon(...)
+			cannonDepth += 1
+			local res = table.pack(pcall(cryptCannon, ...))
+			cannonDepth -= 1
+			if not res[1] then error(res[2], 0) end
+			return table.unpack(res, 2, res.n)
+		end
+		local cryptMitigate = L.mitigate
+		function L.mitigate(r, raw, style, player)
+			local set = if player ~= nil and type(raw) == "number" and cannonDepth == 0 then activeSet(player) else nil
+			if set and type(r) == "table" then
+				local s = streaks[player]
+				if not s or s.target ~= r then s = {target = r, n = 0}; streaks[player] = s end
+				s.n += 1
+				local add = r.add == true or r.lairAdd == true
+				local boss = not add and (r.boss == true or r.worldBoss == true or r.lair == true)
+				local warded = boss and (r.worldBoss == true or r.lair == true) and type(r.adds) == "table" and next(r.adds) ~= nil
+				local mult = CR.setMult(set, {style = style, hpFrac = if env.health then env.health(player) else 1,
+					targetFrac = if (tonumber(r.maxHp) or 0) > 0 then r.hp / r.maxHp else 1, streak = s.n, boss = boss, warded = warded})
+				if mult > 1 then raw = math.floor(raw * mult) end
+			end
+			return cryptMitigate(r, raw, style, player)
+		end
+		local cryptLand = L.landHit
+		function L.landHit(player, r, dealt, style, spellId)
+			local applied = cryptLand(player, r, dealt, style, spellId)
+			if player ~= nil and cannonDepth == 0 and (tonumber(applied) or 0) > 0 then
+				local set = activeSet(player)
+				local heal = if set then CR.setHeal(set, style, env.rng()) else 0
+				if heal > 0 then env.heal(player, heal) end
+			end
+			return applied
+		end
+		local cryptRemoving = L.playerRemoving
+		function L.playerRemoving(player)
+			streaks[player] = nil
+			return cryptRemoving(player)
+		end
+	end
+	-- End Crypts section.
 	return L
 end
 
@@ -3507,6 +3687,12 @@ local Logic = createLogic({
 	position = function(player)
 		local _, _, root = characterOf(player)
 		return root and root.Position
+	end,
+	-- §60: health fraction (crypt set effect Ashen Fury).
+	health = function(player)
+		local _, humanoid = characterOf(player)
+		if humanoid and humanoid.MaxHealth > 0 then return math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1) end
+		return 1
 	end,
 	heal = function(player, percent)
 		local _, humanoid = characterOf(player)
@@ -4027,6 +4213,7 @@ function WB.step(dt)
 		elseif event.kind == "strike" then
 			local tg = event.telegraph
 			publishTelegraph(r)
+			if event.siphon then updateBar(r) end -- §60: Veyl's Soul Hush healed her
 			broadcast(r.home, "bossStrike", {center = tg.center, radius = tg.radius, kind = tg.kind, hits = #event.hits})
 		elseif event.kind == "phase" then
 			if view[r] then view[r].model:SetAttribute("Phase", event.phase) end
@@ -4395,6 +4582,69 @@ do
 	fn.Parent = ServerStorage
 end
 -- End Story section (runtime).
+
+-- Crypts section (Crypts team, runtime; §60) -----------------------------------
+-- server.server.lua's Hollow Crypts block asks ServerStorage.IsleCryptCombat
+-- (BindableFunction, synchronous, never yields):
+--   "spawn"   {fight, warden, center, members = {userId...}, party, seed, lanterns = {[i] = BasePart}?} -> {ok, hp, reason}
+--   "status"  {fight} -> Logic.lrStatus + dmg = Logic.crDamage (per-UserId) + lit (the lit lantern)
+--   "despawn" {fight} -> removes the Warden and its adds (no reward).
+-- Telegraphs, adds, seals and lanterns run through LairRT.step.
+do
+	local existing = ServerStorage:FindFirstChild("IsleCryptCombat")
+	local fn = if existing and existing:IsA("BindableFunction") then existing else Instance.new("BindableFunction")
+	fn.Name = "IsleCryptCombat"
+	local function spawnCrypt(payload)
+		local CR = Data.Crypts
+		local def = CR and CR.warden(payload.warden)
+		local center = payload.center
+		if not def or type(payload.fight) ~= "string" or typeof(center) ~= "Vector3" then return {ok = false, reason = "invalid"} end
+		if Logic.lrRecord(payload.fight) then return {ok = false, reason = "active"} end
+		local plan = blueprint(def.body, def.color, true)
+		local position = Vector3.new(center.X, center.Y + plan.hip, center.Z + 10)
+		local party = math.clamp(math.floor(tonumber(payload.party) or #(payload.members or {})), 1, CR.MAX_PARTY)
+		local ok, model, root, parts = pcall(buildModel, def.name, plan, {id = def.id, level = def.level, hp = CR.partyHp(def, party), color = def.color})
+		if not ok then
+			warn("[Combat] could not build crypt Warden " .. def.id .. ": " .. tostring(model))
+			return {ok = false, reason = "build"}
+		end
+		local r = Logic.crRegister(payload.fight, def.id, model, position, {radius = plan.radius, members = payload.members, party = party,
+			seed = payload.seed, center = center, ground = center.Y})
+		if not r then model:Destroy() return {ok = false, reason = "register"} end
+		model:SetAttribute("Lair", payload.fight)
+		model:SetAttribute("Crypt", payload.fight)
+		model:SetAttribute("MaxHealth", r.maxHp)
+		model:SetAttribute("Health", r.hp)
+		view[r] = {model = model, root = root, plan = plan, fill = parts.fill, label = parts.label, welds = parts.welds, phase = 0}
+		StoryRT.lanterns[payload.fight] = type(payload.lanterns) == "table" and payload.lanterns or nil
+		LairRT.paintStance(r)
+		place(r)
+		model.Parent = folder
+		broadcast(position, "death", {position = position, color = def.color, boss = true, scale = plan.scale})
+		return {ok = true, hp = r.maxHp}
+	end
+	fn.OnInvoke = function(op, payload)
+		if type(payload) ~= "table" then return nil end
+		if op == "spawn" then
+			return spawnCrypt(payload)
+		elseif op == "status" then
+			local status = Logic.lrStatus(payload.fight)
+			if type(status) == "table" then
+				status.dmg = Logic.crDamage(payload.fight)
+				status.lit = Logic.stLit(payload.fight)
+			end
+			return status
+		elseif op == "despawn" then
+			for _, r in ipairs(Logic.lrDespawn(payload.fight)) do destroyView(r, false) end
+			StoryRT.lanterns[payload.fight] = nil
+			LairRT.restoreTiles(payload.fight)
+			return {ok = true}
+		end
+		return nil
+	end
+	fn.Parent = ServerStorage
+end
+-- End Crypts section (runtime).
 
 -- Skysailing (§51) deck cannons: server.server.lua's sailFire calls
 -- ServerStorage.IsleCannon:Invoke("fire", gunner, {origin, dir, range, cone,

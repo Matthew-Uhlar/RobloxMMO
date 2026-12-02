@@ -603,6 +603,26 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     glow: glowEyes(.27, 1.7, -.86, .1, '7FDBFF').concat([0, 1, 2].map(i => ({ kind: 'mote', at: [Math.cos(i * 2.1) * 1.7, 2.6, Math.sin(i * 2.1) * 1.7], r: .14, color: 'CFE8FF', orbit: 1.4 }))),
     anchors: { crown: [0, 2.7, .05], shoulder: [1.0, 1.1, 0], chest: [0, .6, -.9], ring: 2.4 } });
 
+  // Hollow Crypts Warden (hip 3.0, §60): an entombed barrow knight. A shroud
+  // falls from a plated cuirass (brass gorget band), a lathed great-helm with a
+  // void visor band and ice-lit eyes, domed pauldrons; the client seats a rune
+  // glow on the breast. Six Wardens share it, tinted (strict organic bar).
+  creature('CreatureWarden', { smooth: ORG, tint: 'C2733B', kind: 'creature', boss: true }, kit => {
+    kit.lathe([[1.4, -2.95], [1.5, -2.6], [1.3, -1.7], [1.1, -.8], [1.15, .1], [1.38, .85], [1.28, 1.6], [.8, 2.08], [.46, 2.22]], {
+      n: 24, sz: .8, turn: 18 * DEG, color: bands(TD, TL, T, TD, C.BRASS, C.IRON, C.IRON, C.IRON, C.BRASS),
+    });
+    kit.group({ pos: [0, 2.85, -.05] }, () => kit.lathe([[.5, -.72], [.76, -.58], [.86, -.24], [.88, .16], [.82, .48], [.64, .76], [.36, .94], [0, 1.0]], {
+      n: 20, turn: 20 * DEG, color: bands(C.IRON, C.IRON, C.VOID, T, C.IRON, C.IRON, C.BRASS) }));
+    eyes(kit, .26, 2.88, -.84, .09, C.ICE);
+    for (const s of [-1, 1]) ell(kit, s * 1.42, 1.78, 0, .49, .4, .49, [C.IRON, T, TD], 2);
+  });
+  rig('warden', { hip: 3.0, hitbox: [4.2, 6.6, 3], gait: 'biped', core: 'CreatureWarden', stride: 2.0, breath: .06,
+    segs: [
+      { shape: 'StoneLeg', at: [-.62, -1.6, 0], role: 'legA', k: [1.25, 1.45, 1.25] }, { shape: 'StoneLeg', at: [.62, -1.6, 0], role: 'legB', k: [1.25, 1.45, 1.25] },
+      { shape: 'StoneArm', at: [-1.72, 1.55, 0], role: 'armB', mirror: 'yaw', k: [1.45, 2.0, 1.45] }, { shape: 'StoneArm', at: [1.72, 1.55, 0], role: 'armA', k: [1.45, 2.0, 1.45] }],
+    glow: glowEyes(.26, 2.88, -.84, .09, '9FE6FF').concat([{ kind: 'rune', at: [0, 1.0, -1.16], r: .26, color: 'B48CFF' }]),
+    anchors: { crown: [0, 3.9, 0], shoulder: [1.6, 2.1, 0], chest: [0, 1.0, -1.1], ring: 2.6 } });
+
   // Starborn Sentinel (hip 4.2): marble titan, carved pectorals, a filigree
   // gold girdle, inset rune grooves, a star core, a crystal head and a halo.
   creature('CreatureSentinel', { smooth: ORG, tint: '5FA8D3', kind: 'creature', boss: true }, kit => {

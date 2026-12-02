@@ -58,6 +58,7 @@ do
 	for _, id in ipairs(LR.Order) do want["lair:" .. id] = true end
 	want["raid:" .. RD.ID] = true
 	for i in ipairs(Data.DungeonFloors) do want["floor:" .. i] = true end
+	for _, id in ipairs(Data.Crypts.Order) do want["crypt:" .. id] = true end -- §60 Hollow Crypts Wardens
 	eq(#FT.Groups, count(want), "one feat group per slayer boss, world boss, lair boss, raid and Observatory floor")
 	for id in pairs(want) do ok(FT.GroupById[id] ~= nil, id .. " has a feat group") end
 	local per, kinds = {}, {}
@@ -87,11 +88,11 @@ do
 	for _, t in ipairs(FT.Tiers) do table.insert(rows, string.format("%s %d tasks (%d pts, unlock %d)", t.id, FT.TierCounts[t.id], FT.TierTotals[t.id], FT.Thresholds[t.index])) end
 	print("Combat Feats: " .. #FT.Tasks .. " tasks, " .. FT.TOTAL_POINTS .. " points — " .. table.concat(rows, ", "))
 	-- Contract §45 numbers.
-	eq(#FT.Tasks, 156, "156 tasks (contract §45)")
-	eq(FT.TOTAL_POINTS, 573, "573 points (contract §45)")
+	eq(#FT.Tasks, 186, "186 tasks (contract §45: 156 + §60: 30 Hollow Crypts tasks)")
+	eq(FT.TOTAL_POINTS, 669, "669 points (contract §45: 573 + §60: 96)")
 	local byType = {}
 	for _, t in ipairs(FT.Tasks) do byType[t.type] = (byType[t.type] or 0) + 1 end
-	eq(string.format("%d/%d/%d/%d/%d", byType.kc, byType.perfection, byType.speed, byType.restriction, byType.mechanical), "49/36/27/13/31", "task types (contract §45)")
+	eq(string.format("%d/%d/%d/%d/%d", byType.kc, byType.perfection, byType.speed, byType.restriction, byType.mechanical), "61/42/33/19/31", "task types (contract §45 + §60)")
 	-- Ids unique and stable-looking; rule keys known; texts present.
 	local known = {kc = true, minTier = true, master = true, challenge = true, maxSeconds = true, solo = true, maxParty = true, noDeaths = true,
 		noMistakes = true, minGrade = true, allSecrets = true, maxRank = true, minShare = true, noHits = true, noMech = true, avoid = true,
@@ -120,6 +121,7 @@ do
 		end
 		if t.rule.avoid then
 			if g.source == "lair" then ok(LR.boss(g.key).attacks[t.rule.avoid] ~= nil, t.id .. " avoids a real attack")
+			elseif g.source == "crypt" then ok(Data.Crypts.warden(g.key).attacks[t.rule.avoid] ~= nil, t.id .. " avoids a real Warden attack") -- §60
 			else
 				local enc, atk = t.rule.avoid:match("^(%w+):(%w+)$")
 				ok(enc and RD.encounter(enc) and RD.encounter(enc).attacks[atk] ~= nil, t.id .. " avoids a real raid attack")
@@ -1031,7 +1033,7 @@ do
 	ok(H.find(ui.scroll, "FeatsPager") ~= nil, "a pager below the cards")
 	local pages = math.ceil(#FT.Tasks / 24)
 	for _ = 2, pages do H.press(H.find(ui.scroll, "FeatsNext")) end
-	ok(H.find(ui.scroll, "Feat_world_Nyxwyrm_kc50") ~= nil, "the last page holds the last task")
+	ok(H.find(ui.scroll, "Feat_crypt_Ysolde_style") ~= nil, "the last page holds the last task")
 	eq(taskCards(), #FT.Tasks - (pages - 1) * 24, "the last page holds the rest")
 	-- Tier tab: Grandmaster only.
 	local tabButton = H.find(ui.scroll, "FeatTierGrandmaster")

@@ -196,7 +196,7 @@ do
 					local unique = isEnd and Data.Recipes[id] == nil
 					if (endgame or not isEnd) and (uniques or not unique) then
 						for setId, set in pairs(Data.Sets) do
-							if #set.pieces == 4 and (endgame or not endgameSets[setId]) then
+							if #set.pieces == 4 and (endgame or not endgameSets[setId]) and (uniques or not set.crypt) then -- §60: crypt sets are drop-only uniques
 								local v = DPS[style](def, statsFor(level, id, setId), level)
 								if v > top then top, tag = v, id .. "+" .. setId end
 							end

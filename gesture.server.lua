@@ -22,7 +22,7 @@ Relay.NAMES = {mine = true, chop = true, fish = true, harvest = true, hammer = t
 	-- (mine_low …), idle fidgets and death are never relayed: every client
 	-- derives them from the relayed base + target or from what it sees.
 	reel = true, bite = true, lost = true, pour = true, weave = true, blow = true, sift = true,
-	talk = true, open = true, deposit = true, plant = true, water = true, tend = true, pray = true, offer = true,
+	talk = true, open = true, deposit = true, plant = true, dig = true, water = true, tend = true, pray = true, offer = true,
 	pickup = true, attune = true, read = true, survey = true, pilfer = true,
 	-- §49 Runebinding: bind runes at an altar.
 	bind = true,

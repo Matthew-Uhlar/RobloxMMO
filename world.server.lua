@@ -6859,6 +6859,91 @@ do
 	end
 end
 -- <<< END Skysailing <<<
+-------------------------------------------------------------------------------
+-- >>> BEGIN Hollow Crypts (Crypts team; docs/DEPTH-CONTRACT.md §60; Data.Crypts) >>>
+-- * The Barrowgate (Warden Reach): a forged basalt dais (prompt IsleAction
+--   "cryptTravel" Barrows) with Anchor_Waypoint_Barrowgate (the return landing)
+--   and Anchor_NPC_Barrowsmith beside it (the repair smith).
+-- * Hollowmere Barrows: a small pocket isle under Workspace.AetherIsles (off
+--   the chart, like the Shardhollow): six burial mounds (forged BarrowMound,
+--   tinted per Warden; prompt "cryptDig" <warden>; Anchor_Mound_<warden> at
+--   the dig spot), the return dais ("cryptTravel" Reach) and
+--   Anchor_Waypoint_Hollowmere (the arrival and every return from the crypts).
+-- No server lights and no Neon (the mounds' rune glow is client-side).
+-- 27 static parts (QC L7: asserted exactly in verify-crypts with the world harness: 3,396 + Colosseum 28 = 3,424).
+-------------------------------------------------------------------------------
+do
+	local CR=Data.Crypts
+	if CR then
+		local basalt,violet,slate=C("2E2A44"),C("9B6BC9"),C("3D3658")
+		-- The Barrowgate: a clear spot on Warden Reach's rim (the same search as the Shardgate).
+		local reach=islandsFolder:FindFirstChild(CR.GATE_ISLE)
+		if reach then
+			local IC,R=reach:GetAttribute("IslandCenter"),reach:GetAttribute("IslandRadius")
+			local function clear(pos,radius)
+				for _,obj in ipairs(reach:GetDescendants()) do
+					if obj:IsA("BasePart") and obj.Name~="Meadow" and not string.find(obj.Name,"^Anchor_") and (obj.Transparency<1 or obj.CanCollide) then
+						local cf,sz=Buildings.box(obj)
+						local c=cf.Position
+						local reachXZ=math.max(sz.X,sz.Z)/2
+						if V(pos.X-c.X,0,pos.Z-c.Z).Magnitude<radius+reachXZ and c.Y+sz.Y/2>pos.Y+.3 and c.Y-sz.Y/2<pos.Y+12 and sz.X<R and sz.Z<R then return false end
+					end
+					if obj:IsA("BasePart") and string.find(obj.Name,"^Anchor_NPC_") then
+						local c=obj.CFrame.Position
+						if V(pos.X-c.X,0,pos.Z-c.Z).Magnitude<radius+5 then return false end
+					end
+				end
+				return true
+			end
+			local pos
+			for _,f in ipairs({.62,.7,.54,.76,.46}) do
+				for k=0,23 do
+					local a=math.rad(200+(if k%2==0 then 1 else -1)*math.ceil(k/2)*15)
+					local p=IC+V(math.cos(a),0,math.sin(a))*R*f
+					if clear(p,5) and clear(p+(V(IC.X-p.X,0,IC.Z-p.Z).Unit)*7,2.5) then pos=p break end
+				end
+				if pos then break end
+			end
+			pos=pos or IC+V(-R*.6,0,0)
+			local cf=facing(pos,V(IC.X,pos.Y,IC.Z))
+			local m=group("The Barrowgate",reach)
+			local dais=part(m,"Barrowgate dais",V(5,5.6,5),at(cf,0,2.8,0),basalt,ST,true)
+			meshSlot(dais,"TravelBeaconBasalt",violet)
+			prompt(dais,"Travel",CR.ISLE.name.." · The Hollow Crypts","cryptTravel","Barrows")
+			anchor(m,"Waypoint_Barrowgate",at(cf,0,0,-7).Position,pos)
+			-- The Barrowsmith's regional-folk anchor (if one was placed) moves beside the gate.
+			local smithName,smithAt="Anchor_NPC_"..CR.SMITH,at(cf,-8,0,-6).Position
+			local smith=islandsFolder:FindFirstChild(smithName,true)
+			if smith then smith.CFrame=facing(V(smithAt.X,smith.CFrame.Position.Y,smithAt.Z),pos)
+			else anchor(m,"NPC_"..CR.SMITH,smithAt,pos) end
+		end
+
+		-- Hollowmere Barrows (a pocket isle off the chart) -------------------------------------
+		local ISLE=V(CR.ISLE.x,CR.ISLE.y,CR.ISLE.z)
+		local isle=island(CR.ISLE.name,ISLE,CR.ISLE.radius,{parent=world,rim=false,top=C("55603F"),stone=C("3A3530"),stratum=C("4D463E"),ground=Enum.Material.Grass})
+		isle:SetAttribute("CryptIsle",true)
+		local arrive=ISLE+V(0,0,-(CR.ISLE.radius-14))
+		anchor(isle,"Waypoint_Hollowmere",arrive,ISLE)
+		local back=part(isle,"Hollowmere return dais",V(5,5.6,5),facing(arrive+V(12,2.8,4),ISLE+V(0,2.8,0)),basalt,ST,true)
+		meshSlot(back,"TravelBeaconBasalt",C("8EE6CB"))
+		prompt(back,"Return","Warden Reach","cryptTravel","Reach")
+		sign(isle,arrive+V(-10,0,6),CR.ISLE.name,"THE HOLLOW CRYPTS  /  COMBAT "..CR.COMBAT,violet,0,12)
+		for i,id in ipairs(CR.Order) do
+			local w=CR.Wardens[id]
+			local o=CR.moundOffset(i)
+			local at3=ISLE+V(o.x,0,o.z)
+			local m=group(w.short.."'s barrow",isle)
+			local mound=part(m,"Barrow mound",V(14,6,14),facing(at3+V(0,3,0),ISLE+V(0,3,0)),C(w.color):Lerp(C("3A3530"),.6),Enum.Material.Grass,true)
+			meshSlot(mound,"BarrowMound",C(w.color),false,"Uniform")
+			mound:SetAttribute("CryptMound",id)
+			local toward=V(ISLE.X-at3.X,0,ISLE.Z-at3.Z).Unit
+			local q=prompt(mound,"Disturb",w.name.." · Combat "..CR.COMBAT,"cryptDig",id) -- §42: never a gather word
+			q.MaxActivationDistance=12
+			anchor(m,"Mound_"..id,at3+toward*9,at3)
+		end
+	end
+end
+-- <<< END Hollow Crypts <<<
 -- §28 QC M4: static signs step clear of walls once the world is built.
 Signs.settle(islandsFolder)
 -- §59: fold the static world's dressing (after the sign settle, which reads awnings and stalls).

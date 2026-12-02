@@ -11301,6 +11301,7 @@ UI.relay={equip=true,unequip=true,consume=true,sell=true,accessory=true,petAdopt
 	sailContract=true,sailAbandon=true,sailRepair=true,sailCrew=true, -- §51 harbour board picker, contract strip, repairs, crew policy (the server checks everything)
 	duelRequest=true,duelAccept=true,duelDecline=true,duelCancel=true,duelRule=true,duelReady=true,duelForfeit=true,duelSpectate=true,duelLeave=true,duelLadder=true,duelTitle=true, -- §58 duel.client.lua and Menu › Colosseum (cards, rules screen, HUD, ladder); the server checks everything
 	tradeRequest=true,tradeAccept=true,tradeDecline=true,tradeCancel=true,tradeOffer=true,tradeCoins=true,tradeReady=true,tradeConfirm=true,tradeLog=true, -- §57 trade.client.lua (window, requests, log); the server checks everything
+	cryptDoor=true,cryptLeave=true,cryptRepair=true, -- §60 crypts.client.lua (seal puzzle, tunnel doors, Leave) and the Barrowsmith; the server checks everything
 	storyLamp=true,storyWarp=true,storyLeave=true,storyPuzzle=true, -- §53 Journal › Story and story.client.lua (puzzle panel, encounter strip); the server checks everything
 	tutorial=true, -- §43 coach cards (tutorial.client.lua): dismiss / next / skip / replay / tips (sent by UI.tutorialSend: no queue / gap)
 	raidHost=true,raidJoin=true,raidLeave=true,raidReady=true,raidChallenge=true,raidStart=true,raidUse=true,raidTitle=true} -- §38 raid.client.lua (party board, raid HUD, Raid Log). §34 quick-prayer orb (one atomic verb, queued, never dropped). Earlier: quantity picker (features.client.lua), Resonance, Path rewards

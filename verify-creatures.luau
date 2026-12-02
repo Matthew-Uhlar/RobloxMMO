@@ -91,6 +91,8 @@ for id, def in pairs(Data.Lairs.Bosses) do cover("lair boss " .. id, def.body, d
 for id, def in pairs(Data.Lairs.Adds) do cover("lair add " .. id, def.body, def.color, false) end
 for id, def in pairs(Data.Raids.Encounters) do cover("raid encounter " .. id, def.body, def.color, true) end
 for id, def in pairs(Data.Raids.Adds) do cover("raid add " .. id, def.body, def.color, false) end
+for id, def in pairs(Data.Crypts.Wardens) do cover("crypt Warden " .. id, def.body, def.color, true) end -- §60
+for id, def in pairs(Data.Crypts.Adds) do cover("crypt add " .. id, def.body, def.color, false) end
 for id, def in pairs(Data.SlayerTasks.Superiors or {}) do cover("superior " .. id, Combat.BODY_KIND[def.base], def.color, true) end
 ok(monsters >= 20, "the bestiary is non-trivial (" .. monsters .. " monsters)")
 eq(Combat.blueprint("no-such-body", "AAAAAA", false).kind, "blob", "unknown bodies fall back to the slime rig")

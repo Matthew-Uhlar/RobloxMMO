@@ -2,9 +2,9 @@
   "format": 1,
   "metersPerStud": 0.28,
   "axes": "Right-handed +Y up; source X/Z and local origin preserved (no rotation/reflection).",
-  "glbSha256": "ae435c12f1bbead830dcd4662f08cd1c31749e89e613fc8d192d71e89068a73e",
+  "glbSha256": "4da2cac949d451ff829e14e43ef5ef3f1a80e6a0570a7cc4ee4f64e16c402fb4",
   "materials": 57,
-  "triangles": 499035,
+  "triangles": 502775,
   "models": [
     {
       "name": "AetherCrystal",
@@ -410,6 +410,39 @@
         "Shade18": 40,
         "Shade24": 208,
         "Shade31": 96
+      }
+    },
+    {
+      "name": "BarrowMound",
+      "source": "BarrowMound.obj",
+      "sourceSha256": "709ec2f213941d021099e10519b745d4819921352b0b2014545055603e5d7f06",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 593,
+      "triangles": 1028,
+      "boundsStuds": {
+        "min": [
+          -7,
+          0,
+          -8
+        ],
+        "max": [
+          7,
+          5.8,
+          7
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 24,
+        "Shade14": 240,
+        "Shade15": 12,
+        "Shade16": 12,
+        "Shade19": 92,
+        "Shade20": 104,
+        "Shade21": 172,
+        "Shade22": 160,
+        "Shade30": 92,
+        "Shade34": 120
       }
     },
     {
@@ -2287,6 +2320,37 @@
       }
     },
     {
+      "name": "CreatureWarden",
+      "source": "CreatureWarden.obj",
+      "sourceSha256": "cc0fe08daaf0ed573bda3458fbc9e41ee5d51c61422e78f3af965f7829e024e9",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 1171,
+      "triangles": 2228,
+      "boundsStuds": {
+        "min": [
+          -1.91,
+          -2.95,
+          -1.2
+        ],
+        "max": [
+          1.91,
+          3.85,
+          1.2
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 368,
+        "Shade15": 424,
+        "Shade16": 96,
+        "Shade23": 156,
+        "Shade24": 984,
+        "Shade43": 128,
+        "Shade44": 40,
+        "Shade45": 32
+      }
+    },
+    {
       "name": "CreatureWisp",
       "source": "CreatureWisp.obj",
       "sourceSha256": "bdc7419b6cd58d26b7d0df95970c1d5dae28d9c96bcd9f75c5332765d8dd7fc1",
@@ -2684,6 +2748,38 @@
         "Shade14": 192,
         "Shade15": 144,
         "Shade30": 446
+      }
+    },
+    {
+      "name": "CryptSarcophagus",
+      "source": "CryptSarcophagus.obj",
+      "sourceSha256": "bff1ce19a7d565dca289733dc31ce3bc1dc7f1a02ae30c4b6de456c2f3df6288",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 282,
+      "triangles": 484,
+      "boundsStuds": {
+        "min": [
+          -2.2,
+          0,
+          -4.2
+        ],
+        "max": [
+          2.2,
+          3.45,
+          4.2
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 12,
+        "Shade15": 24,
+        "Shade16": 12,
+        "Shade19": 12,
+        "Shade20": 12,
+        "Shade21": 58,
+        "Shade23": 60,
+        "Shade24": 108,
+        "Shade33": 186
       }
     },
     {
