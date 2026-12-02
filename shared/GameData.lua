@@ -18939,6 +18939,8 @@ function ST.travelBlock(player, busy)
 	if type(player) ~= "table" and typeof(player) ~= "Instance" then return nil end
 	local fight = player:GetAttribute(ST.FIGHT_FLAG)
 	if type(fight) == "string" and fight ~= "" then return "You are inside an encounter. Leave it first." end
+	local duel = player:GetAttribute("DuelArena") -- §58: fighters and spectators leave the Colosseum only through the duel
+	if type(duel) == "string" and duel ~= "" then return "You are in the Sky Colosseum. Forfeit or leave the stands first." end
 	local vessel = player:GetAttribute("SailVessel")
 	if type(vessel) == "string" and vessel ~= "" then return "You are aboard a ship. Dock or step ashore first." end
 	local character = player.Character
@@ -19992,6 +19994,361 @@ do
 end
 end
 -- <<< END Direct Trade <<<
+------------------------------------------------------------------------------
+
+------------------------------------------------------------------------------
+-- >>> BEGIN Sky Colosseum (Colosseum team; docs/DEPTH-CONTRACT.md §58) >>>
+-- Opt-in PvP duels with NO stakes (no items, no coins: nothing to gamble or
+-- sell), a seasonal ranked ladder and cosmetic season rewards. Pure rules only;
+-- the server ("Sky Colosseum" block in server.server.lua) owns challenges, the
+-- rules screen, the arena slots, hits, results and the ladder; combat.server.lua
+-- routes player-on-player attacks through IsleBridge "duelCheck" / "duelHit";
+-- colosseum.server.lua builds the arena; duel.client.lua draws the cards / HUD.
+------------------------------------------------------------------------------
+do
+local DU = {}
+DU.VERSION = 1
+DU.SETTING = "IsleSettingDuels"   -- §35 saved toggle "Duel challenges" (default OFF)
+DU.FLAG = "DuelArena"             -- player attribute "<duelId>:fighter" | "<duelId>:spectator" inside the Colosseum
+-- Challenge flow (the §57 pattern).
+DU.RANGE = 30                 -- studs between the two characters: challenge, accept, rules screen, start
+DU.REQUEST_TTL = 30           -- s an unanswered challenge lives
+DU.DECLINE_COOLDOWN = 60      -- s a declined challenger waits before asking the same player again
+DU.CANCEL_COOLDOWN = 8        -- s after a cancelled rules screen before the same pair can duel again
+DU.REQUEST_BURST, DU.REQUEST_RATE = 3, 0.1  -- challenges: burst 3, one more every 10 s
+DU.EDIT_BURST, DU.EDIT_RATE = 10, 2         -- rule changes: burst 10, two more per second
+DU.COMBAT_GRACE = 10          -- s after the last hit taken: "in combat"
+DU.ACCEPT_DELAY = 2           -- s after the last rule change before "Accept rules" counts
+DU.SETUP_IDLE = 120           -- s a rules screen may sit untouched
+DU.BUSY_KEYS = {"MinigameGame", "LairBoss", "RaidRun", "RaidLobby", "StoryFight", "SailVessel", "AgilityRun", "AgilityMove", "VentFlight"} -- + DungeonInRun, DU.FLAG (QC L1: agility moves, vent flights)
+-- The fight.
+DU.COUNTDOWN = 5              -- s in the arena before the first blow counts
+DU.FIGHT_SECONDS = 180        -- a fight still running after this is a draw (timeout)
+DU.MIN_FIGHT = 20             -- s of live fighting before a quit win can pay the winner (QC M1; a damage defeat always counts)
+DU.MIN_HITS = 5               -- ...or this many landed blows by the winner
+DU.FLOOR_CEILING = 12         -- QC M2: a fighter more than this above the floor surface is off the floor (blows refused, pulled back)
+DU.AIR_LIMIT = 2              -- QC M2: s airborne after which blows are refused
+DU.RETURN_PROBE = 12          -- QC H1: the stored origin needs archipelago ground within this many studs below it
+DU.RETURN_GRACE = 5           -- QC H1: s after a return during which a death costs no purse coins
+DU.NORMAL_WEAPON = {ranged = {speed = 1.1, range = 30}, magic = {speed = 1.2, range = 30}} -- QC M6: normalized weapon speed / reach
+DU.HIT_CAP = 0.25             -- one hit never removes more than this share of the victim's duel health
+DU.DEFENSE_CAP = 300          -- Defense counted in PvP (PvE gear stays untouched)
+DU.RAW_CAP = 100000           -- a reported raw hit is clamped here
+DU.PVP = {melee = 0.5, ranged = 0.45, magic = 0.45} -- PvP multipliers on the raw hit (separate from PvE balance)
+DU.PRAYER_PROTECT = 0.4       -- a matching protection prayer blocks this share in PvP (PvE: Data.Prayer)
+DU.CRIT_NORMAL = 1.5          -- normalized crit multiplier
+-- Normalized gear: both duellists fight with this fixed sheet (bridge "stats"
+-- returns it; the server recomputes every raw hit from DU.NORMAL_RAW).
+DU.TEMPLATE = {health = 800, defense = 120, damage = 60, strength = 60, critChance = 20, critDamage = 50, attackSpeed = 10,
+	intelligence = 300, rangedStrength = 40, rangedAccuracy = 40, damagePercent = 0, combatBonus = 0, abilityDamage = 0,
+	lifesteal = 0, speed = 100, magicFind = 0, petLuck = 0}
+DU.NORMAL_RAW = {melee = 120, ranged = 110, magic = 130}
+DU.STYLES = {any = true, melee = true, magic = true}
+DU.STYLE_NAMES = {any = "Any style", melee = "Melee only", magic = "Magic only"}
+DU.DEFAULT_RULES = {style = "any", prayer = true, food = true, normalized = false, ranked = true}
+DU.RULE_KEYS = {"style", "prayer", "food", "normalized", "ranked"}
+-- Arena (colosseum.server.lua builds DU.SLOTS parallel arenas once).
+DU.SLOTS = 4
+DU.ORIGIN = {x = 0, y = 900, z = -5200}   -- far off the archipelago (lairs / raids / story at +-3600, ships keep z >= -1300)
+DU.SPACING = 320
+DU.FLOOR_RADIUS = 40          -- the duelling floor
+DU.FLOOR_TOP = 2              -- floor surface above the slot centre
+DU.BOUND_RADIUS = 43          -- fighters beyond this (or below the drop) are pulled back to their mark
+DU.FLOOR_DROP = 8
+DU.SPAWN_OFFSET = 16          -- the two marks, +-Z from the centre
+DU.STAND_INNER, DU.STAND_OUTER = 50, 74   -- the spectator ring (tiered stands)
+DU.GALLERY_RADIUS, DU.GALLERY_Y = 66, 15  -- the spectators' promenade (top tier)
+DU.SPECTATE_MAX = 16
+DU.PILLARS, DU.BANNERS, DU.WALKWAY = 8, 4, 4  -- pillars / banners are one forged colonnade; 4 promenade plates
+DU.PROMENADE_MID, DU.PROMENADE_LEN = 64.6, 30  -- plate centre radius and length (straight plates on the curved promenade)
+DU.PART_BUDGET = 7            -- QC M8: static parts per arena slot (floor, ring, 4 plates, colonnade)
+DU.SLOT_COLORS = {"C15557", "3E7CC9", "D9A441", "5BAA6B"}
+-- Ladder (seasonal Elo; no decay).
+DU.START = 1200
+DU.K = 24
+DU.K_PROVISIONAL = 48         -- the first DU.PROVISIONAL ranked results of a season
+DU.PROVISIONAL = 10
+DU.FLOOR = 100
+DU.DECAY = false
+DU.PAIR_CAP = 3               -- ranked results per pair per DU.PAIR_WINDOW
+DU.PAIR_WINDOW = 3600
+DU.SEASON_PAIR_CAP = 6        -- QC M7 (lead): ranked results against any one opponent per season
+DU.MIN_ACCOUNT_DAYS = 7       -- newer Roblox accounts duel unranked only
+DU.MIN_COMBAT = 40            -- QC M7 (lead): Combat level for ranked duels
+DU.HISTORY = 10
+DU.SEASON_EPOCH = 1796083200  -- 2026-12-01 00:00 UTC (season 1 starts)
+DU.SEASON_DAYS = 56
+DU.REWARD_MIN_GAMES = 5
+DU.REWARD_MIN_OPPONENTS = 5   -- QC M7 (lead): a season reward needs this many distinct ranked opponents
+-- Cosmetic season rewards only: a title and a banner colour. No stats, ever.
+DU.TIERS = {
+	{id = "Storm", min = 1800, title = "Stormcrowned Champion", banner = "8FD3FF"},
+	{id = "Gilded", min = 1600, title = "Gilded Skyduelist", banner = "F2C14E"},
+	{id = "Silver", min = 1400, title = "Silverwing Duelist", banner = "C9D6E3"},
+	{id = "Bronze", min = 1250, title = "Bronze Gladiator", banner = "C8875A"},
+	{id = "Initiate", min = 0, title = "Colosseum Initiate", banner = "7FA7C9"},
+}
+DU.TierById = {}
+for _, t in ipairs(DU.TIERS) do DU.TierById[t.id] = t end
+-- Leaderboard (OrderedDataStore per season), throttled both ways.
+DU.BOARD = {SIZE = 50, CACHE = 120, FLUSH = 30, PER_FLUSH = 8, PLAYER_GAP = 60, PREFIX = "IsleColosseum_S"}
+
+function DU.whole(v, lo, hi)
+	local n = tonumber(v)
+	if not n or n ~= n or n % 1 ~= 0 or n < lo or n > hi then return nil end
+	return n
+end
+-- Rules -----------------------------------------------------------------------
+function DU.cleanRules(r)
+	r = type(r) == "table" and r or {}
+	local out = table.clone(DU.DEFAULT_RULES)
+	if type(r.style) == "string" and DU.STYLES[r.style] then out.style = r.style end
+	for _, k in ipairs({"prayer", "food", "normalized", "ranked"}) do if type(r[k]) == "boolean" then out[k] = r[k] end end
+	return out
+end
+-- "style=melee" | "prayer=0" | "food=1" | "normalized=1" | "ranked=0" -> key, value
+function DU.parseRule(item)
+	if type(item) ~= "string" or #item > 24 then return nil end
+	local k, v = string.match(item, "^(%a+)=(%w+)$")
+	if not k then return nil end
+	if k == "style" then return if DU.STYLES[v] then k else nil, v end
+	if k == "prayer" or k == "food" or k == "normalized" or k == "ranked" then
+		if v == "1" or v == "on" then return k, true elseif v == "0" or v == "off" then return k, false end
+	end
+	return nil
+end
+function DU.styleAllowed(rules, style)
+	rules = DU.cleanRules(rules)
+	if style ~= "melee" and style ~= "ranged" and style ~= "magic" then return false end
+	return rules.style == "any" or rules.style == style
+end
+function DU.describeRules(rules)
+	rules = DU.cleanRules(rules)
+	local out = {DU.STYLE_NAMES[rules.style]}
+	table.insert(out, if rules.prayer then "Prayer on" else "No prayer")
+	table.insert(out, if rules.food then "Food on" else "No food")
+	if rules.normalized then table.insert(out, "Normalized gear") end
+	table.insert(out, if rules.ranked then "Ranked" else "Friendly")
+	return table.concat(out, " · ")
+end
+-- Damage ----------------------------------------------------------------------
+-- raw: the attacker's hit (normalized: DU.normalRaw); defense: the victim's
+-- (normalized: the template's); protect: the victim's protection prayer style
+-- or nil (only with the prayer rule on); maxHp: the victim's duel health.
+function DU.normalRaw(style, crit)
+	local base = DU.NORMAL_RAW[style] or 0
+	return math.floor(base * (if crit then DU.CRIT_NORMAL else 1))
+end
+function DU.hitDamage(raw, style, defense, protect, maxHp)
+	local mult = DU.PVP[style]
+	if not mult then return 0 end
+	raw = tonumber(raw) or 0
+	if raw ~= raw or raw <= 0 then return 0 end
+	raw = math.min(raw, DU.RAW_CAP)
+	local scaled = raw * mult
+	if protect and protect == style then scaled *= (1 - DU.PRAYER_PROTECT) end
+	local def = tonumber(defense) or 0
+	if def ~= def then def = 0 end
+	def = math.clamp(def, 0, DU.DEFENSE_CAP)
+	local dealt = math.max(1, math.floor(scaled * (100 / (def + 100))))
+	local cap = math.max(1, math.floor((tonumber(maxHp) or 1) * DU.HIT_CAP))
+	return math.min(dealt, cap)
+end
+-- Arena geometry ----------------------------------------------------------------
+function DU.slotCenter(i) return {x = DU.ORIGIN.x + (i - 1) * DU.SPACING, y = DU.ORIGIN.y, z = DU.ORIGIN.z} end
+function DU.spawnFor(i, side)
+	local c = DU.slotCenter(i)
+	return {x = c.x, y = c.y + DU.FLOOR_TOP, z = c.z + (if side == 1 then -DU.SPAWN_OFFSET else DU.SPAWN_OFFSET)}
+end
+-- Seat k: plates at 45° + 90° steps, DU.SPECTATE_MAX / DU.WALKWAY seats along each.
+function DU.plateAngle(p) return (p - 1) * math.pi / 2 + math.pi / 4 end
+function DU.galleryFor(i, k)
+	local c = DU.slotCenter(i)
+	local per = math.max(1, DU.SPECTATE_MAX // DU.WALKWAY)
+	local p = (k - 1) % DU.WALKWAY + 1
+	local j = (k - 1) // DU.WALKWAY
+	local a = DU.plateAngle(p)
+	local t = (j - (per - 1) / 2) * (DU.PROMENADE_LEN - 6) / math.max(1, per - 1)
+	local rx, rz = math.cos(a), math.sin(a)
+	return {x = c.x + rx * DU.PROMENADE_MID - rz * t, y = c.y + DU.GALLERY_Y, z = c.z + rz * DU.PROMENADE_MID + rx * t}
+end
+local function pos3(pos)
+	if type(pos) == "table" then return {x = pos.x or pos.X, y = pos.y or pos.Y, z = pos.z or pos.Z} end
+	return {x = pos.X, y = pos.Y, z = pos.Z}
+end
+local function flat(c, p) local dx, dz = p.x - c.x, p.z - c.z return math.sqrt(dx * dx + dz * dz) end
+-- A fighter at pos (table or Vector3) is inside the duelling floor of slot i.
+function DU.onFloor(i, pos)
+	local c, p = DU.slotCenter(i), pos3(pos)
+	return flat(c, p) <= DU.BOUND_RADIUS and p.y >= c.y + DU.FLOOR_TOP - DU.FLOOR_DROP and p.y <= c.y + DU.FLOOR_TOP + DU.FLOOR_CEILING
+end
+-- A spectator stays in the stands: never on (or under) the floor, never past the ring.
+function DU.inStands(i, pos)
+	local c, p = DU.slotCenter(i), pos3(pos)
+	local d = flat(c, p)
+	return d >= DU.STAND_INNER - 3 and d <= DU.STAND_OUTER + 6 and p.y >= c.y and p.y <= c.y + 80
+end
+-- Elo -------------------------------------------------------------------------
+function DU.expected(a, b) return 1 / (1 + 10 ^ ((b - a) / 400)) end
+function DU.kFor(games) return if (tonumber(games) or 0) < DU.PROVISIONAL then DU.K_PROVISIONAL else DU.K end
+-- New rating and the (rounded) change for a player rated a facing b with score
+-- 1 (win) / 0.5 (draw) / 0 (loss) after `games` ranked results this season.
+function DU.rate(a, b, score, games)
+	local delta = DU.kFor(games) * (score - DU.expected(a, b))
+	delta = if delta >= 0 then math.floor(delta + 0.5) else -math.floor(-delta + 0.5)
+	local new = math.max(DU.FLOOR, a + delta)
+	return new, new - a
+end
+-- Pair caps: times[] of ranked results against one opponent.
+function DU.prunePair(times, now)
+	local out = {}
+	for _, t in ipairs(type(times) == "table" and times or {}) do
+		if type(t) == "number" and t == t and now - t < DU.PAIR_WINDOW and t <= now + 60 then table.insert(out, t) end
+	end
+	return out
+end
+function DU.pairOk(times, now) return #DU.prunePair(times, now) < DU.PAIR_CAP end
+-- Seasons -----------------------------------------------------------------------
+function DU.seasonAt(t)
+	local len = DU.SEASON_DAYS * 86400
+	return math.max(1, math.floor(((tonumber(t) or 0) - DU.SEASON_EPOCH) / len) + 1)
+end
+function DU.seasonEnds(season) return DU.SEASON_EPOCH + season * DU.SEASON_DAYS * 86400 end
+function DU.boardName(season) return DU.BOARD.PREFIX .. tostring(season) end
+-- opponents: distinct ranked opponents this season (a number or the rec.vs table).
+function DU.tierFor(rating, games, opponents)
+	if (tonumber(games) or 0) < DU.REWARD_MIN_GAMES then return nil end
+	local n = opponents
+	if type(n) == "table" then local c = 0 for _ in pairs(n) do c += 1 end n = c end
+	if (tonumber(n) or 0) < DU.REWARD_MIN_OPPONENTS then return nil end
+	for _, t in ipairs(DU.TIERS) do if rating >= t.min then return t end end
+	return nil
+end
+-- The journal record p.duel ------------------------------------------------------
+function DU.fresh(season)
+	return {v = DU.VERSION, season = season, rating = DU.START, games = 0, wins = 0, losses = 0, draws = 0, peak = DU.START,
+		pairs = {}, vs = {}, rewards = {}, title = nil, recent = {}}
+end
+-- QC M7: ranked results against this opponent this season stay under DU.SEASON_PAIR_CAP.
+function DU.seasonPairOk(rec, uid) return ((type(rec) == "table" and type(rec.vs) == "table" and rec.vs[tostring(uid)]) or 0) < DU.SEASON_PAIR_CAP end
+function DU.owns(rec, tierId)
+	for _, r in ipairs(type(rec) == "table" and type(rec.rewards) == "table" and rec.rewards or {}) do if r.tier == tierId then return true end end
+	return false
+end
+local function count(v) return DU.whole(v, 0, 1e7) or 0 end
+-- Sanitises a saved record; a record from an earlier season is archived: its
+-- reward tier (cosmetic) is granted once and the rating resets (per-season reset).
+-- Returns the clean record and the tier granted now (or nil).
+function DU.migrate(rec, season, now)
+	season = math.max(1, math.floor(tonumber(season) or 1))
+	now = tonumber(now) or 0
+	if type(rec) ~= "table" then return DU.fresh(season), nil end
+	local out = DU.fresh(math.min(season, DU.whole(rec.season, 1, 100000) or season))
+	out.rating = math.clamp(DU.whole(rec.rating, 0, 10000) or DU.START, DU.FLOOR, 10000)
+	out.games, out.wins, out.losses, out.draws = count(rec.games), count(rec.wins), count(rec.losses), count(rec.draws)
+	out.peak = math.max(out.rating, DU.whole(rec.peak, 0, 10000) or out.rating)
+	if type(rec.pairs) == "table" then
+		local n = 0
+		for uid, times in pairs(rec.pairs) do
+			local key = tostring(uid)
+			if n < 64 and string.match(key, "^%d+$") and #key <= 16 then
+				local kept = DU.prunePair(times, now)
+				if #kept > 0 then out.pairs[key] = kept; n += 1 end
+			end
+		end
+	end
+	if type(rec.vs) == "table" then
+		local n = 0
+		for uid, c in pairs(rec.vs) do
+			local key = tostring(uid)
+			local k = DU.whole(c, 1, 1000)
+			if k and n < 200 and string.match(key, "^%d+$") and #key <= 16 then out.vs[key] = k; n += 1 end
+		end
+	end
+	if type(rec.rewards) == "table" then
+		local seen = {}
+		for _, r in ipairs(rec.rewards) do
+			local s = type(r) == "table" and DU.whole(r.s, 1, 100000)
+			if s and not seen[s] and DU.TierById[r.tier] and #out.rewards < 200 then
+				seen[s] = true
+				table.insert(out.rewards, {s = s, tier = r.tier})
+			end
+		end
+	end
+	if type(rec.title) == "string" and DU.owns(out, rec.title) then out.title = rec.title end
+	if type(rec.recent) == "table" then
+		for _, e in ipairs(rec.recent) do
+			if type(e) == "table" and #out.recent < DU.HISTORY and (e.r == "W" or e.r == "L" or e.r == "D") then
+				table.insert(out.recent, {t = tonumber(e.t) or 0, vs = string.sub(tostring(e.vs or "?"), 1, 48), r = e.r,
+					d = math.clamp(math.floor(tonumber(e.d) or 0), -200, 200), ranked = e.ranked == true, how = string.sub(tostring(e.how or ""), 1, 12)})
+			end
+		end
+	end
+	local granted = nil
+	if out.season < season then
+		local tier = DU.tierFor(out.rating, out.games, out.vs)
+		if tier then
+			local have = false
+			for _, r in ipairs(out.rewards) do if r.s == out.season then have = true end end
+			if not have then table.insert(out.rewards, {s = out.season, tier = tier.id}); granted = tier end
+		end
+		local keep = out
+		out = DU.fresh(season)
+		out.rewards, out.title, out.recent = keep.rewards, keep.title, keep.recent
+		out.pairs = keep.pairs -- pair caps are about time, not seasons
+	end
+	return out, granted
+end
+-- Applies one result to a record. score 1 / 0.5 / 0; ranked decides whether the
+-- rating moves. Returns the change. History keeps the last DU.HISTORY results.
+function DU.apply(rec, opponentRating, score, ranked, now, opponentUid, opponentName, how)
+	local delta = 0
+	if ranked then
+		local new
+		new, delta = DU.rate(rec.rating, opponentRating, score, rec.games)
+		rec.rating = new
+		rec.games += 1
+		if score == 1 then rec.wins += 1 elseif score == 0 then rec.losses += 1 else rec.draws += 1 end
+		rec.peak = math.max(rec.peak, rec.rating)
+		local key = tostring(opponentUid)
+		rec.vs = type(rec.vs) == "table" and rec.vs or {}
+		rec.vs[key] = (rec.vs[key] or 0) + 1
+		local list = DU.prunePair(rec.pairs[key], now)
+		table.insert(list, now)
+		rec.pairs[key] = list
+	end
+	table.insert(rec.recent, 1, {t = now, vs = string.sub(tostring(opponentName or "?"), 1, 48), r = if score == 1 then "W" elseif score == 0 then "L" else "D",
+		d = delta, ranked = ranked == true, how = how})
+	while #rec.recent > DU.HISTORY do table.remove(rec.recent) end
+	return delta
+end
+-- Every reward field is cosmetic (asserted by verify-duels).
+DU.REWARD_FIELDS = {id = true, min = true, title = true, banner = true}
+-- The busy activity attribute holding a player (get = attribute reader), or nil.
+function DU.busyAttr(get)
+	for _, key in ipairs(DU.BUSY_KEYS) do
+		local v = get(key)
+		if type(v) == "string" and v ~= "" then return key end
+	end
+	if get("DungeonInRun") == true then return "DungeonInRun" end
+	local f = get(DU.FLAG)
+	if type(f) == "string" and f ~= "" then return DU.FLAG end
+	return nil
+end
+Data.Duel = DU
+-- §35 Settings: the opt-in toggle joins the saved whitelist.
+do
+	local S = Data.PlayerSettings
+	if S and not S.byAttr[DU.SETTING] then
+		local o = {attr = DU.SETTING, kind = "bool"}
+		table.insert(S.list, o)
+		S.byAttr[DU.SETTING] = o
+	end
+end
+-- A duel holds its fighters and spectators: no trades (§57) while inside.
+if Data.Trade and not table.find(Data.Trade.BUSY_KEYS, DU.FLAG) then table.insert(Data.Trade.BUSY_KEYS, DU.FLAG) end
+end
+-- <<< END Sky Colosseum <<<
 ------------------------------------------------------------------------------
 
 return Data

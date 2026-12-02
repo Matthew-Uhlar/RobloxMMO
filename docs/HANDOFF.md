@@ -46,7 +46,7 @@ export PATH=$HOME/.cargo/bin:$PATH   # Lune 0.11.1, Rojo 7.7.1 (cargo install ..
 - Every suite must print `SUITE-END <file>`. Lune exits 0 on a coroutine that yields forever, so the build fails if any suite is missing its sentinel.
 - `build.ps1` mirrors the suite list. **Add every new suite to both files.**
 - **Generated art:** after editing `art/*-shapes.cjs`, run `node art/generate-props.cjs && node art/generate-import.cjs`. On merge conflicts in `art/import/*.glb` or `manifest.json`, regenerate instead of hand-merging.
-- **Static world part budget:** 4000, about 3,675 used (§40 settlements: 58 buildings, 7 walk-in halls). Detailed shapes are forged on the client as EditableMeshes (`forge.client.lua`), so a `meshSlot` proxy costs one server part.
+- **Static world part budget:** 4000; 3,996 used as of §58 (world harness 3,968 incl. a home and a crew haven, plus 28 for the four Sky Colosseum arenas). Detailed shapes are forged on the client as EditableMeshes (`forge.client.lua`), so a `meshSlot` proxy costs one server part.
 
 ## 4. How the work is organised
 
@@ -246,3 +246,15 @@ Trade team. A secure OSRS / SkyBlock-style direct trade between two players (con
 - **Log:** last 50 trades per journal (`p.tradeLog`), Log button / `/tradelog`.
 - Tests: `verify-trade.luau` (478 checks: rules, every refusal, accept resets, the swap, crash at 7 write points, disconnect at 5, shutdown, outages and lost acks, Bazaar listing mid-trade, logs, persistence, client / packaging).
 - Needs Studio: phone layout of the window, the right-click button beside the §34 world menu, the 3 s delays' feel, the TextChatService `/trade` command on live chat.
+
+## Update: §58 Sky Colosseum (2026-12-02)
+
+Colosseum team. Opt-in PvP duels with **no stakes**: no items, coins or XP move (contract §58; not yet QC-reviewed or published).
+
+- **Ask:** `/duel <name>` or right-click a player; both opt in via Menu › Settings › **Duel challenges**. The §57 refusal set plus the §51 / §53 travel guards, a decline cooldown and rate limits.
+- **Rules screen:** style (any / melee only / magic only), prayer, food, normalized gear (a fixed stat template), ranked or friendly. Both players accept the same revision.
+- **Arena:** `colosseum.server.lua` builds 4 parallel slots far off the archipelago (forged ColosseumFloor, ColosseumStands and ColosseumPillar, banners, a keel). Fighters are carried onto their marks and back to where they stood; spectators watch from the promenade.
+- **Fights:** the existing combat system via `Logic.pvp` and bridge `duelCheck` / `duelHit`. Separate PvP multipliers act on a server-held duel health pool. Forfeit, timeout draw, disconnect = forfeit, a fall = loss without the purse penalty, a full heal on exit, no XP.
+- **Ladder:** seasonal Elo (provisional K, no decay, 56-day seasons with a reset). Pair cap 3 per hour, 20 s minimum, new accounts and low Combat duel friendly only. Throttled OrderedDataStore board; cosmetic titles and banner colours only. Menu › **Colosseum**.
+- Tests: `verify-duels.luau`. Needs Studio: the arena look and lighting, the HUD on phones, PvP balance feel, a nameplate title.
+- **§58 QC fix round (2026-12-02):** all findings fixed (H1 safe return with home / Hub fallback and a 5 s no-penalty window, M1 quits are the quitter's loss, M2 floor ceiling and airborne limit, M3 no free heal, M4 spawned throttled board writer, M5 Target panel, M6 normalized walk / weapon speeds, M7 season pair cap 6, Combat 40, 5 distinct opponents for a reward, M8 arenas cut to 7 parts per slot, L1-L9). **Static part budget:** world harness 3968 + Colosseum 28 = 3996 / 4000 (asserted in verify-duels); there is almost no headroom left, so the next static feature must free parts first. See contract §58 "QC fix round".

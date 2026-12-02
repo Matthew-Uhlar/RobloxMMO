@@ -93,7 +93,8 @@ local catalogBytes = #fs.readFile("art/WorldCatalog.lua")
 -- their far LODs (27 more, <= 1.2k each; the near shapes lightened to <= 4k) keep it under 2600 KB.
 -- §56: the last five legacy shapes (Glimmerbark, Sunwheat, the herb bed, the sky reef and wreck) re-authored
 -- to the strict bar with far LODs (~+16k triangles, ~+150 KB; the catalog is decoded lazily): 2750 KB.
-check(catalogBytes <= 2750 * 1024, "world catalog download stays under 2750 KB (" .. catalogBytes .. " bytes)")
+-- §58: the Sky Colosseum kit (duelling floor 1.8k, spectator ring 2.2k, brazier pillar 1.4k: ~5.3k triangles, ~63 KB): 2850 KB.
+check(catalogBytes <= 2850 * 1024, "world catalog download stays under 2850 KB (" .. catalogBytes .. " bytes)")
 -- §55 QC H3: the world catalog decodes lazily (like the creature / outfit / terrain catalogs).
 do
 	local fresh = luau.load(fs.readFile("art/WorldCatalog.lua"), {injectGlobals = true})()

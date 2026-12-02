@@ -10272,6 +10272,7 @@ local MENU={
 	{id="Renown",title="Isle Renown",motif="Journal",tab="Menu",section="Renown"}, -- §31 MMO Features
 	{id="Feats",title="Combat Feats",motif="Hunt",tab="Menu",section="Feats"}, -- §45 Combat Feats
 	{id="Hearts",title="Gathering Hearts",motif="Hero",tab="Menu",section="Hearts"}, -- §46 Heart of the Deep, Rootheart, Loamheart
+	{id="Colosseum",title="Sky Colosseum",motif="Hunt",tab="Menu",section="Colosseum"}, -- §58 duels: ladder, season rewards, live duels
 }
 local function caption(id)
 	local d=depth() or EMPTY
@@ -10289,6 +10290,7 @@ local function caption(id)
 	elseif id=="Renown" then local r=tbl(state.renown) return "Level "..fmt(num(r.level,0)).."  ·  "..tostring(r.title or "Driftling")
 	elseif id=="Feats" then local f=tbl(state.feats) local FT=Data and Data.Feats local t=FT and FT.Tiers[num(f.tier,0)] return fmt(num(f.points,0)).." points  ·  "..(t and t.name or "No tier")
 	elseif id=="Hearts" then local best=0 for _,t in pairs(tbl(tbl(state.hearts).trees)) do best=math.max(best,num(tbl(t).tier,0)) end return best>0 and ("Highest heart tier "..best.."  ·  key G") or "Mining, woodcutting & farming trees" -- §46
+	elseif id=="Colosseum" then local d=tbl(state.duel) return "Rating "..fmt(num(d.rating,1200)).."  ·  season "..fmt(num(d.season,1)) -- §58
 	end
 	return "Preferences"
 end
@@ -10362,6 +10364,99 @@ function Pages.drawRenown()
 		end
 	end
 end
+-- Menu › Colosseum (§58): the season ladder (rating, record, projected
+-- reward), cosmetic season titles to wear, recent results, the cached
+-- leaderboard (duelLadder; names resolved locally) and live duels to watch.
+Pages.duelNames=Pages.duelNames or {}
+Pages.duelWanted=Pages.duelWanted or {}
+-- QC L9: unknown names are batched: one resolver task per page draw, one redraw when done.
+function Pages.duelName(uid)
+	uid=num(uid,0)
+	local known=Pages.duelNames[uid]
+	if known then return known end
+	local okHere,here=pcall(function() return Players:GetPlayerByUserId(uid) end)
+	if okHere and here then return here.Name end
+	Pages.duelWanted[uid]=true
+	return "#"..uid
+end
+function Pages.duelResolve()
+	if Pages.duelResolving or not next(Pages.duelWanted) then return end
+	local batch=Pages.duelWanted
+	Pages.duelWanted={}
+	Pages.duelResolving=true
+	task.spawn(function()
+		local got=false
+		for uid in pairs(batch) do
+			local ok,name=pcall(function() return Players:GetNameFromUserIdAsync(uid) end)
+			Pages.duelNames[uid]=if ok and type(name)=="string" then name else "#"..uid
+			got=true
+		end
+		Pages.duelResolving=nil
+		if got and current=="Menu" and sectionOf and sectionOf.Menu=="Colosseum" then render() end
+	end)
+end
+function Pages.drawColosseum()
+	local d=tbl(state.duel)
+	local DU=Data and Data.Duel
+	heading("SKY COLOSSEUM / SEASON "..fmt(num(d.season,1)))
+	if not d.board and not Pages.duelAsked then
+		Pages.duelAsked=true
+		send("duelLadder")
+		task.delay(30,function() Pages.duelAsked=nil end)
+	end
+	if d.board then Pages.duelBoard=d.board end
+	local days=math.floor(num(d.seasonEndsIn,0)/86400)
+	local tier=DU and d.tier and DU.TierById[d.tier]
+	card({name="DuelRating",motif="Hunt",title=paint("⚔ "..fmt(num(d.rating,1200)).." rating","F2C14E"),
+		subtitle=fmt(num(d.wins,0)).." W  ·  "..fmt(num(d.losses,0)).." L  ·  "..fmt(num(d.draws,0)).." D  ·  peak "..fmt(num(d.peak,1200))..(d.provisional and "  ·  provisional" or ""),
+		detail="Stakeless duels: nothing is ever won or lost but ladder points. The season ends in "..fmt(days).." days; ratings then reset and your final tier becomes a cosmetic title.",
+		lines={tier and ("Season reward so far: "..paint(escape(tier.title),tier.banner)) or ("Play "..fmt(DU and DU.REWARD_MIN_GAMES or 5).." ranked duels to earn a season title."),
+			d.opted and "Duel challenges: on" or paint("Duel challenges are off (Menu › Settings).","F9CC77"),
+			d.eligible==false and paint("Friendly duels only: "..escape(tostring(d.why or "")),"F9CC77") or nil}})
+	local owned={}
+	for _,r in ipairs(tbl(d.rewards)) do
+		local t=DU and DU.TierById[tbl(r).tier]
+		if t then table.insert(owned,{s=num(r.s,0),t=t}) end
+	end
+	if #owned>0 then
+		heading("SEASON TITLES")
+		for _,o in ipairs(owned) do
+			local wearing=d.title==o.t.id
+			card({name="DuelTitle"..o.t.id..o.s,title=paint(escape(o.t.title),o.t.banner),subtitle="Season "..fmt(o.s).."  ·  banner #"..o.t.banner,
+				actions={wearing and {caption="Hide",name="DuelTitleHide",fn=function() send("duelTitle","none") end}
+					or {caption="Wear",primary=true,name="DuelTitleWear"..o.t.id,fn=function() send("duelTitle",o.t.id) end}}})
+		end
+	end
+	local recent={}
+	for _,e in ipairs(tbl(d.recent)) do
+		if type(e)=="table" then
+			local tag=e.r=="W" and paint("WIN","6FE3C8") or e.r=="L" and paint("LOSS","E8806A") or paint("DRAW","F9CC77")
+			table.insert(recent,tag.."  vs "..escape(tostring(e.vs))..(e.ranked and string.format("  (%+d)",num(e.d,0)) or "  (friendly)"))
+		end
+	end
+	if #recent>0 then card({name="DuelRecent",motif="Hunt",title="Recent duels",lines=recent}) end
+	local live=tbl(d.live)
+	if #live>0 then
+		heading("LIVE DUELS")
+		for _,f in ipairs(live) do
+			local a,b=tbl(f.a),tbl(f.b)
+			card({name="DuelLive"..num(f.slot,0),title=escape(tostring(a.name)).."  vs  "..escape(tostring(b.name)),subtitle="Arena "..fmt(num(f.slot,0)),
+				actions={{caption="Watch",name="DuelWatch"..num(f.slot,0),fn=function() send("duelSpectate",tostring(a.uid)) end}}})
+		end
+	end
+	heading("LEADERBOARD")
+	local board=Pages.duelBoard
+	local rows={}
+	for _,r in ipairs(tbl(board and board.rows)) do
+		if type(r)=="table" and #rows<(DU and DU.BOARD.SIZE or 50) then
+			table.insert(rows,"#"..fmt(num(r.rank,0)).."  "..escape(Pages.duelName(r.uid)).."  ·  "..fmt(num(r.rating,0)))
+		end
+	end
+	Pages.duelResolve()
+	card({name="DuelBoard",motif="Hunt",title="Season "..fmt(num(board and board.season or d.season,1)).." top duellists",
+		subtitle=board and ("Updated "..fmt(num(board.age,0)).."s ago") or "Loading…",lines=#rows>0 and rows or {"No ranked duels this season yet."},
+		actions={{caption="Refresh",name="DuelBoardRefresh",fn=function() send("duelLadder") end}}})
+end
 function Pages.drawResonance()
 	local res=tbl(state.resonance)
 	local R=Data and Data.Resonance
@@ -10389,6 +10484,7 @@ local SETTINGS={
 	{attr="IsleSettingReducedMotion",title="Reduced motion",detail="XP drops and level-up banners appear in place instead of sliding and scaling.",default=false},
 	{attr="IsleSettingFlashing",title="Flashing effects",detail="Lightning flashes and bolts during storms. Always off while Reduced motion is on.",default=true}, -- §50 QC L6
 	{attr="IsleSettingTrades",title="Trade requests",detail="Let nearby players ask you to trade (/trade <name> or right-click a player). Both players must turn this on.",default=false}, -- §57
+	{attr="IsleSettingDuels",title="Duel challenges",detail="Let nearby players challenge you to a Sky Colosseum duel (/duel <name> or right-click a player). No stakes: nothing is ever won or lost but ladder points. Both players must turn this on.",default=false}, -- §58
 }
 -- The live value of a setting (the HUD's Pin button and closing the satchel
 -- change IsleSettingPinSatchel too, so a toggle never acts on a stale card).
@@ -10759,7 +10855,7 @@ end
 ------------------------------------------------------------------------------
 local tabOrder={"Menu","Journal","Hero","Satchel","Workshop","Hunt","Ledger"}
 local sectionLists={
-	Menu={"Home","Renown","Feats","Resonance","Hearts","Settings"}, -- §31: Renown, Resonance; §45: Feats; §46: Hearts (gathering trees)
+	Menu={"Home","Renown","Feats","Resonance","Hearts","Colosseum","Settings"}, -- §31: Renown, Resonance; §45: Feats; §46: Hearts (gathering trees); §58: Colosseum (duel ladder)
 	Journal={"Bearing","Quests","Story","Helper","Goals","Diaries","Construction","Regions","Crew","Calendar","Council","Agility","Commissions","Collection Log","Museum","Motes","Factions"}, -- §33: Helper, Goals
 	Hero={"Skills","Mastery","Gear","Wardrobe","Combat","Spellbook","Prayer","Enchant","Lectern","Reforge","Accessories","Pets","Calculator"}, -- §33: Calculator; §41: Wardrobe, Lectern
 	Satchel={"Items","Collections","Trails"},
@@ -10769,7 +10865,7 @@ local sectionLists={
 }
 sectionOf={Menu="Home",Journal="Bearing",Hero="Skills",Satchel="Items",Workshop="Forge",Hunt="Slayer",Ledger="Bank"}
 local drawers={
-	Menu={Home=function() Pages.drawMenu() end,Renown=function() Pages.drawRenown() end,Feats=function() Pages.drawFeats() end,Resonance=function() Pages.drawResonance() end,Hearts=function() Pages.drawHearts() end,Settings=function() Pages.drawSettings() end},
+	Menu={Home=function() Pages.drawMenu() end,Renown=function() Pages.drawRenown() end,Feats=function() Pages.drawFeats() end,Resonance=function() Pages.drawResonance() end,Hearts=function() Pages.drawHearts() end,Colosseum=function() Pages.drawColosseum() end,Settings=function() Pages.drawSettings() end},
 	Journal={Bearing=Pages.drawBearing,Quests=Pages.drawQuests,Diaries=Pages.drawDiaries,Construction=Pages.drawConstruction,Regions=Pages.drawRegions,Crew=Pages.drawCoop,Calendar=Pages.drawCalendar,Council=function() Pages.drawCouncil() end,Agility=Pages.drawAgility,
 		Commissions=Pages.drawCommissions,["Collection Log"]=Pages.drawCollectionLog,Museum=Pages.drawMuseum, -- Commissions & Logs
 		Motes=Pages.drawMotes,Factions=Pages.drawFactions, -- Exploration & Factions
@@ -11181,6 +11277,7 @@ UI.relay={equip=true,unequip=true,consume=true,sell=true,accessory=true,petAdopt
 	rbTravel=true,riftLeave=true, -- §49 runes.client.lua: the Waygate picker and the Rift HUD's Leave (the server checks the waygate, level and region)
 	shipBuild=true,sailDock=true,sailLeave=true,sailJump=true,sailRole=true,sailTrim=true,sailFire=true,sailSalvage=true,sailFish=true, -- §51 sailing.client.lua: build panel, ship HUD
 	sailContract=true,sailAbandon=true,sailRepair=true,sailCrew=true, -- §51 harbour board picker, contract strip, repairs, crew policy (the server checks everything)
+	duelRequest=true,duelAccept=true,duelDecline=true,duelCancel=true,duelRule=true,duelReady=true,duelForfeit=true,duelSpectate=true,duelLeave=true,duelLadder=true,duelTitle=true, -- §58 duel.client.lua and Menu › Colosseum (cards, rules screen, HUD, ladder); the server checks everything
 	tradeRequest=true,tradeAccept=true,tradeDecline=true,tradeCancel=true,tradeOffer=true,tradeCoins=true,tradeReady=true,tradeConfirm=true,tradeLog=true, -- §57 trade.client.lua (window, requests, log); the server checks everything
 	storyLamp=true,storyWarp=true,storyLeave=true,storyPuzzle=true, -- §53 Journal › Story and story.client.lua (puzzle panel, encounter strip); the server checks everything
 	tutorial=true, -- §43 coach cards (tutorial.client.lua): dismiss / next / skip / replay / tips (sent by UI.tutorialSend: no queue / gap)

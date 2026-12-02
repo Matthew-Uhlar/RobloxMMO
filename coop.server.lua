@@ -944,6 +944,9 @@ action.OnServerInvoke=function(player,verb,arg,extra)
 	lastRequest[player]=now+READ_GATE
 	local profile=eligibility(player,false)
 	if not profile then return {loading=true,message="Waiting for your journal."} end
+	-- §58 QC L2: no homestead changes from inside the Sky Colosseum (reads still answer).
+	local okDuel,duel=pcall(function() return player:GetAttribute("DuelArena") end)
+	if verb~="state" and okDuel and type(duel)=="string" and duel~="" then return {busy=true,message="Not from inside the Colosseum."} end
 	busy[player]=true
 	local ok,state=pcall(function()
 		recover(player,profile)

@@ -2,9 +2,9 @@
   "format": 1,
   "metersPerStud": 0.28,
   "axes": "Right-handed +Y up; source X/Z and local origin preserved (no rotation/reflection).",
-  "glbSha256": "3c1ca3dcc80d6b41e7fc443444eec345cf0d64e4ab6c664de85a6600f7e6dc50",
+  "glbSha256": "ae435c12f1bbead830dcd4662f08cd1c31749e89e613fc8d192d71e89068a73e",
   "materials": 57,
-  "triangles": 493179,
+  "triangles": 499035,
   "models": [
     {
       "name": "AetherCrystal",
@@ -1215,6 +1215,98 @@
         "Shade11": 1992,
         "Shade15": 1088,
         "Shade2": 640
+      }
+    },
+    {
+      "name": "ColosseumFloor",
+      "source": "ColosseumFloor.obj",
+      "sourceSha256": "0fa29ac924b33cff6f7cdb3713a21caf3736ffa1d830a4a498095b0cc8f86f15",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 914,
+      "triangles": 1776,
+      "boundsStuds": {
+        "min": [
+          -40,
+          -2,
+          -40
+        ],
+        "max": [
+          40,
+          2.1,
+          40
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 112,
+        "Shade15": 112,
+        "Shade16": 72,
+        "Shade19": 224,
+        "Shade20": 224,
+        "Shade21": 224,
+        "Shade23": 416,
+        "Shade29": 168,
+        "Shade33": 224
+      }
+    },
+    {
+      "name": "ColosseumPillars",
+      "source": "ColosseumPillars.obj",
+      "sourceSha256": "fd9f0f00ba6cc2afd08f5ae9865a44639cd23ba4d04b16d11faa49e48ad61683",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 1168,
+      "triangles": 2256,
+      "boundsStuds": {
+        "min": [
+          -49.542,
+          3,
+          -49.542
+        ],
+        "max": [
+          49.542,
+          25,
+          49.542
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 464,
+        "Shade16": 96,
+        "Shade20": 272,
+        "Shade23": 656,
+        "Shade24": 384,
+        "Shade33": 384
+      }
+    },
+    {
+      "name": "ColosseumStands",
+      "source": "ColosseumStands.obj",
+      "sourceSha256": "0c3561fe748b05c426d4979ea700119767649479b694dcadbd379a59bf9b4316",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 914,
+      "triangles": 1824,
+      "boundsStuds": {
+        "min": [
+          -74,
+          -37,
+          -74
+        ],
+        "max": [
+          74,
+          19,
+          74
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 96,
+        "Shade15": 192,
+        "Shade19": 288,
+        "Shade20": 192,
+        "Shade21": 384,
+        "Shade23": 288,
+        "Shade29": 96,
+        "Shade33": 288
       }
     },
     {
