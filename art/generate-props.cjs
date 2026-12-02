@@ -81,13 +81,18 @@ function rotation([rx,ry,rz]) {
 // extent). Checked for every organic primitive; reported by tools and the build.
 const FAIR_TOLERANCE = .02, fairReport = [];
 const boundsOf = pts => { const k = pts[0].length, lo = Array(k).fill(Infinity), hi = Array(k).fill(-Infinity); for (const p of pts) for (let q = 0; q < k; q++) { lo[q] = Math.min(lo[q], p[q]); hi[q] = Math.max(hi[q], p[q]); } return [lo, hi]; };
+// §56 QC L4: measured per axis against that axis's own extent, floored at 10 %
+// of the largest extent (and 1 cm) so a flat axis does not divide by ~0.
 function fairGrowth(before, after) {
   const [l0, h0] = boundsOf(before), [l1, h1] = boundsOf(after);
-  const extent = Math.max(1e-6, ...h0.map((x, q) => x - l0[q]));
+  const big = Math.max(1e-6, ...h0.map((x, q) => x - l0[q]));
   let worst = 0;
-  for (let q = 0; q < l0.length; q++) worst = Math.max(worst, l0[q] - l1[q], h1[q] - h0[q]);
-  return worst / extent;
+  for (let q = 0; q < l0.length; q++) worst = Math.max(worst, Math.max(l0[q] - l1[q], h1[q] - h0[q]) / Math.max(h0[q] - l0[q], .1 * big, .01));
+  return worst;
 }
+// QC L4 self-test: a thin axis is judged against its own extent (2 mm on a 2 cm
+// axis is 10 %, not 0.2 % of the shape).
+if (fairGrowth([[0, 0], [1, .1]], [[0, 0], [1, .12]]) < .15) throw new Error('fairGrowth must measure each axis against its own extent');
 function shape(name, build, store = shapes, precision = 10000, organic = false) {
   const vertices=[], faces=[];
   let fairMax=0;

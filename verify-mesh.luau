@@ -1647,6 +1647,13 @@ check(farLods >= 32, "organic world far LODs held to the far bar (" .. farLods .
 check(World.shapes.CliffPiece.tris <= 2500 and World.shapes.TilledSoil.tris <= 1000 and World.shapes.FlowerPatch.tris <= 3000
 	and World.shapes.CropBloom.tris <= 3000 and World.shapes.CropGlowcap.tris <= 3000 and World.shapes.PalmTree.tris <= 4000 and World.shapes.AetherheartTree.tris <= 4000,
 	"§55 QC H2: the heaviest organic shapes are lightened")
+-- §56 QC L3: the floating reef and wreck stand on y = 0 of their frame (box min
+-- y >= 0, within 0.1), so their fit box is their whole mesh, near and far.
+for _, name in ipairs({"SkyReef", "SkyReefFar", "SkyWreck", "SkyWreckFar"}) do
+	local data = World.shapes[name]
+	check(data.box[1][2] >= 0, name .. " box starts at or above y = 0 (" .. data.box[1][2] .. ")")
+	if data.lod ~= "far" then check(data.box[1][2] <= 0.1 and data.fit[1][2] == data.box[1][2], name .. " stands on y = 0 and its fit is the whole mesh") end
+end
 print(string.format("§54 mesh QA: per-vertex colour on %d shapes (worst in-family step %.3f); %d terrain shapes strict; %d hulls at real scale; %d organic shapes held to the baseline (%d meet the strict bar).",
 	colourShapes, worstDL, terrainStrict, hullShapes, ratchet, meeting))
 

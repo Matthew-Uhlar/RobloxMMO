@@ -415,6 +415,30 @@ local phoneLimit = tonumber(string.match(forgeSource, "templates = 24, templateT
 ok(desktopLimit and phoneLimit, "forge limits found")
 ok(worst.desktop * R.cap(false) <= desktopLimit * 0.55, "desktop: " .. R.cap(false) .. " worst rigs (" .. worst.desktop .. ") use <= 55% of the forge budget")
 ok(worst.phone * R.cap(true) <= phoneLimit * 0.75, "phones: " .. R.cap(true) .. " worst rigs (" .. worst.phone .. ") use <= 75% of the forge budget")
+-- §56 QC M3: a world boss and a lair / raid boss on screen together fit the
+-- forge's creature reserve (placed triangles world props may never take).
+do
+	local reservePhone = tonumber(string.match(forgeSource, "placedTriangles = %d+, failures = %d+,[^\n]*\n%s*creatureReserve = (%d+)"))
+	local reserveDesktop = tonumber(string.match(forgeSource, "creatureReserve = (%d+), %-%- §55 QC H1"))
+	ok(reservePhone and reserveDesktop, "[M3] forge creature reserves found")
+	local function worst(tier, mobile, onlyWorld)
+		local w = 0
+		for kind, rigDef in pairs(Cat.rigs) do
+			if not onlyWorld or worldBodies[kind] then
+				local total = tris(rigDef.core)
+				for _, seg in ipairs(rigDef.segs) do total += tris(seg.shape) end
+				for _, o in ipairs(R.overlays(tier, mobile)) do total += tris(R.OVERLAY_SHAPES[o]) * (if o == "pauldron" then 2 else 1) end
+				w = math.max(w, total)
+			end
+		end
+		return w
+	end
+	local phone = worst("world", true, true) + worst("boss", true, false)
+	local desktop = worst("world", false, true) + worst("boss", false, false)
+	ok(phone <= (reservePhone or 0), "[M3] phones: worst world rig + worst boss rig " .. phone .. " <= creature reserve " .. tostring(reservePhone))
+	ok(desktop <= (reserveDesktop or 0), "[M3] desktop: worst world rig + worst boss rig " .. desktop .. " <= creature reserve " .. tostring(reserveDesktop))
+	print(string.format("[M3] creature reserve: phone %d / %d, desktop %d / %d", phone, reservePhone or -1, desktop, reserveDesktop or -1))
+end
 ok(R.cap(true) < R.cap(false), "phones draw fewer rigs")
 ok(R.TEMPLATE_CAP.phone < R.TEMPLATE_CAP.desktop, "phones keep fewer creature templates")
 eq(tonumber(string.match(forgeSource, "local CREATURE_TEMPLATE_CAP = if mobile then (%d+)")), R.TEMPLATE_CAP.phone, "forge phone creature cap matches the rules")

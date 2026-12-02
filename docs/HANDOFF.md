@@ -234,3 +234,4 @@ Art team, on top of the §55 QC fix round (not yet published; PR #15 still open)
 - **Cliff walls:** noise-warped strata (seamless around the rim), ochre stratum, rounded ledges with lit / mossy tops, 2-8 crystal cracks per island with Neon region crystals (cliff-class dressing). Tests in verify-environment.
 - Previews regenerated and viewed (creatures-*.png, organic-legacy-five.png, environment-cliff-cracks.png, environment-cliff-strata.png).
 - Needs a Studio pass: creature silhouettes after simplification, Neon crack crystals, strata contrast on dark stone, phone frame rate.
+- **§56 QC fix round (2026-12-02):** all findings fixed (M1 crack crystals per-tier wall seat, M2 crystals-only Neon `CrackCrystal`, M3 creature reserve asserted (phone 22.9k / 25k), L1-L6). See contract §56 "QC fix round". Ready to publish §55 + §56 with the owner's go-ahead.

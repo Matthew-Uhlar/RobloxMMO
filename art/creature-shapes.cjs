@@ -199,7 +199,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     kit.tube([[0, 0, 0], [.04, -.12, -.03], [.05, -.25, -.07], [.03, -.4, -.11], [.05, -.55, -.1], [.08, -.7, -.07], [.05, -.82, -.03], [.02, -.92, 0]], [.1, .095, .088, .078, .068, .056, .045, .035],
       { n: 18, capStart: false, capEnd: false, color: bands(TD, TD, T) });
     for (const t of [.25, .5, .75]) tooth(kit, [.05, -t * 1.05, -.06], [.17, -t * 1.05 + .05, -.13], .032, C.BONE);
-    blade(kit, { pos: [.02, -.88, 0], rot: [0, 0, PI], len: .4, w: .26, th: .03, camber: .04, k: 6, turn: FINE, cols: [T, TL] });
+    blade(kit, { pos: [.02, -.88, 0], rot: [0, 0, PI], len: .4, w: .26, th: .03, camber: .012, k: 6, turn: FINE, cols: [T, TL] });
   });
   // Bushy tail (fur): fluffy tapered lathe, tufted bands and a pale tip.
   creature('FurTail', { smooth: ORG, tint: 'C98D4F', kind: 'limb' }, kit => {
@@ -445,7 +445,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
       kit.tube(pts, .05, { n: 16, color: C.FLAME, capStart: false, capEnd: false, turn: FINE });
     }
     ell(kit, 0, -.08, -1.12, .66, .6, .58, [TD, TD, T], 2);
-    for (const s of [-1, 1]) horn(kit, [[s * .25, -.45, -1.5], [s * .28, -.6, -1.58], [s * .25, -.74, -1.6], [s * .15, -.82, -1.52]], .09, C.BONE);
+    for (const s of [-1, 1]) horn(kit, OK.curve([s * .25, -.45, -1.5], [s * .3, -.7, -1.62], [s * .15, -.82, -1.52], 5), .09, C.BONE);
     for (let i = 0; i < 5; i++) { const a = i * .5 - 1; tooth(kit, [Math.sin(a) * .88, 1.0, .1 + i * .2], [Math.sin(a) * 1.05, 1.35, .2 + i * .2], .08, C.HORN) }
     eyes(kit, .3, .1, -1.6, .12, C.FLAME);
   });

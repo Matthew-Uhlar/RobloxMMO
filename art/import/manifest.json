@@ -2,9 +2,9 @@
   "format": 1,
   "metersPerStud": 0.28,
   "axes": "Right-handed +Y up; source X/Z and local origin preserved (no rotation/reflection).",
-  "glbSha256": "91b48eef7caaa3a2e45d4c8e5aff0453f8c8572c142209c8ce7ca4a97e8e33d0",
+  "glbSha256": "3c1ca3dcc80d6b41e7fc443444eec345cf0d64e4ab6c664de85a6600f7e6dc50",
   "materials": 57,
-  "triangles": 491723,
+  "triangles": 493179,
   "models": [
     {
       "name": "AetherCrystal",
@@ -1357,6 +1357,32 @@
       }
     },
     {
+      "name": "CrackCrystal",
+      "source": "CrackCrystal.obj",
+      "sourceSha256": "9e1dc2dc25e04514b98e2756d5627e2cc15498556169ebd86d29580300ef9f56",
+      "materialSource": "AetherPalette.mtl",
+      "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
+      "vertices": 726,
+      "triangles": 1296,
+      "boundsStuds": {
+        "min": [
+          -0.973,
+          -1.748,
+          -1.16
+        ],
+        "max": [
+          0.908,
+          0.082,
+          0.249
+        ]
+      },
+      "trianglesByMaterial": {
+        "Shade11": 288,
+        "Shade15": 288,
+        "Shade16": 720
+      }
+    },
+    {
       "name": "Crane",
       "source": "Crane.obj",
       "sourceSha256": "daaa482f9b222270093c85d8e563c6e119637f16ab420541452181f5d6dd79fd",
@@ -1800,11 +1826,11 @@
     {
       "name": "CreatureMite",
       "source": "CreatureMite.obj",
-      "sourceSha256": "7e508975c83eb1cc443e5de70bd7ab4e03db2428784caf3fc9d35d43ebd61dd8",
+      "sourceSha256": "3d98a46eb43c024d613d45836ccca5a43a2196ae2811e32f0481988b8a2ac091",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 1272,
-      "triangles": 2176,
+      "vertices": 1240,
+      "triangles": 2112,
       "boundsStuds": {
         "min": [
           -1.25,
@@ -1823,7 +1849,7 @@
         "Shade16": 100,
         "Shade26": 416,
         "Shade29": 92,
-        "Shade40": 512,
+        "Shade40": 448,
         "Shade41": 160,
         "Shade43": 128
       }
@@ -2738,11 +2764,11 @@
     {
       "name": "DeadTree",
       "source": "DeadTree.obj",
-      "sourceSha256": "6f005f38b3d7c21c926fc7b34c4fdcf8b52d4a82ab5eec6168f14927fe297881",
+      "sourceSha256": "85f19990cdd96b27d3f25d51427deeef5125b9b8bd1decc98933b789d9e6fdd7",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 2013,
-      "triangles": 3840,
+      "vertices": 2045,
+      "triangles": 3904,
       "boundsStuds": {
         "min": [
           -1.378,
@@ -2758,7 +2784,7 @@
       "trianglesByMaterial": {
         "Shade11": 816,
         "Shade15": 528,
-        "Shade17": 2062,
+        "Shade17": 2126,
         "Shade18": 434
       }
     },
@@ -3564,11 +3590,11 @@
     {
       "name": "GlimmerbarkTree",
       "source": "GlimmerbarkTree.obj",
-      "sourceSha256": "ef14bef182ec3994e88cdd81c1632fae516b503f56561756858ceb9c171ca091",
+      "sourceSha256": "8628b5953ee8f4c7f3496adf683676ba626c03e34af3ce72e38c63592df2203d",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 1977,
-      "triangles": 3782,
+      "vertices": 1849,
+      "triangles": 3526,
       "boundsStuds": {
         "min": [
           -3.908,
@@ -3586,35 +3612,35 @@
         "Shade13": 95,
         "Shade16": 808,
         "Shade17": 162,
-        "Shade33": 1332
+        "Shade33": 1076
       }
     },
     {
       "name": "GlimmerbarkTreeFar",
       "source": "GlimmerbarkTreeFar.obj",
-      "sourceSha256": "c5e2f64f113cb29b2a41fa8cd8cfcba6394ef4b0b8ace70e4e1b05dd24b5b367",
+      "sourceSha256": "1875011c419c2c107fe13c1968487889577ca3b2fa2b50c33826698b81a7ed27",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 373,
-      "triangles": 720,
+      "vertices": 551,
+      "triangles": 1008,
       "boundsStuds": {
         "min": [
-          -2.294,
+          -4.006,
           -0.4,
-          -2.439
+          -1.914
         ],
         "max": [
-          3.535,
+          4.02,
           13.3,
-          2.805
+          3.49
         ]
       },
       "trianglesByMaterial": {
-        "Shade11": 274,
-        "Shade13": 16,
-        "Shade16": 158,
+        "Shade11": 421,
+        "Shade13": 15,
+        "Shade16": 236,
         "Shade17": 32,
-        "Shade33": 240
+        "Shade33": 304
       }
     },
     {
@@ -3980,11 +4006,11 @@
     {
       "name": "HatGoggles",
       "source": "HatGoggles.obj",
-      "sourceSha256": "9d6742ab0c94ea6f0c5e15c81c71cd1ab6808794c9f4250d1d71935c6bdd981b",
+      "sourceSha256": "02aaaf5f83f262e866bf69d23b4b554414b355f4847b472670b8fb41711f7540",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 1826,
-      "triangles": 3564,
+      "vertices": 1794,
+      "triangles": 3500,
       "boundsStuds": {
         "min": [
           -0.73,
@@ -3998,7 +4024,7 @@
         ]
       },
       "trianglesByMaterial": {
-        "Shade23": 2020,
+        "Shade23": 1956,
         "Shade35": 520,
         "Shade39": 1024
       }
@@ -6084,11 +6110,11 @@
     {
       "name": "PropCrook",
       "source": "PropCrook.obj",
-      "sourceSha256": "5e6e30c19896f2ea7bd400ee0be032615f78f48769e9f4778e72b95c683d8f83",
+      "sourceSha256": "4390e1ab60910e0f3d0d6818160fb944845c79e036e88923c1ee4a854f8ba0c1",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 562,
-      "triangles": 1120,
+      "vertices": 594,
+      "triangles": 1184,
       "boundsStuds": {
         "min": [
           -0.07,
@@ -6098,11 +6124,11 @@
         "max": [
           0.07,
           2.65,
-          0.085
+          0.073
         ]
       },
       "trianglesByMaterial": {
-        "Shade11": 1120
+        "Shade11": 1184
       }
     },
     {
@@ -7462,7 +7488,7 @@
     {
       "name": "SkyReef",
       "source": "SkyReef.obj",
-      "sourceSha256": "72b05a3520a303cbf589de56c4d352e87a93d9e0679b0c97091ba400702ec352",
+      "sourceSha256": "cc5fd91708b584921426e97e1bce07b69f4e9138c1348f3d6808f8aacb4fd6c0",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
       "vertices": 1896,
@@ -7470,12 +7496,12 @@
       "boundsStuds": {
         "min": [
           -6.45,
-          1.002,
+          0.002,
           -5.475
         ],
         "max": [
           6.334,
-          10.455,
+          9.455,
           5.43
         ]
       },
@@ -7491,7 +7517,7 @@
     {
       "name": "SkyReefFar",
       "source": "SkyReefFar.obj",
-      "sourceSha256": "dfdccf587c1b44f7bf7cbcbf97013a8b86e8a8211ae4250e3a8006d3a93ea4bd",
+      "sourceSha256": "96b4f40f209e6c8b04f6db548917ad2bd06c63f2cd7cee9e5b0ddb3999b1896a",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
       "vertices": 519,
@@ -7499,12 +7525,12 @@
       "boundsStuds": {
         "min": [
           -6.432,
-          2.7,
+          1.7,
           -5.438
         ],
         "max": [
           6.359,
-          10.455,
+          9.455,
           5.41
         ]
       },
@@ -7519,26 +7545,26 @@
     {
       "name": "SkyWreck",
       "source": "SkyWreck.obj",
-      "sourceSha256": "1f47e3c5bb80810cd2d345bdf009718b81d3370c2cb072a1b37afa1657f1cb62",
+      "sourceSha256": "8719195a900975ea789d601d4c3871212ae916fafb5149da137e20f073c41c8a",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 1680,
-      "triangles": 3304,
+      "vertices": 1712,
+      "triangles": 3368,
       "boundsStuds": {
         "min": [
           -5.326,
-          -0.324,
+          0.026,
           -14.514
         ],
         "max": [
           3.569,
-          9.049,
+          9.406,
           8.76
         ]
       },
       "trianglesByMaterial": {
         "Shade17": 240,
-        "Shade18": 1132,
+        "Shade18": 1196,
         "Shade23": 224,
         "Shade28": 316,
         "Shade31": 1392
@@ -7547,26 +7573,26 @@
     {
       "name": "SkyWreckFar",
       "source": "SkyWreckFar.obj",
-      "sourceSha256": "edf67a5081dc3a7a48106e2d02f4b9053ea11ce316b78aeefb6d02ef483761ef",
+      "sourceSha256": "83ccc3d63e88d2f08378c4559cbfbe30f37df9e57b118d6be762998622041507",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 580,
-      "triangles": 1116,
+      "vertices": 612,
+      "triangles": 1180,
       "boundsStuds": {
         "min": [
           -5.313,
-          -0.24,
+          0.11,
           -14.514
         ],
         "max": [
           3.563,
-          9.049,
+          9.406,
           5.76
         ]
       },
       "trianglesByMaterial": {
         "Shade17": 64,
-        "Shade18": 524,
+        "Shade18": 588,
         "Shade31": 528
       }
     },
@@ -9148,7 +9174,7 @@
     {
       "name": "VineArm",
       "source": "VineArm.obj",
-      "sourceSha256": "0dc341186236df9dd89f38a7e5531e773c0d6cb16958ed9e3d28f444d4ca1cad",
+      "sourceSha256": "13b4886d4e240711e5e3f32dc81faf3359fbb44b77ba7d5ae64c031d75185f98",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
       "vertices": 508,

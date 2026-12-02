@@ -232,7 +232,7 @@ module.exports = ({ world, C, PI, hash }) => {
   // twigs and shelf fungus.
   organic('DeadTree', { smooth: 35, tint: 'B8A68A', kind: 'tree', maxScale: 2 }, kit => {
     trunk(kit, { h: 5.4, r0: .55, r1: .26, flare: .45, lobes: 4, seed: 1051, s: 2, top: false, bend: t => [.12 * Math.sin(t * PI * 1.5), .05 * Math.sin(t * PI)] });
-    const limbs = [[[.05, 4.4, 0], [.9, 5.7, .25], [1.6, 7.0, .4], [1.85, 7.7, .35]], [[0, 4.9, 0], [-.55, 6.2, -.2], [-.95, 7.4, -.3]], [[.05, 5.1, 0], [.25, 6.6, .1], [.1, 7.6, 0]], [[-.1, 3.3, 0], [-.8, 3.9, .1], [-1.2, 4.8, .15]]];
+    const limbs = [[[.05, 4.4, 0], [.9, 5.7, .25], [1.6, 7.0, .4], [1.85, 7.7, .35]], [[0, 4.9, 0], [-.55, 6.2, -.2], [-.95, 7.4, -.3]], [[.05, 5.1, 0], [.16, 5.85, .06], [.25, 6.6, .1], [.2, 7.15, .05], [.1, 7.6, 0]], [[-.1, 3.3, 0], [-.8, 3.9, .1], [-1.2, 4.8, .15]]];
     for (const l of limbs) limb(kit, l, .26, .07, C.BARK_DARK, { capEnd: true });
     for (const [p, q] of [[[1.25, 6.3, .3], [1.75, 6.5, -.2]], [[-.75, 6.8, -.25], [-1.2, 7.0, .2]], [[-1.0, 4.4, .1], [-1.35, 4.3, -.3]]]) limb(kit, [p, q], .09, .045, C.BARK_DARK, { capEnd: true });
     for (const [y, a] of [[1.6, .3], [2.4, 2.4], [3.1, 4.0]]) kit.group({ pos: [Math.cos(a) * .5, y, Math.sin(a) * .5], rot: [0, -a, 0] }, () =>
@@ -489,13 +489,16 @@ module.exports = ({ world, C, PI, hash }) => {
     trunk(kit, { h: 11.4, r0: .5, r1: .14, flare: .4, lobes: 4, seed: 41, s: 2, n: 22, bark: C.MARBLE, dark: C.BARK_DARK, bend: t => [.3 * Math.sin(t * PI * 1.4), .25 * Math.sin(t * PI * 1.1 + 1)] });
     glimBranches.forEach((br, b) => {
       const [dx, y, dz] = br, end = glimEnd(br, b), mid = [dx * 1.3, y + 1.1, dz * 1.3];
-      limb(kit, [[dx * .1, y - .3, dz * .1], mid, end], .18, .08, C.MARBLE, { turn: .3 });
+      limb(kit, OK.curve([dx * .1, y - .3, dz * .1], mid, end, 5), .18, .08, C.MARBLE, { turn: .3 });
       lump(kit, { pos: [end[0], end[1] + .35, end[2]], r: 1.3, hb: .95, ht: 1.15, sz: .95, seed: 50 + b, amp: .07, s: 2, steps: 4, n: 20, color: glimLeaves(50 + b) });
     });
     lump(kit, { pos: [0, 11.7, 0], r: 1.5, hb: .8, ht: 1.6, seed: 59, amp: .07, s: 2, steps: 4, color: glimLeaves(59) });
   }, kit => {
-    ftrunk(kit, { h: 11.4, r0: .5, r1: .14, s: 2, bark: C.MARBLE, dark: C.BARK_DARK });
-    flump(kit, { pos: [.6, 8.6, .2], r: 2.9, hb: 1.6, ht: 2.2, sz: .9, seed: 52, s: 2, color: glimLeaves(52) });
+    // The twisting trunk and a crown per side keep the near silhouette.
+    ftrunk(kit, { h: 11.4, r0: .5, r1: .14, s: 2, bark: C.MARBLE, dark: C.BARK_DARK, bend: t => [.3 * Math.sin(t * PI * 1.4), .25 * Math.sin(t * PI * 1.1 + 1)] });
+    for (const b of [0, 1]) { const br = glimBranches[b], end = glimEnd(br, b);
+      kit.tube([[br[0] * .1, br[1] - .3, br[2] * .1], end], [.17, .09], { n: 16, color: C.MARBLE, capStart: false, capEnd: false, turn: PI });
+      flump(kit, { pos: [end[0], end[1] + .35, end[2]], r: 1.4, hb: .95, ht: 1.15, sz: .95, seed: 50 + b, s: 2, color: glimLeaves(50 + b) }); }
     flump(kit, { pos: [0, 11.7, 0], r: 1.5, hb: .8, ht: 1.6, seed: 59, s: 2, color: glimLeaves(59) });
   });
   // Sunwheat: seven golden ears on slender, leaning stalks over the soil bed;
@@ -539,8 +542,8 @@ module.exports = ({ world, C, PI, hash }) => {
   });
   // Sky reef: a floating coral reef (lifted 5 studs: it stands on y = 0 of
   // its own frame) - a lumpy reef mass with two side mounds, branching coral
-  // stands on top, moss trailing beneath.
-  const REEF_Y = 5.8;
+  // stands on top, moss trailing beneath (lifted so its lowest moss tip is y = 0).
+  const REEF_Y = 4.8;
   const reefField = seed => (c, up) => { const f = fbm([c[0] * .5, c[1] * .5, c[2] * .5], 1, seed, 2); return up > .55 + .2 * f ? C.MOSS : up < -.35 ? C.STONE_DARK : f > .3 ? C.STONE_LIGHT : C.STONE; };
   const reefCoral = (kit, k, far) => {
     const a = k * 1.05 + .3, r = 2.6 + hash(k, 2, 64) * 1.8, x = Math.cos(a) * r, z = Math.sin(a) * r * .8, h = 1.4 + hash(k, 6, 65) * 1.4;
@@ -560,7 +563,7 @@ module.exports = ({ world, C, PI, hash }) => {
   });
   // Sky wreck: a broken skyship hull (lofted rounded sections, its stern
   // torn open), keel ribs around the break, a snapped mast with a torn sail,
-  // a bowsprit and a brass fitting. Listing .28 about Z, lifted .5 onto y = 0.
+  // a bowsprit and a brass fitting. Listing .28 about Z, lifted .85 so its box starts at y = 0.
   const hullSections = (N, far) => {
     const out = [];
     for (let s = 0; s <= N; s++) {
@@ -572,20 +575,21 @@ module.exports = ({ world, C, PI, hash }) => {
     }
     return out;
   };
-  const wreck = (kit, far) => kit.group({ pos: [0, .5, 0], rot: [0, 0, .28] }, () => {
+  const wreck = (kit, far) => kit.group({ pos: [0, .85, 0], rot: [0, 0, .28] }, () => {
     kit.loft(hullSections(far ? 6 : 14, far), { capStart: true, capEnd: true, capSteps: far ? 3 : 4, turn: far ? .7 : .24, color: (s, e) => s % 4 === 1 ? C.BARK_DARK : C.BARK });
     // Bare keel ribs reach past the torn stern.
     for (let k = 0; k < (far ? 1 : 2); k++) {
       const z = 5.6 + k * 3, w = 4.2 - k * .4, y0 = 4.2 - k * .6, y1 = 3.2 - k * .5, n = far ? 6 : 12;
       kit.tube(Array.from({ length: n + 1 }, (_, i) => { const a = PI * i / n; return [-w * Math.cos(a), y0 + (y1 - y0) * i / n - (y0 - .45) * Math.sin(a), z]; }), .16, { n: 16, color: C.PLANK, capSteps: far ? 2 : 3, turn: PI });
     }
-    limb(kit, [[0, 4.0, -2], [.4, 7.2, -1.4], [.9, 8.6, -1.0]], .36, .2, C.BARK, { capEnd: true, capSteps: 3, turn: far ? .8 : .3 });
+    limb(kit, OK.curve([0, 4.0, -2], [.3, 6.6, -1.5], [.9, 8.6, -1.0], 5), .52, .3, C.BARK, { capEnd: true, capSteps: 3, turn: far ? .8 : .3 });
     // The torn sail hangs from the broken yard: a thin cloth loft along X, its
     // drop shortening toward the torn end.
-    if (!far) kit.group({ pos: [.95, 8.35, -1.0], rot: [0, PI / 2, 0] }, () => kit.loft([0, 1, 2, 3].map(q => {
-      const t = q / 3, h = .5 - .3 * t;
-      return { z: -1.7 * t, points: OK.roundRect(h, .035, .035, { kArc: 4, kW: 2 }).map(([a, b]) => [b + .08 * Math.sin(PI * t), a - h]) };
-    }), { capStart: true, capEnd: true, capSteps: 2, turn: .8, color: () => C.CRIMSON }));
+    // A broad crimson sail hangs from the yard, its drop torn short at the far end.
+    if (!far) kit.group({ pos: [.7, 8.3, -1.05], rot: [0, PI / 2, 0] }, () => kit.loft([0, 1, 2, 3].map((q, _, all) => {
+      const t = q / (all.length - 1), h = 2.1 - 1.0 * t;
+      return { z: -3.6 * t, points: OK.roundRect(h, .06, .06, { kArc: 4, kW: 2 }).map(([a, b]) => [b + .3 * Math.sin(PI * t), a - h]) };
+    }), { capStart: true, capEnd: true, capSteps: 2, turn: PI, color: () => C.CRIMSON }));
     limb(kit, [[0, 4.6, -11.5], [0, 5.0, -13], [0, 5.4, -14.5]], .2, .08, C.PLANK, { capEnd: true, capSteps: 3, turn: .8 });
     if (!far) for (const [x, y, z, r] of [[-2.4, 4.6, -6, .4]]) kit.group({ pos: [x, y, z] }, () => lat(kit, OK.ellipsoid(r, 0, r * .75, r * .75, 4), { n: 16, color: () => C.BRASS }));
   });

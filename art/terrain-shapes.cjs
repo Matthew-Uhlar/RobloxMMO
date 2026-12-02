@@ -354,6 +354,17 @@ module.exports = ({ terrain, C, PI, hash }) => {
     }
   });
 
+  // §56 QC M2: crack crystals - crystals only (no stone backing): a fan of six
+  // soft crystal points growing out of a crack in the forged wall (origin on
+  // the wall, the fan hangs -Y and leans out along -Z). terrain.client.lua
+  // makes only this shape Neon, so cracks read apart from CrystalVein dressing.
+  terrain('CrackCrystal', { smooth: 60, tint: '9DF3D7', kind: 'cliff', maxScale: 1.4 }, kit => {
+    for (let k = 0; k < 6; k++) {
+      const x = (k - 2.5) * .32 + (rnd(k, 1, 1952) - .5) * .12, y = -.3 - k % 3 * .55 - rnd(k, 2, 1952) * .3, len = .7 + rnd(k, 3, 1952) * .8, r = .13 + rnd(k, 4, 1952) * .07;
+      kit.group({ pos: [x, y, .05], rot: [-PI / 2 + .35 + (rnd(k, 5, 1952) - .5) * .5, 0, (k - 2.5) * .18] }, () => point(kit, len, r, 1953 + k));
+    }
+  });
+
   // -------------------------------------------------------------------------
   // Satellite rocks: a rounded top on a strata keel tapering into a spire.
   // -------------------------------------------------------------------------

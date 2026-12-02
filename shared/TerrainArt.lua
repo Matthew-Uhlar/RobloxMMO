@@ -572,7 +572,12 @@ for k = 0, 15 do
 	if t < 0.45 then T.GRASS_LEVELS += 1 end
 end
 T.LIP[1][1] = 0.1
-function T.wallRadiusAt(desc, angle: number, y: number): number
+-- §56 QC M1: the strata course is derived from the island and the tier's wall
+-- levels alone (never from state left behind by the last T.hull build).
+function T.wallCourse(desc, levels: number?): number
+	return math.max(4.5, 6 * (desc.drop + desc.wall - 1.7) / (levels or T.Budgets.High.hullLevels))
+end
+function T.wallRadiusAt(desc, angle: number, y: number, levels: number?): number
 	-- y: studs below the top (negative); the strata wall below the soil band.
 	local s = desc.seed or seedOf(desc.name)
 	local R = desc.radius
@@ -582,12 +587,12 @@ function T.wallRadiusAt(desc, angle: number, y: number): number
 	-- Strata courses in absolute studs, never finer than six wall levels (smooth
 	-- shading); along the rim the noise stays >= 4 segments long (no zigzag). The
 	-- relief fades in under the soil band so the wall leaves the lip smoothly.
-	local course = math.max(4.5, desc._course or 4.5)
+	local course = T.wallCourse(desc, levels)
 	local fade = smoothstep(0, 1.8, -y - 1.7)
 	local ledge = 0.22 * math.sin(2 * math.pi * (-y - 1.7) / course + 1.3 * noise(arc, 0, 1 / 40, s + 21))
 	local rough = 0.12 * noise(arc, -y, 1 / 32, s + 22)
 	local tuck = -0.06 * R * smoothstep(0.75, 1, t)
-	return R + T.LIP[#T.LIP][1] + fade * (ledge * (1 - t * 0.4) + rough + T.shelfAt(desc, arc, y)) + tuck
+	return R + T.LIP[#T.LIP][1] + fade * (ledge * (1 - t * 0.4) + rough + T.shelfAt(desc, arc, y, levels)) + tuck
 end
 -- §56 ledges: every second strata course juts out as a rounded shelf (up to
 -- 0.4 studs proud, a soft gaussian ~1.3 studs tall so the shading stays
@@ -602,9 +607,9 @@ function T.strataU(desc, arc: number, y: number): number
 	local px, pz = math.cos(a) * desc.radius, math.sin(a) * desc.radius
 	return (-y - 1.7) + 1.4 * noise(px, pz, 1 / 46, s + 31) + 0.5 * noise(px + 2.3 * y, pz - 1.9 * y, 1 / 19, s + 32)
 end
-function T.shelfAt(desc, arc: number, y: number): number
+function T.shelfAt(desc, arc: number, y: number, levels: number?): number
 	local s = desc.seed or seedOf(desc.name)
-	local period = 2 * math.max(4.5, desc._course or 4.5)
+	local period = 2 * T.wallCourse(desc, levels)
 	local u = T.strataU(desc, arc, y)
 	local v = (u / period) % 1
 	local d = math.min(math.abs(v - 0.2), math.abs(v - 1.2)) * period
@@ -614,9 +619,46 @@ function T.shelfAt(desc, arc: number, y: number): number
 	return 0.4 * math.exp(-(d / 1.3) ^ 2) * run * depthFade * smoothstep(0.6, 2.6, -y - 1.7)
 end
 -- §56 crystal cracks: a few deep cracks run down each forged wall, region
--- crystals glowing out of them (terrain.client.lua places a Neon CrystalVein
+-- crystals glowing out of them (terrain.client.lua places a Neon CrackCrystal
 -- clone in each; T.hull darkens the crack and lights its rim). Deterministic:
--- about one per 40 studs of rim (2-8), never above a dock or bridge landing.
+-- about one per 40 studs of rim (2-8), never within T.crackClear of a path,
+-- dock or bridge landing.
+-- The darkened band of a crack: two wall segments either side (per tier).
+function T.crackWidth(desc, seg: number): number
+	local segments = T.hullGrid(desc.radius, seg, 1)
+	return 2 * 2 * math.pi * (desc.radius + 0.5) / segments
+end
+-- §56 QC L1: a crack keeps 2x its widest darkened band (any tier with a forged
+-- wall) from every path, dock and bridge landing.
+function T.crackClear(desc): number
+	local w = 0
+	for _, key in ipairs(T.TIER_ORDER) do
+		local b = T.Budgets[key]
+		if b.grounds > 0 then w = math.max(w, T.crackWidth(desc, b.hullSeg)) end
+	end
+	return 2 * w
+end
+-- Exact XZ distance to the nearest path footprint (no index reach cap).
+function T.pathDistance(desc, x: number, z: number): number
+	local best = math.huge
+	for _, o in ipairs(desc.obstacles) do
+		if o.kind == "path" then
+			local d = distanceTo(o, x, z)
+			if d < best then best = d end
+		end
+	end
+	return best
+end
+function T.crackClearAt(desc, angle: number): boolean
+	local R = desc.radius
+	return T.pathDistance(desc, desc.center[1] + math.cos(angle) * (R - 1), desc.center[3] + math.sin(angle) * (R - 1)) >= T.crackClear(desc)
+end
+-- §56 QC L2: after an obstacle is absorbed, is a planned cliff item still clear?
+function T.cliffStillClear(desc, item): boolean
+	if item.crack then return T.crackClearAt(desc, item.angle) end
+	local R = desc.radius
+	return T.clearance(desc, desc.center[1] + math.cos(item.angle) * (R - 1), desc.center[3] + math.sin(item.angle) * (R - 1), PATHS) > 4
+end
 function T.cracks(desc)
 	if desc._cracks then return desc._cracks end
 	local s = desc.seed or seedOf(desc.name)
@@ -627,8 +669,7 @@ function T.cracks(desc)
 	local n = math.clamp(math.floor(2 * math.pi * R / 40), 2, 8)
 	for k = 0, n - 1 do
 		local a = (k + 0.15 + hash(k, 1, s + 71) * 0.7) * 2 * math.pi / n
-		local cx, cz = desc.center[1], desc.center[3]
-		if T.clearance(desc, cx + math.cos(a) * (R - 1), cz + math.sin(a) * (R - 1), PATHS) > 6 then
+		if T.crackClearAt(desc, a) then
 			table.insert(list, {angle = a, y = -(1.7 + (depth - 1.7) * (0.3 + 0.35 * hash(k, 2, s + 71))), length = (depth - 1.7) * (0.25 + 0.2 * hash(k, 3, s + 71))})
 		end
 	end
@@ -666,7 +707,6 @@ function T.hull(desc, seg: number, levels: number, yield: (() -> ())?)
 	local s = desc.seed or seedOf(desc.name)
 	desc.seed = s
 	local depth = desc.drop + desc.wall
-	desc._course = 6 * (depth - 1.7) / levels
 	local stone = desc.stone
 	local light, darkStone = mix(stone, {1, 1, 1}, 0.18), mix(stone, {0, 0, 0}, 0.3)
 	local grass = mix(desc.ground, {0, 0, 0}, 0.12)
@@ -676,7 +716,7 @@ function T.hull(desc, seg: number, levels: number, yield: (() -> ())?)
 	local warm = mix(stone, hex(art.dirt), 0.45)
 	local ledgeTop = if desc.bare then mix(stone, {1, 1, 1}, 0.28) else mix(stone, desc.ground, 0.45)
 	local glow = hex(art.crack or "9DF3D7")
-	local crackWidth = 2 * 2 * math.pi * (R + 0.5) / segments
+	local crackWidth = T.crackWidth(desc, seg)
 	local pos, col, idx = {}, {}, {}
 	local count = 0
 	for row = 1, rows do
@@ -684,7 +724,7 @@ function T.hull(desc, seg: number, levels: number, yield: (() -> ())?)
 		local y = if lip then lip[2] + (if desc.bare then T.HEIGHT.bareLip - T.HEIGHT.lip else 0) else -1.7 - (depth - 1.7) * ((row - #T.LIP) / levels)
 		for j = 0, segments - 1 do
 			local a = j * 2 * math.pi / segments
-			local r = if lip then R + lip[1] + (if desc.bare or row == 1 then 0 else 0.06 * noise(a * R, 0, 1 / 30, s + 23)) else T.wallRadiusAt(desc, a, y)
+			local r = if lip then R + lip[1] + (if desc.bare or row == 1 then 0 else 0.06 * noise(a * R, 0, 1 / 30, s + 23)) else T.wallRadiusAt(desc, a, y, levels)
 			if row == 1 then r = R + 0.1 end -- meets the ground's rim ring exactly
 			pos[#pos + 1] = math.cos(a) * r; pos[#pos + 1] = y; pos[#pos + 1] = math.sin(a) * r
 			local c
@@ -699,12 +739,12 @@ function T.hull(desc, seg: number, levels: number, yield: (() -> ())?)
 				-- region crystal's light. Every term changes slowly per row and
 				-- per segment (the wall's colour-step check).
 				local u = T.strataU(desc, a * R, y)
-				local course = math.max(4.5, desc._course)
+				local course = T.wallCourse(desc, levels)
 				local band = math.sin(u * 2 * math.pi / course * 0.8 + 0.6 * noise(math.cos(a) * R + 1.7 * y, math.sin(a) * R, 1 / 60, s + 25))
 				c = if band > 0 then mix(stone, light, band * 0.6) else mix(stone, darkStone, -band * 0.5)
 				local ochre = math.sin(u * 2 * math.pi / (course * 2.6) + 1.1 + noise(math.cos(a) * R, math.sin(a) * R, 1 / 70, s + 26))
 				c = mix(c, warm, smoothstep(0.35, 1, ochre) * 0.25)
-				c = mix(c, ledgeTop, math.clamp(T.shelfAt(desc, a * R, y + 0.35) / 0.4, 0, 1) * 0.2)
+				c = mix(c, ledgeTop, math.clamp(T.shelfAt(desc, a * R, y + 0.35, levels) / 0.4, 0, 1) * 0.2)
 				c = mix(c, darkStone, smoothstep(0.7, 1, -y / depth) * 0.5)
 				local crack = T.crackAt(desc, a, y, crackWidth)
 				if crack > 0.01 then
@@ -852,13 +892,21 @@ function T.plan(desc)
 	end
 	-- §56 crystal cracks: a region crystal (Neon on the client) set high in each
 	-- crack of the forged wall; on the catalog hull it sits on the rim's wall.
+	-- §56 QC M1: seated at the wall's radius at the crystal's own height for
+	-- every tier's wall levels (the wall differs per tier; T.cliffPosition picks).
 	for k, c in ipairs(T.cracks(desc)) do
 		local a = c.angle
-		local nearR = T.wallRadiusAt(desc, a, c.y) + 0.05
+		local crackY = c.y + c.length * 0.25
+		local byLevels = {}
+		for _, key in ipairs(T.TIER_ORDER) do
+			local lv = T.Budgets[key].hullLevels
+			byLevels[lv] = T.wallRadiusAt(desc, a, crackY, lv) + 0.05
+		end
+		local nearR = byLevels[T.Budgets.High.hullLevels]
 		local farR = desc.foundationRadius * T.ATTACH.farScale + 0.05
-		add("cliff", {shape = "CrystalVein", tints = {art.crack or "9DF3D7"}, scale = {1.0, 1.3}}, cx + math.cos(a) * nearR, cz + math.sin(a) * nearR, hash(k, 4, s + 71),
-			{y = top + c.y + c.length * 0.25, flatY = math.max(top + c.y, top - desc.drop - desc.wall * 0.5), yaw = a, out = {math.cos(a), math.sin(a)}, angle = a,
-				nearR = nearR, farR = farR, crack = true})
+		add("cliff", {shape = "CrackCrystal", tints = {art.crack or "9DF3D7"}, scale = {1.0, 1.3}}, cx + math.cos(a) * nearR, cz + math.sin(a) * nearR, hash(k, 4, s + 71),
+			{y = top + crackY, flatY = math.max(top + c.y, top - desc.drop - desc.wall * 0.5), yaw = a, out = {math.cos(a), math.sin(a)}, angle = a,
+				nearR = nearR, farR = farR, nearRByLevels = byLevels, crack = true})
 	end
 	-- Satellite rocks: small islets drifting beside the island, below its rim.
 	local sats = math.clamp(math.floor(R / 22), 2, 6)
@@ -874,8 +922,9 @@ function T.plan(desc)
 	return items
 end
 -- Where a cliff item hangs: near the forged wall's soil band, else the catalog rim.
-function T.cliffPosition(item, nearHull: boolean): (number, number, number)
-	local r = if nearHull then item.nearR else item.farR
+-- `levels`: the drawing tier's wall levels (crack crystals follow that wall).
+function T.cliffPosition(item, nearHull: boolean, levels: number?): (number, number, number)
+	local r = if nearHull then (if item.nearRByLevels and levels and item.nearRByLevels[levels] then item.nearRByLevels[levels] else item.nearR) else item.farR
 	local cx, cz = item.x - item.out[1] * item.nearR, item.z - item.out[2] * item.nearR
 	return cx + item.out[1] * r, if nearHull then item.y else item.flatY, cz + item.out[2] * r
 end
