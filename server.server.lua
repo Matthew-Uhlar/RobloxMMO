@@ -213,6 +213,9 @@ local Feats={verbs={featClaim=true,featTeleport=true,featsSync=true},tpAt={}}
 local Contests={verbs={contestEnter=true,contestBuy=true,contestTitle=true,trophyBait=true,trophyClaim=true,trophyTitle=true}}
 -- Gathering Hearts (§46: Heart of the Deep, Rootheart, Loamheart); filled in by the Hearts block after the Gathering Feel section.
 local Hearts={verbs={heartPerk=true,heartRespec=true,heartAbility=true},next={},seq={}}
+-- Direct Trade (§57: secure two-player trade window, two-phase commit); filled in by the Direct Trade block after the IsleAction wiring.
+-- closing[player] (close() began) and shuttingDown (BindToClose began) refuse every new window, accept and commit (QC H1).
+local Trade={verbs={},closing={},shuttingDown=false,resolving={},busy={}}
 -- Runebinding (§49: shards, altars, pouches, combination runes, the Glyph Rift); filled in by the Runebinding block before perform().
 local Runebinding={verbs={runeAltar=true,rbIntro=true,rbGate=true,rbWaygate=true,rbTravel=true,rbCombo=true,pouchRepair=true,riftJoin=true,riftLeave=true,riftShape=true,riftCharge=true,riftBuy=true},gseq={}}
 -- Skysailing (§51: ship building, vessels, charting, cargo contracts, salvage, reef fishing, corsairs, crew); filled in by the Skysailing block before perform().
@@ -4691,24 +4694,30 @@ local function snapshot(player,message)
 		qol=QoL.state and QoL.state(player,p), -- §41: lectern, wardrobe, vault charter, tethers
 		hearts=Hearts.state and Hearts.state(p), -- §46: Heart of the Deep / Rootheart / Loamheart trees, currency, abilities
 		tutorial=Tutorial.state and Tutorial.state(player,p), -- §43 coach cards: {card, read, dots, next, tips, skipped, off, vet, done, owed, rewards}
+		trade=Trade.state and Trade.state(player,p), -- §57: requests, the trade window, pending escrow, log (on request)
 		systems=Systems.state and Systems.state(player,p)} -- §33: pinned guide, goals (ETA), XP rates, price checks, daily stock
 end
 -- Prayer & Thieving: drain-loop notices (prayer points ran out).
 Prayer.push=function(player,message) if player.Parent then update:FireClient(player,snapshot(player,message)) end end
-local function persist(player,release)
-	if preview[player] or not profiles[player] then return true end
+-- strict (§57 QC H1): a journal that is gone (closed / forgotten) or a Studio
+-- preview is a FAILED save, never a silent success (a two-phase trade must not
+-- treat a vanished journal as prepared).
+local function persist(player,release,strict)
+	if preview[player] or not profiles[player] then return not strict end
 	while saving[player] do task.wait(0.1) end
 	local p=profiles[player]
-	if not p then return true end
+	if not p then return not strict end
 	saving[player]=true
 	local owner=sessionOwner[player]
-	Workers.fleet(p)
-	-- Deep copy: every nested Depth table (pets, buffs, enchants...) is snapshotted.
-	local payload=deepCopy(p)
-	payload.workersClean=nil -- Workers depth: session-only sanitise marker
 	local owned=false
 	local committed
+	-- §57 QC L10: the fleet settle and the deep copy run inside the pcall, so a
+	-- failure there can never leave saving[player] stuck.
 	local ok=pcall(function()
+		Workers.fleet(p)
+		-- Deep copy: every nested Depth table (pets, buffs, enchants...) is snapshotted.
+		local payload=deepCopy(p)
+		payload.workersClean=nil -- Workers depth: session-only sanitise marker
 		committed=store:UpdateAsync("p"..player.UserId,function(old)
 			owned=old~=nil and old.owner==owner
 			if not owned then return nil end
@@ -4792,6 +4801,7 @@ local function migrate(profile)
 	if Contests.migrate then Contests.migrate(profile) end
 	if Tutorial.migrate then Tutorial.migrate(profile) end -- §43: p.tutorial (after §31 marks a veteran's skipped Path)
 	if Hearts.migrate then Hearts.migrate(profile) end -- §46: p.hearts (veteran tree XP seed once, perks / timers sanitised)
+	if Trade.migrate then Trade.migrate(profile) end -- §57: p.tradePending (escrowed half of a two-phase trade), p.tradeLog (last 50)
 	if QoL.migrate then QoL.migrate(profile) end -- §41: p.lectern, p.wardrobe, p.vault, pet.kin -- §39: p.contests, p.trophy, p.perkStats.contests
 end
 -- Clears every per-player table and ends this player's session slot.
@@ -4862,6 +4872,7 @@ function Sea.report(player,p,payload)
 end
 local function forget(player)
 	if Features.forget then Features.forget(player,profiles[player]) end -- §31: announcement ring, queue, renown cache
+	if Trade.forget then Trade.forget(player) end -- §57: requests, an open (uncommitted) window
 	if Systems.forget then Systems.forget(player) end -- §33: XP / goal samples, price checks, pinned-step cache
 	if Council.forget then Council.forget(player) end -- §36: (nothing per session since QC H1; kept as the hook)
 	if Contests.forget then Contests.forget(player) end
@@ -4976,6 +4987,7 @@ local function open(player)
 		end)
 	end
 	if profile.pending or profile.pricedPending or profile.econPending then task.defer(function() if resumeExchange then resumeExchange(player) end end) end
+	if profile.tradePending and Trade.resume then task.defer(Trade.resume,player) end -- §57: resolve an escrowed trade through its decision record
 	player.CharacterAdded:Connect(spawnCharacter)
 	if player.Character then task.spawn(spawnCharacter,player.Character) end
 	local refundNote=applySigilRefund and applySigilRefund(player,profile) -- Endgame: altar refunds owed while away
@@ -11126,7 +11138,9 @@ local function perform(player,verb,item,prompt)
 	end
 	local region=prompt and prompt:GetAttribute("IsleRegion")
 	if region and not regionAllowed(p,region) then return regionDenied(region) end
-	if Features.verbs[verb] then
+	if Trade.verbs[verb] and not prompt then
+		return Trade.action(player,p,verb,item) -- §57: direct player trade (request, window, two-step accept, two-phase commit, log)
+	elseif Features.verbs[verb] then
 		return Features.action(player,p,verb,item,prompt) -- §31: Wayfarer's Path talk, Resonance
 	elseif Council.verbs[verb] then
 		return Council.action(player,p,verb,item,prompt) -- §36: Isle Council ballot, view, clerk
@@ -11631,6 +11645,653 @@ action.OnServerInvoke=function(player,verb,item)
 	return snapshot(player,message)
 end
 action.Parent=ReplicatedStorage
+------------------------------------------------------------------------------
+-- >>> BEGIN Direct Trade (Trade team; docs/DEPTH-CONTRACT.md §57) >>>
+-- A secure two-player trade (rules: Data.Trade). Verbs (IsleAction, no prompt):
+--   tradeRequest <UserId>   ask a nearby player (both opted in, alive, out of combat,
+--                           not busy, not Ironman); a mutual request opens the window
+--   tradeAccept <UserId>    accept a pending request: opens the trade window
+--   tradeDecline <UserId>   decline it (the requester waits TR.DECLINE_COOLDOWN)
+--   tradeCancel             close the window (or withdraw your outgoing request)
+--   tradeOffer <id>:<n>     set how many of a satchel item you offer (0 removes it)
+--   tradeCoins <n>          set the purse coins you offer
+--   tradeReady <rev>        first accept of revision <rev> (after TR.ACCEPT_DELAY)
+--   tradeConfirm <rev>      second accept on the confirmation screen (after TR.CONFIRM_DELAY)
+--   tradeLog                the next snapshot carries the full trade log (last 50)
+-- Any edit on either side bumps the revision, clears both accepts and returns
+-- to the offer screen; an accept names the revision it saw, so a stale accept
+-- never counts. Sessions are session-only (never saved); nothing moves until
+-- the commit.
+--
+-- Commit (two-phase, crash- and rejoin-safe; see §57 for the walkthrough):
+--   0. Re-validate everything (presence, range, alive, combat, busy, leases,
+--      Ironman / journal mode, opt-in, ownership incl. equipped / bagged /
+--      upgraded last copies, untradeables, space, purse).
+--   1. PREPARE: debit both offers from both journals in one non-yielding step and
+--      write p.tradePending {id, partner, give, get} on each; save both
+--      journals under their leases (persist). Escrowed goods are out of both
+--      satchels, so a sell / Bazaar listing / second trade during the commit
+--      can never spend them.
+--   2. DECIDE: write the decision record trade_v1_<id> = {state = "commit"}
+--      with UpdateAsync, first writer wins (a record already there is kept).
+--      This one write is the commit point.
+--   3. APPLY: credit each journal its `get` (commit) or refund its `give`
+--      (abort), clear tradePending, log it, save both.
+-- Recovery (open, the 30 s loop and every trade verb): a journal holding
+-- tradePending resolves it through the same record, writing "abort" when none
+-- exists yet, so a trade that never reached step 2 can never commit later;
+-- applying is idempotent (the pending record is cleared in the same journal).
+------------------------------------------------------------------------------
+do
+	local TR=Data.Trade
+	for _,verb in ipairs({"tradeRequest","tradeAccept","tradeDecline","tradeCancel","tradeOffer","tradeCoins","tradeReady","tradeConfirm","tradeLog"}) do Trade.verbs[verb]=true end
+	Trade.sessions={}  -- [player] = session (both players point at the same table); session-only
+	Trade.requests={} -- [target] = {[from] = os.clock() expiry}
+	Trade.blocked={}   -- ["<fromUid>:<toUid>"] = os.clock() until which <from> may not ask <to>
+	Trade.buckets={}   -- [UserId] = {req = {tokens, at}, edit = {tokens, at}} (survive a rejoin)
+	-- Trade.busy[player] = true while a commit holds the journal; Trade.resolving[player]
+	-- while a pending record is resolved (close() waits for both; declared with Trade).
+	Trade.lastCommit={} -- [UserId] = os.clock() of the last commit (QC M1: survives a rejoin)
+	Trade.desk={tokens=TR.SERVER_COMMIT_BURST,at=os.clock()} -- per-server commit bucket (QC M1)
+	Trade.wantLog={}   -- [player] = true: the next snapshot carries the full log
+	Trade.seq=0
+	-- QC L5: the display name with the account @Name beside it whenever they differ.
+	local function nameOf(player)
+		local ok,display=pcall(function() return player.DisplayName end)
+		local name=tostring(player.Name or ("Traveller "..tostring(player.UserId)))
+		if ok and type(display)=="string" and display~="" and display~=name then
+			return string.sub(display,1,20).." (@"..string.sub(name,1,20)..")"
+		end
+		return string.sub(name,1,44)
+	end
+	local function rootPos(player)
+		local c=player.Character
+		local r=c and c:FindFirstChild("HumanoidRootPart")
+		return r and r.Position
+	end
+	local function alive(player)
+		local c=player.Character
+		local h=c and c:FindFirstChildOfClass("Humanoid")
+		return h~=nil and h.Health>0
+	end
+	local function near(a,b)
+		local pa,pb=rootPos(a),rootPos(b)
+		return pa~=nil and pb~=nil and (pa-pb).Magnitude<=TR.RANGE
+	end
+	local function bucket(player,kind)
+		local burst,rate=TR.EDIT_BURST,TR.EDIT_RATE
+		if kind=="req" then burst,rate=TR.REQUEST_BURST,TR.REQUEST_RATE end
+		local b=Trade.buckets[player.UserId] or {}
+		Trade.buckets[player.UserId]=b
+		local now=os.clock()
+		local t=b[kind] or {tokens=burst,at=now}
+		t.tokens=math.min(burst,t.tokens+(now-t.at)*rate); t.at=now
+		b[kind]=t
+		if t.tokens<1 then return false,math.max(1,math.ceil((1-t.tokens)/rate)) end
+		t.tokens-=1
+		return true
+	end
+	local function push(player,message)
+		if player.Parent and profiles[player] then update:FireClient(player,snapshot(player,message)) end
+	end
+	local function playerById(id)
+		for pl in pairs(profiles) do if pl.UserId==id and pl.Parent then return pl end end
+		return nil
+	end
+	local function other(s,player) return if s.a==player then s.b else s.a end
+	-- Why `player` cannot trade right now, or nil. self: "you" wording.
+	local function blocker(player,self)
+		local who=nameOf(player)
+		-- QC H1: a shutting-down server or a leaving journal never starts, accepts or commits a trade.
+		if Trade.shuttingDown then return "This island is closing: trading is paused." end
+		if Trade.closing[player] then return if self then "Your journal is closing." else who.." is leaving." end
+		local p=live(player)
+		if not p then return if self then "Waiting for journal sync." else who.." is not ready to trade." end
+		if preview[player] then return "Trading needs a saved journal (this is a practice session)." end
+		-- QC L4: the opt-in first, so a journal that does not trade reveals nothing else.
+		if not (type(p.settings)=="table" and p.settings[TR.SETTING]==true) then
+			return if self then "Turn on Trade requests in Settings first." else who.." is not accepting trades (Settings › Trade requests)."
+		end
+		if p.ironman or p.accountMode=="ironman" then return if self then "Ironman journals cannot trade with other players." else who.." keeps an Ironman journal and cannot trade." end
+		if p.accountMode~="standard" and not p.started then return if self then "Choose your journal mode first (the Wayfarer's Path)." else who.." has not chosen a journal mode yet." end
+		if not alive(player) then return if self then "You cannot trade while down." else who.." cannot trade right now." end
+		local hurt=QoL.hurtAt and QoL.hurtAt[player]
+		if hurt and os.clock()-hurt<TR.COMBAT_GRACE then return if self then "You are in combat. Catch your breath first." else who.." is in combat." end
+		local ok,busy=pcall(TR.busyAttr,function(k) return player:GetAttribute(k) end)
+		if not ok or busy then return if self then "Finish your current activity first (dungeon, raid, lair, minigame, voyage or course)." else who.." is busy with another activity." end
+		if p.tradePending then return if self then "Your last trade is still being finalised. Try again in a moment." else who.."'s last trade is still being finalised." end
+		-- QC M1: one commit per journal every TR.COMMIT_COOLDOWN seconds (by UserId, so a rejoin keeps it).
+		local last=Trade.lastCommit[player.UserId]
+		if last and os.clock()-last<TR.COMMIT_COOLDOWN then
+			local wait=math.ceil(TR.COMMIT_COOLDOWN-(os.clock()-last))
+			return if self then "You traded moments ago. Trade again in "..wait.."s." else who.." traded moments ago. Try again in "..wait.."s."
+		end
+		return nil
+	end
+	-- QC M1: the per-server commit bucket (every commit is up to five DataStore writes).
+	local function deskAllows()
+		local d=Trade.desk
+		local now=os.clock()
+		d.tokens=math.min(TR.SERVER_COMMIT_BURST,d.tokens+(now-d.at)*TR.SERVER_COMMIT_RATE); d.at=now
+		if d.tokens<1 then return false,math.max(1,math.ceil((1-d.tokens)/TR.SERVER_COMMIT_RATE)) end
+		d.tokens-=1
+		return true
+	end
+	-- Why `player` (journal p) cannot give offer o now, or nil (satchel and purse re-read).
+	local function offerProblem(p,o)
+		local n=0
+		for id,c in pairs(o.items) do
+			n+=1
+			local why=TR.itemRefusal(id)
+			if why then return why end
+			local def=Data.Items[id]
+			if table.find(p.accessoryBag,id) then return "Take "..def.name.." out of the accessory bag first." end
+			if isEquipped(p,id) then return "Unequip "..def.name.." before trading it." end
+			local keep=if Gear.upgraded(p,id) then 1 else 0
+			local have=(p.items[id] or 0)-keep
+			if c>have then
+				if keep>0 and (p.items[id] or 0)>=c then return def.name.." carries upgrades: only spare copies can be traded." end
+				return "only "..math.max(0,have).." "..def.name.." left in the satchel."
+			end
+		end
+		if n>TR.MAX_ITEMS then return "at most "..TR.MAX_ITEMS.." different items per side." end
+		if o.coins>p.coins then return "only "..p.coins.." coins left in the purse." end
+		return nil
+	end
+	-- Hard problems end the window: a player left, cannot trade, or walked away.
+	local function hardProblem(s)
+		for _,pl in ipairs({s.a,s.b}) do
+			if not pl.Parent or not profiles[pl] then return nameOf(pl).." left." end
+			local why=blocker(pl,false)
+			if why then return why end
+		end
+		if not near(s.a,s.b) then return "You moved too far apart (trades need "..TR.RANGE.." studs or less)." end
+		return nil
+	end
+	-- Soft problems refuse an accept (both accepts reset): offers, room, purses.
+	local function softProblem(s)
+		for _,pl in ipairs({s.a,s.b}) do
+			local why=offerProblem(profiles[pl],s.offers[pl])
+			if why then return nameOf(pl).."'s offer is no longer available: "..why end
+		end
+		for _,pl in ipairs({s.a,s.b}) do
+			local p,give,get=profiles[pl],s.offers[pl],s.offers[other(s,pl)]
+			local ok,why=TR.space(p.items,give.items,get.items)
+			if not ok then
+				return nameOf(pl)..(if why=="stack" then " cannot hold that many of one item." else " has no room in the satchel for that many different items ("..TR.SATCHEL_DISTINCT.." stacks).")
+			end
+			if p.coins-give.coins+get.coins>TR.MAX_PURSE then return nameOf(pl).."'s purse cannot hold that many coins." end
+		end
+		if TR.isEmpty(s.offers[s.a]) and TR.isEmpty(s.offers[s.b]) then return "Add something to the trade first." end
+		return nil
+	end
+	local function changed(s)
+		s.rev+=1
+		s.ready,s.confirmed={},{}
+		s.stage="offer"
+		s.changedAt=os.clock()
+		s.touchedAt=os.clock()
+	end
+	local function endSession(s,reason,by)
+		if s.closed then return end
+		s.closed=true
+		for _,pl in ipairs({s.a,s.b}) do
+			if Trade.sessions[pl]==s then Trade.sessions[pl]=nil end
+			if pl~=by and reason then push(pl,reason) end
+		end
+		Trade.blocked[s.a.UserId..":"..s.b.UserId]=os.clock()+TR.CANCEL_COOLDOWN
+		Trade.blocked[s.b.UserId..":"..s.a.UserId]=os.clock()+TR.CANCEL_COOLDOWN
+	end
+	local function openSession(a,b)
+		local now=os.clock()
+		local s={a=a,b=b,offers={[a]={items={},coins=0},[b]={items={},coins=0}},ready={},confirmed={},stage="offer",rev=1,changedAt=now,touchedAt=now}
+		Trade.sessions[a],Trade.sessions[b]=s,s
+		for _,pair in ipairs({{a,b},{b,a}}) do
+			local box=Trade.requests[pair[1]]
+			if box then box[pair[2]]=nil end
+		end
+		return s
+	end
+	-- Unit price for the value estimate: the newest cached Bazaar / Auction
+	-- history (§33; never a read of its own), else the merchant value.
+	local function priceOf(id)
+		local PR=Data.Systems and Data.Systems.Prices
+		if PR then
+			local okKey,key,kind=pcall(PR.keyFor,id)
+			local entry=okKey and key and browseCache[key]
+			if entry and type(entry.book)=="table" then
+				local hist=entry.book.history
+				local list=if kind=="bazaar" then hist else (type(hist)=="table" and hist[id] or nil)
+				if type(list)=="table" then
+					local ok,s=pcall(PR.summary,list,os.time(),id)
+					if ok and type(s)=="table" and (s.avg24 or s.avg7 or s.last) then return s.avg24 or s.avg7 or s.last,kind end
+				end
+			end
+		end
+		return TR.merchantPrice(id),"merchant"
+	end
+	Trade.priceOf=priceOf
+	------------------------------------------------------------------------
+	-- Two-phase commit.
+	------------------------------------------------------------------------
+	local function debit(p,o)
+		for id,c in pairs(o.items) do
+			local left=(p.items[id] or 0)-c
+			p.items[id]=if left>0 then left else nil -- QC L2: no zero-count stacks left behind
+		end
+		p.coins-=o.coins
+	end
+	-- QC L3: credits are never clamped. Space and purse caps are checked at every
+	-- accept and right before the escrow; a recovery much later may push a
+	-- satchel past its order cap or a stack past TR.MAX_STACK rather than destroy goods.
+	local function credit(p,o)
+		for id,c in pairs(o.items) do p.items[id]=(p.items[id] or 0)+c end
+		p.coins+=o.coins
+	end
+	-- The decision record (first writer wins). Returns "commit" | "abort", or nil
+	-- when the store could not be reached (the caller retries later).
+	-- QC L8: the record holds no UserIds ({state, at}); who traded lives only in the two journals' logs.
+	local function decide(id,state)
+		local seen
+		local ok=pcall(function()
+			local stored=store:UpdateAsync(TR.KEY_PREFIX..id,function(old)
+				if type(old)=="table" and (old.state=="commit" or old.state=="abort") then seen=old.state; return old end
+				seen=state
+				return {state=state,at=os.time()}
+			end)
+			if type(stored)=="table" and (stored.state=="commit" or stored.state=="abort") then seen=stored.state end
+		end)
+		return if ok then seen else nil
+	end
+	Trade.decide=decide
+	-- Applies a decided pending record once (idempotent: the record is cleared here).
+	local function finish(p,rec,state,how)
+		if p.tradePending~=rec then return false end
+		credit(p,if state=="commit" then rec.get else rec.give)
+		p.tradePending=nil
+		if state=="commit" then
+			p.tradeLog=TR.pushLog(p.tradeLog,{id=rec.id,t=os.time(),with=rec.partner,name=rec.name,gave=rec.give,got=rec.get,how=how})
+		end
+		return true
+	end
+	local function newId()
+		Trade.seq+=1
+		local guid=string.gsub(tostring(HttpService:GenerateGUID(false)),"[^%w]","")
+		return string.sub(guid,1,32).."-"..Trade.seq
+	end
+	local function commit(s)
+		local a,b=s.a,s.b
+		local pa,pb=profiles[a],profiles[b]
+		local oa,ob=TR.cleanOffer(s.offers[a]),TR.cleanOffer(s.offers[b])
+		local id=newId()
+		s.stage="commit"
+		Trade.busy[a],Trade.busy[b]=true,true
+		-- 1. Prepare: escrow both sides in one non-yielding step, then save both.
+		debit(pa,oa); debit(pb,ob)
+		local ra={id=id,partner=b.UserId,name=nameOf(b),give=oa,get=ob,at=os.time()}
+		local rb={id=id,partner=a.UserId,name=nameOf(a),give=ob,get=oa,at=os.time()}
+		pa.tradePending,pb.tradePending=ra,rb
+		pa.started,pb.started=true,true
+		Trade.lastCommit[a.UserId],Trade.lastCommit[b.UserId]=os.clock(),os.clock()
+		-- QC H1: a journal that vanished or was replaced (closed, forgotten) is a FAILED
+		-- prepare: strict saves, and the same profile tables before and after each save.
+		local function same() return profiles[a]==pa and profiles[b]==pb end
+		local prepared=same() and persist(a,false,true) and same()
+		prepared=prepared and persist(b,false,true) and same()
+		-- 2. Decide (the commit point). A failed prepare aborts (best effort: a
+		--    missing record is read as abort by every recovery anyway).
+		local state
+		if prepared then
+			for _=1,3 do
+				state=decide(id,"commit")
+				if state then break end
+			end
+		else
+			state=decide(id,"abort") or "abort"
+		end
+		-- 3. Apply to both journals (or leave both escrowed when undecided).
+		if state then
+			finish(pa,ra,state,"trade")
+			finish(pb,rb,state,"trade")
+			-- QC M1: the apply saves are skipped for a leaving journal or a closing server
+			-- (close() saves it next; recovery covers a crash before that).
+			for _,pl in ipairs({a,b}) do
+				if not Trade.shuttingDown and not Trade.closing[pl] and profiles[pl]~=nil then persist(pl,false) end
+			end
+		end
+		Trade.busy[a],Trade.busy[b]=nil,nil
+		endSession(s,nil,nil)
+		Trade.blocked[a.UserId..":"..b.UserId]=nil
+		Trade.blocked[b.UserId..":"..a.UserId]=nil
+		return state,oa,ob
+	end
+	Trade.commit=commit
+	-- Resolves a journal's pending record through the decision record.
+	function Trade.resolve(player)
+		local p=profiles[player]
+		local rec=p and p.tradePending
+		if not rec or Trade.busy[player] or Trade.resolving[player] or preview[player] then return nil end
+		if not live(player) then return nil end
+		Trade.resolving[player]=true
+		local ok,state=pcall(decide,rec.id,"abort")
+		Trade.resolving[player]=nil
+		if not ok or not state or profiles[player]~=p or p.tradePending~=rec then return nil end
+		finish(p,rec,state,"recovered")
+		persist(player,false)
+		local text=if state=="commit" then "Your trade with "..rec.name.." completed: you received "..TR.describe(rec.get).."."
+			else "Your unfinished trade with "..rec.name.." was cancelled: "..TR.describe(rec.give).." returned."
+		return text
+	end
+	function Trade.resume(player)
+		local text=Trade.resolve(player)
+		if text then push(player,text) end
+	end
+	function Trade.migrate(p)
+		p.tradePending=TR.cleanPending(p.tradePending)
+		p.tradeLog=TR.cleanLog(p.tradeLog)
+	end
+	------------------------------------------------------------------------
+	-- Housekeeping: expiry, distance, idle windows, departures, shutdown.
+	------------------------------------------------------------------------
+	function Trade.tick()
+		local now=os.clock()
+		for target,box in pairs(Trade.requests) do
+			for from,expires in pairs(box) do if now>expires or not from.Parent then box[from]=nil end end
+			if not next(box) or not target.Parent then Trade.requests[target]=nil end
+		end
+		for key,untilAt in pairs(Trade.blocked) do if now>untilAt then Trade.blocked[key]=nil end end
+		-- QC L7: idle rate buckets (refilled long ago) and spent commit cooldowns are pruned.
+		for id,b in pairs(Trade.buckets) do
+			local newest=-math.huge
+			for _,t in pairs(b) do newest=math.max(newest,t.at) end
+			if now-newest>TR.BUCKET_TTL then Trade.buckets[id]=nil end
+		end
+		for id,at in pairs(Trade.lastCommit) do if now-at>=TR.COMMIT_COOLDOWN then Trade.lastCommit[id]=nil end end
+		local seen={}
+		for _,s in pairs(Trade.sessions) do
+			if not seen[s] and s.stage~="commit" then
+				seen[s]=true
+				local why=hardProblem(s)
+				if why then endSession(s,"Trade cancelled: "..why,nil)
+				elseif now-s.touchedAt>TR.IDLE then endSession(s,"Trade window closed (idle).",nil) end
+			end
+		end
+	end
+	function Trade.depart(player)
+		local s=Trade.sessions[player]
+		if s and s.stage~="commit" then endSession(s,"Trade cancelled: "..nameOf(player).." left.",player) end
+		Trade.requests[player]=nil
+		for _,box in pairs(Trade.requests) do box[player]=nil end
+	end
+	function Trade.forget(player)
+		Trade.requests[player]=nil
+		for _,box in pairs(Trade.requests) do box[player]=nil end
+		Trade.wantLog[player],Trade.resolving[player],Trade.closing[player]=nil,nil,nil
+		local s=Trade.sessions[player]
+		if s and s.stage~="commit" then endSession(s,"Trade cancelled: "..nameOf(player).." left.",player) end
+		if Trade.sessions[player] and Trade.sessions[player].stage~="commit" then Trade.sessions[player]=nil end
+	end
+	function Trade.drain()
+		local seen={}
+		for _,s in pairs(Trade.sessions) do
+			if not seen[s] and s.stage~="commit" then seen[s]=true; endSession(s,"Trade cancelled: the server is shutting down.",nil) end
+		end
+	end
+	------------------------------------------------------------------------
+	-- Snapshot (snapshot.trade).
+	------------------------------------------------------------------------
+	local function offerView(o)
+		local list={}
+		for id,n in pairs(o.items) do table.insert(list,{id=id,n=n}) end
+		table.sort(list,function(x,y) return x.id<y.id end)
+		local total,rows=TR.estimate(o,priceOf)
+		-- QC L6: a conservative value (each unit at min(market, merchant)) for the warning.
+		local safe=TR.estimate(o,function(id) local each=priceOf(id) return math.min(each,TR.merchantPrice(id)),"merchant" end)
+		return {items=list,coins=o.coins,value=total,safe=safe,rows=rows}
+	end
+	function Trade.state(player,p)
+		local now=os.clock()
+		local out={opted=type(p.settings)=="table" and p.settings[TR.SETTING]==true,pending=p.tradePending~=nil,
+			logCount=if type(p.tradeLog)=="table" then #p.tradeLog else 0,incoming={},outgoing={},range=TR.RANGE}
+		for from,expires in pairs(Trade.requests[player] or {}) do
+			if now<=expires and from.Parent then table.insert(out.incoming,{uid=from.UserId,name=nameOf(from),expiresIn=math.ceil(expires-now)}) end
+		end
+		for target,box in pairs(Trade.requests) do
+			local expires=box[player]
+			if expires and now<=expires then table.insert(out.outgoing,{uid=target.UserId,name=nameOf(target),expiresIn=math.ceil(expires-now)}) end
+		end
+		local s=Trade.sessions[player]
+		if s and not s.closed then
+			local them=other(s,player)
+			local mine,theirs=offerView(s.offers[player]),offerView(s.offers[them])
+			out.session={partner={uid=them.UserId,name=nameOf(them)},stage=s.stage,rev=s.rev,mine=mine,theirs=theirs,
+				ready={me=s.ready[player]==true,them=s.ready[them]==true},confirmed={me=s.confirmed[player]==true,them=s.confirmed[them]==true},
+				readyIn=math.max(0,math.ceil(s.changedAt+TR.ACCEPT_DELAY-now)),
+				confirmIn=if s.stage=="confirm" then math.max(0,math.ceil((s.confirmAt or now)+TR.CONFIRM_DELAY-now)) else nil,
+				lopsided=mine.value>=1000 and mine.value>=4*math.max(1,theirs.safe)}
+		end
+		if Trade.wantLog[player] then
+			Trade.wantLog[player]=nil
+			out.log=deepCopy(TR.cleanLog(p.tradeLog))
+		end
+		return out
+	end
+	------------------------------------------------------------------------
+	-- Verbs.
+	------------------------------------------------------------------------
+	local function startable(player,target)
+		if target==player then return "You cannot trade with yourself." end
+		local why=blocker(player,true) or blocker(target,false)
+		if why then return why end
+		if Trade.sessions[player] then return "You are already trading. Finish or cancel that trade first." end
+		if Trade.sessions[target] then return nameOf(target).." is already trading with someone." end
+		if not near(player,target) then return "Get closer to "..nameOf(target).." (within "..TR.RANGE.." studs) to trade." end
+		return nil
+	end
+	function Trade.action(player,p,verb,item)
+		-- A journal still holding an escrowed trade resolves it before anything else.
+		if p.tradePending and not Trade.busy[player] then
+			local text=Trade.resolve(player)
+			if p.tradePending then return "Your last trade is still being finalised. Try again in a moment." end
+			if text and verb~="tradeLog" then return text end
+		end
+		if verb=="tradeLog" then
+			Trade.wantLog[player]=true
+			return ""
+		end
+		if verb=="tradeRequest" or verb=="tradeAccept" or verb=="tradeDecline" then
+			local id=TR.whole(item,1,1e15)
+			local target=id and playerById(id)
+			if not target or not profiles[target] then return "That player is not on this island." end
+			local box=Trade.requests[player]
+			local asked=box and box[target]
+			if asked and os.clock()>asked then box[target]=nil; asked=nil end
+			if verb=="tradeDecline" then
+				if not asked then return "No trade request from "..nameOf(target).."." end
+				box[target]=nil
+				Trade.blocked[target.UserId..":"..player.UserId]=os.clock()+TR.DECLINE_COOLDOWN
+				push(target,nameOf(player).." declined your trade request.")
+				return "Declined "..nameOf(target).."'s trade request."
+			end
+			if verb=="tradeAccept" then
+				if not asked then return "That trade request has expired. Ask "..nameOf(target).." to send another." end
+				local why=startable(player,target)
+				if why then return why end
+				local allowed,wait=bucket(player,"req") -- QC M1: accepts share the request bucket
+				if not allowed then return "Too many trade requests. Try again in "..wait.."s." end
+				openSession(target,player)
+				push(target,nameOf(player).." accepted your trade request.")
+				return "Trading with "..nameOf(target)..". Add items and coins, then Accept."
+			end
+			-- tradeRequest
+			local blockedUntil=Trade.blocked[player.UserId..":"..target.UserId]
+			if blockedUntil and os.clock()<blockedUntil then
+				return "Wait "..math.ceil(blockedUntil-os.clock()).."s before asking "..nameOf(target).." again."
+			end
+			local why=startable(player,target)
+			if why then return why end
+			local tbox=Trade.requests[target]
+			if tbox and tbox[player] and os.clock()<=tbox[player] then return "Your request to "..nameOf(target).." is still waiting." end
+			local allowed,wait=bucket(player,"req")
+			if not allowed then return "Too many trade requests. Try again in "..wait.."s." end
+			if asked then -- they asked first: a mutual request opens the window (OSRS)
+				openSession(target,player)
+				push(target,nameOf(player).." accepted your trade request.")
+				return "Trading with "..nameOf(target)..". Add items and coins, then Accept."
+			end
+			tbox=tbox or {}
+			Trade.requests[target]=tbox
+			tbox[player]=os.clock()+TR.REQUEST_TTL
+			push(target,nameOf(player).." wants to trade with you.")
+			return "Trade request sent to "..nameOf(target).."."
+		end
+		local s=Trade.sessions[player]
+		if verb=="tradeCancel" then
+			if s then
+				if s.stage=="commit" then return "The trade is already completing." end
+				endSession(s,"Trade cancelled by "..nameOf(player)..".",player)
+				return "Trade cancelled."
+			end
+			local withdrawn=false
+			for target,box in pairs(Trade.requests) do
+				if box[player] then box[player]=nil; withdrawn=true; push(target,"") end
+			end
+			return if withdrawn then "Trade request withdrawn." else "You are not trading."
+		end
+		if not s or s.closed then return "You are not trading." end
+		if s.stage=="commit" then return "The trade is already completing." end
+		local them=other(s,player)
+		local hard=hardProblem(s)
+		if hard then endSession(s,"Trade cancelled: "..hard,player); return "Trade cancelled: "..hard end
+		s.touchedAt=os.clock()
+		if verb=="tradeOffer" or verb=="tradeCoins" then
+			local allowed,wait=bucket(player,"edit")
+			if not allowed then return "Slow down: try again in "..wait.."s." end
+			local mine=s.offers[player]
+			if verb=="tradeCoins" then
+				local n=TR.parseCoins(item)
+				if not n then return "Offer a whole number of coins (0 to "..TR.MAX_COINS..")." end
+				if n>p.coins then return "You only have "..p.coins.." coins in your purse." end
+				if n==mine.coins then return "" end
+				mine.coins=n
+			else
+				local id,n=TR.parseOffer(item)
+				if not id then return "Choose an item and how many to offer." end
+				local why=TR.itemRefusal(id)
+				if why then return why end
+				local def=Data.Items[id]
+				if n>0 then
+					if table.find(p.accessoryBag,id) then return "Take "..def.name.." out of the accessory bag first." end
+					if isEquipped(p,id) then return "Unequip "..def.name.." before trading it." end
+					local keep=if Gear.upgraded(p,id) then 1 else 0
+					local have=(p.items[id] or 0)-keep
+					if n>have then
+						if keep>0 and (p.items[id] or 0)>=n then return def.name.." carries upgrades: only spare copies can be traded." end
+						return "You only have "..math.max(0,have).." "..def.name.." to offer."
+					end
+					if not mine.items[id] and TR.distinct(mine.items)>=TR.MAX_ITEMS then return "At most "..TR.MAX_ITEMS.." different items per side." end
+				end
+				if (mine.items[id] or 0)==n then return "" end
+				mine.items[id]=if n>0 then n else nil
+			end
+			changed(s)
+			push(them,nameOf(player).." changed their offer. Both accepts were reset.")
+			return "Offer updated."
+		end
+		if verb=="tradeReady" or verb=="tradeConfirm" then
+			local rev=TR.parseRev(item)
+			if rev~=s.rev then return "The offer changed. Review it again before accepting." end
+			local soft=softProblem(s)
+			if soft then
+				changed(s)
+				push(them,soft)
+				return soft
+			end
+			local now=os.clock()
+			if verb=="tradeReady" then
+				if s.stage~="offer" then return "Confirm the trade on the confirmation screen." end
+				if now<s.changedAt+TR.ACCEPT_DELAY then return "The offer just changed. Check it, then accept in "..math.ceil(s.changedAt+TR.ACCEPT_DELAY-now).."s." end
+				s.ready[player]=true
+				if not s.ready[them] then
+					push(them,nameOf(player).." accepted the offer.")
+					return "Accepted. Waiting for "..nameOf(them).."."
+				end
+				s.stage="confirm"
+				s.confirmed={}
+				s.confirmAt=now
+				push(them,"Both accepted. Check the confirmation screen carefully.")
+				return "Both accepted. Check the confirmation screen carefully."
+			end
+			if s.stage~="confirm" then return "Both players must accept the offer first." end
+			if now<(s.confirmAt or now)+TR.CONFIRM_DELAY then return "Read the confirmation screen first: confirm in "..math.ceil(s.confirmAt+TR.CONFIRM_DELAY-now).."s." end
+			if s.confirmed[player] then return "Waiting for "..nameOf(them).." to confirm." end
+			if s.confirmed[them] then
+				local allowed,wait=deskAllows()
+				if not allowed then return "The trade desk is busy. Confirm again in "..wait.."s." end
+			end
+			s.confirmed[player]=true
+			if not s.confirmed[them] then
+				push(them,nameOf(player).." confirmed the trade.")
+				return "Confirmed. Waiting for "..nameOf(them).."."
+			end
+			local state,give,get
+			local okCommit,err=pcall(function() state,give,get=commit(s) end)
+			if not okCommit then
+				Trade.busy[s.a],Trade.busy[s.b]=nil,nil
+				endSession(s,nil,nil)
+				warn("Trade commit failed: "..tostring(err))
+				state=nil
+			end
+			local mineGive=if player==s.a then give else get
+			local mineGet=if player==s.a then get else give
+			if state=="commit" then
+				push(them,"Trade complete with "..nameOf(player)..": you gave "..TR.describe(mineGet).." and received "..TR.describe(mineGive)..".")
+				return "Trade complete with "..nameOf(them)..": you gave "..TR.describe(mineGive).." and received "..TR.describe(mineGet).."."
+			elseif state=="abort" then
+				push(them,"The trade could not be saved. Nothing changed hands.")
+				return "The trade could not be saved. Nothing changed hands."
+			end
+			push(them,"The trade is being finalised. Your items are safe; they will arrive or return shortly.")
+			return "The trade is being finalised. Your items are safe; they will arrive or return shortly."
+		end
+		return "Unknown trade action."
+	end
+	-- Server-only inspection (verify-trade; never replicated): counts, and the two save modes.
+	local debug=Instance.new("BindableFunction")
+	debug.Name="IsleTradeDebug"
+	debug.OnInvoke=function(op,player)
+		if op=="stats" then
+			local n,c,w=0,0,0
+			for _ in pairs(Trade.buckets) do n+=1 end
+			for _ in pairs(Trade.lastCommit) do c+=1 end
+			for _ in pairs(Trade.sessions) do w+=1 end
+			return {buckets=n,cooldowns=c,sessions=w,desk=Trade.desk.tokens}
+		elseif op=="strictSave" then
+			return persist(player,false,true)
+		elseif op=="looseSave" then
+			return persist(player,false)
+		end
+		return nil
+	end
+	debug.Parent=ServerStorage
+	-- Requests expire, windows close on distance / idle, and stuck pending
+	-- records retry (every 30 s) without any client action.
+	task.spawn(function()
+		local tick=0
+		while task.wait(1) do
+			pcall(Trade.tick)
+			tick+=1
+			if tick%30==0 then
+				for player,p in pairs(profiles) do
+					if p.tradePending and not Trade.busy[player] then task.spawn(Trade.resume,player) end
+				end
+			end
+		end
+	end)
+end
+-- <<< END Direct Trade <<<
+------------------------------------------------------------------------------
+
 ------------------------------------------------------------------------------
 -- >>> BEGIN Runebinding (Runebinding team; docs/DEPTH-CONTRACT.md §49) >>>
 -- Rules and data: Data.Runebinding (shared/GameData.lua). Verbs (IsleAction):
@@ -13815,9 +14476,15 @@ end)
 Players.PlayerAdded:Connect(open)
 for _,player in ipairs(Players:GetPlayers()) do task.spawn(open,player) end
 local function close(player)
+	-- §57 QC H1: from here on the journal is leaving: no new trade window, accept or commit.
+	Trade.closing[player]=true
 	-- Still loading: open() notices the departure, releases the lease and forgets.
 	if opening[player] then return end
 	while exchangeBusy[player] do task.wait(0.1) end
+	-- §57: an open trade window closes; a commit in flight (or a pending-trade
+	-- resolve) finishes first (both journals or neither).
+	if Trade.depart then pcall(Trade.depart,player) end
+	while Trade.busy[player] or Trade.resolving[player] do task.wait(0.1) end
 	-- Lairs: a disconnect dodging a death is settled while the journal is live (lairs.server.lua "depart").
 	pcall(function() local lairs=ServerStorage:FindFirstChild("IsleLairs"); if lairs then lairs:Invoke("depart",player) end end)
 	-- Raids (§38): a disconnect dodging a death is a raid death; the member is held for a rejoin.
@@ -13861,6 +14528,9 @@ task.spawn(function()
 	end
 end)
 game:BindToClose(function()
+	-- §57 QC H1 / L1: no trade may start from here on; open windows close before any other drain.
+	Trade.shuttingDown=true
+	if Trade.drain then pcall(Trade.drain) end
 	-- §39 QC L7: the contest drain runs beside the council drain and the journal
 	-- saves (a journal is its own score's source of truth), so it never spends their budget.
 	local contestsDrained=Contests.drain==nil

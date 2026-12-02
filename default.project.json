@@ -72,7 +72,8 @@
         "IsleRunes": { "$path": "runes.client.lua" },
         "IsleSailing": { "$path": "sailing.client.lua" },
         "IsleStory": { "$path": "story.client.lua" },
-        "IsleTerrain": { "$path": "terrain.client.lua" }
+        "IsleTerrain": { "$path": "terrain.client.lua" },
+        "IsleTrade": { "$path": "trade.client.lua" }
       }
     },
     "Lighting": {

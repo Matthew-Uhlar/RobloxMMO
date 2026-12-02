@@ -10388,6 +10388,7 @@ local SETTINGS={
 	{attr="IsleSettingMinimap",title="Minimap",detail="The top-left minimap with region name and coordinates (its Map button folds the map away).",default=true},
 	{attr="IsleSettingReducedMotion",title="Reduced motion",detail="XP drops and level-up banners appear in place instead of sliding and scaling.",default=false},
 	{attr="IsleSettingFlashing",title="Flashing effects",detail="Lightning flashes and bolts during storms. Always off while Reduced motion is on.",default=true}, -- §50 QC L6
+	{attr="IsleSettingTrades",title="Trade requests",detail="Let nearby players ask you to trade (/trade <name> or right-click a player). Both players must turn this on.",default=false}, -- §57
 }
 -- The live value of a setting (the HUD's Pin button and closing the satchel
 -- change IsleSettingPinSatchel too, so a toggle never acts on a stale card).
@@ -11180,6 +11181,7 @@ UI.relay={equip=true,unequip=true,consume=true,sell=true,accessory=true,petAdopt
 	rbTravel=true,riftLeave=true, -- §49 runes.client.lua: the Waygate picker and the Rift HUD's Leave (the server checks the waygate, level and region)
 	shipBuild=true,sailDock=true,sailLeave=true,sailJump=true,sailRole=true,sailTrim=true,sailFire=true,sailSalvage=true,sailFish=true, -- §51 sailing.client.lua: build panel, ship HUD
 	sailContract=true,sailAbandon=true,sailRepair=true,sailCrew=true, -- §51 harbour board picker, contract strip, repairs, crew policy (the server checks everything)
+	tradeRequest=true,tradeAccept=true,tradeDecline=true,tradeCancel=true,tradeOffer=true,tradeCoins=true,tradeReady=true,tradeConfirm=true,tradeLog=true, -- §57 trade.client.lua (window, requests, log); the server checks everything
 	storyLamp=true,storyWarp=true,storyLeave=true,storyPuzzle=true, -- §53 Journal › Story and story.client.lua (puzzle panel, encounter strip); the server checks everything
 	tutorial=true, -- §43 coach cards (tutorial.client.lua): dismiss / next / skip / replay / tips (sent by UI.tutorialSend: no queue / gap)
 	raidHost=true,raidJoin=true,raidLeave=true,raidReady=true,raidChallenge=true,raidStart=true,raidUse=true,raidTitle=true} -- §38 raid.client.lua (party board, raid HUD, Raid Log). §34 quick-prayer orb (one atomic verb, queued, never dropped). Earlier: quantity picker (features.client.lua), Resonance, Path rewards
