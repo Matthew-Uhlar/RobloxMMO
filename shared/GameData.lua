@@ -19795,4 +19795,200 @@ end
 -- <<< END Story <<<
 ------------------------------------------------------------------------------
 
+------------------------------------------------------------------------------
+-- >>> BEGIN Direct Trade (Trade team; docs/DEPTH-CONTRACT.md §57) >>>
+-- A secure two-player trade window (OSRS trade screen + SkyBlock /trade), pure
+-- rules only; the server (the "Direct Trade" block in server.server.lua) owns
+-- sessions, validation, the two-phase commit and the per-player trade log.
+--   * Both players opt in (Settings › "Trade requests", attribute
+--     IsleSettingTrades, saved through the §35 `setting` verb; default OFF).
+--   * Offers come only from the satchel (p.items) and the purse (p.coins). Bank,
+--     crew store, Bazaar / Auction escrow, pouch contents and story lamps are
+--     never in p.items, so they can never be offered.
+--   * TR.itemRefusal: untradeable (§49 pouches / Rift rewards, §53 story
+--     uniques), carried shards (§49 `carry`), and any `soulbound` / `bound` /
+--     `quest` flag a later team adds.
+------------------------------------------------------------------------------
+do
+local TR = {}
+TR.SETTING = "IsleSettingTrades"
+TR.RANGE = 20            -- studs between the two characters: request, accept, every edit, commit
+TR.REQUEST_TTL = 30      -- s an unanswered request lives
+TR.MAX_ITEMS = 12        -- distinct item stacks per side
+TR.MAX_COUNT = 1000000   -- units of one stack in one offer
+TR.MAX_COINS = 1000000000 -- purse coins in one offer
+TR.SATCHEL_DISTINCT = 400 -- = the satchel's distinct-stack order cap (Satchel.MAX); a trade never pushes a satchel past it
+TR.MAX_STACK = 2000000000 -- a received stack never exceeds this
+TR.MAX_PURSE = 1000000000000 -- a purse never exceeds this after a trade
+TR.ACCEPT_DELAY = 3      -- s after the last change on either side before "Accept" counts (anti-scam)
+TR.CONFIRM_DELAY = 3     -- s on the confirmation screen before "Confirm" counts
+TR.IDLE = 300            -- s without any change or accept: the window closes
+TR.COMBAT_GRACE = 10     -- s after the last hit taken: "in combat"
+TR.DECLINE_COOLDOWN = 60 -- s a declined requester waits before asking the same player again
+TR.CANCEL_COOLDOWN = 8   -- s after a cancelled window before the same pair can trade again
+TR.REQUEST_BURST, TR.REQUEST_RATE = 3, 0.1   -- requests: burst 3, one more every 10 s
+TR.EDIT_BURST, TR.EDIT_RATE = 12, 3          -- offer edits: burst 12, three more per second
+TR.LOG_MAX = 50
+TR.KEY_PREFIX = "trade_v1_" -- the commit decision record of one trade (two-phase commit)
+-- Instanced / busy activities (player attributes): no trading inside them.
+TR.BUSY_KEYS = {"MinigameGame", "LairBoss", "RaidRun", "RaidLobby", "StoryFight", "SailVessel", "AgilityRun"}
+
+local function whole(raw, lo, hi)
+	if type(raw) ~= "string" or not string.match(raw, "^%d+$") or #raw > 13 then return nil end
+	local n = tonumber(raw)
+	if not n or n % 1 ~= 0 or n < lo or n > hi then return nil end
+	return n
+end
+TR.whole = whole
+-- Why an item can never be traded (static flags), or nil.
+function TR.itemRefusal(id, Items)
+	Items = Items or Data.Items
+	local def = type(id) == "string" and Items[id]
+	if not def then return "That is not an item." end
+	if def.untradeable then return def.name .. " is bound to your journal: it cannot be traded." end
+	if def.carry then return def.name .. " must be carried to an altar by hand: it cannot be traded." end
+	if def.soulbound or def.bound or def.quest or def.questItem then return def.name .. " is a quest or soulbound item: it cannot be traded." end
+	if def.category == "pouch" then return def.name .. " is bound to your journal: it cannot be traded." end
+	return nil
+end
+function TR.tradeable(id, Items) return TR.itemRefusal(id, Items) == nil end
+-- "tradeOffer" item "<id>:<n>" (n = 0 removes the stack) -> id, n | nil.
+function TR.parseOffer(item)
+	if type(item) ~= "string" or #item > 64 then return nil end
+	local id, raw = string.match(item, "^(%w+):(%d+)$")
+	if not id then return nil end
+	local n = whole(raw, 0, TR.MAX_COUNT)
+	if not n then return nil end
+	return id, n
+end
+function TR.parseCoins(item) return whole(item, 0, TR.MAX_COINS) end
+function TR.parseRev(item) return whole(item, 1, 1e9) end
+-- An offer {items = {[id] = n}, coins = n} sanitised (positive whole counts only).
+function TR.cleanOffer(o)
+	local out = {items = {}, coins = 0}
+	if type(o) ~= "table" then return out end
+	local n = 0
+	if type(o.items) == "table" then
+		local ids = {}
+		for id in pairs(o.items) do if type(id) == "string" then table.insert(ids, id) end end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local c = o.items[id]
+			if type(c) == "number" and c == c and c >= 1 and c % 1 == 0 and c <= TR.MAX_COUNT and n < TR.MAX_ITEMS and #id <= 64 then
+				out.items[id] = c; n += 1
+			end
+		end
+	end
+	if type(o.coins) == "number" and o.coins == o.coins and o.coins >= 0 and o.coins % 1 == 0 and o.coins <= TR.MAX_COINS then out.coins = o.coins end
+	return out
+end
+function TR.distinct(items)
+	local n = 0
+	for _, c in pairs(items or {}) do if (tonumber(c) or 0) > 0 then n += 1 end end
+	return n
+end
+function TR.isEmpty(o) return TR.distinct(o.items) == 0 and (o.coins or 0) == 0 end
+-- Can a satchel (p.items) take `get` after giving `give`? -> true | false, "stack" | "satchel".
+function TR.space(items, give, get)
+	local after = {}
+	for id, c in pairs(items or {}) do if (tonumber(c) or 0) > 0 then after[id] = c end end
+	for id, c in pairs(give or {}) do
+		local left = (after[id] or 0) - c
+		after[id] = if left > 0 then left else nil
+	end
+	for id, c in pairs(get or {}) do
+		local total = (after[id] or 0) + c
+		if total > TR.MAX_STACK then return false, "stack" end
+		after[id] = total
+	end
+	-- Only a trade that ADDS stacks past the cap is refused: a satchel already over it may still shrink.
+	local n = TR.distinct(after)
+	if n > TR.SATCHEL_DISTINCT and n > TR.distinct(items) then return false, "satchel" end
+	return true
+end
+-- Value estimate of an offer. priceOf(id) -> unit price, source ("bazaar" |
+-- "auction" | "merchant"); returns total (coins included), rows {{id, n, each, total, source}}.
+function TR.estimate(o, priceOf)
+	local rows, total = {}, 0
+	for id, n in pairs(o.items or {}) do
+		local each, source = priceOf(id)
+		each = math.max(0, math.floor(tonumber(each) or 0))
+		table.insert(rows, {id = id, n = n, each = each, total = each * n, source = source or "merchant"})
+		total += each * n
+	end
+	table.sort(rows, function(a, b) if a.total ~= b.total then return a.total > b.total end return a.id < b.id end)
+	return total + (o.coins or 0), rows
+end
+-- The merchant floor (Data.Items value) for items with no market history.
+function TR.merchantPrice(id)
+	local def = Data.Items[id]
+	return if def then math.max(0, math.floor(tonumber(def.value) or 0)) else 0
+end
+-- "3 Ore, 1 Tempest Blade and 500 coins" ("nothing" when empty).
+function TR.describe(o, Items)
+	Items = Items or Data.Items
+	local parts, ids = {}, {}
+	for id in pairs(o.items or {}) do table.insert(ids, id) end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		local def = Items[id]
+		table.insert(parts, o.items[id] .. " " .. (if def then def.name else id))
+	end
+	if (o.coins or 0) > 0 then table.insert(parts, o.coins .. " coins") end
+	if #parts == 0 then return "nothing" end
+	if #parts == 1 then return parts[1] end
+	return table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
+end
+-- A journal's pending trade record (the prepared half of the two-phase commit):
+-- {id, partner = UserId, give = offer, get = offer, at, name} | nil when malformed.
+function TR.cleanPending(rec)
+	if type(rec) ~= "table" or type(rec.id) ~= "string" or #rec.id < 4 or #rec.id > 48 or not string.match(rec.id, "^[%w%-_]+$") then return nil end
+	if type(rec.partner) ~= "number" then return nil end
+	return {id = rec.id, partner = rec.partner, give = TR.cleanOffer(rec.give), get = TR.cleanOffer(rec.get),
+		at = tonumber(rec.at) or 0, name = if type(rec.name) == "string" then string.sub(rec.name, 1, 32) else "a traveller"}
+end
+-- Trade log entries: {id, t, with = UserId, name, gave = offer, got = offer, how = "trade" | "recovered"}.
+function TR.cleanLog(list)
+	local out = {}
+	if type(list) ~= "table" then return out end
+	for _, e in ipairs(list) do
+		if #out >= TR.LOG_MAX then break end
+		if type(e) == "table" and type(e.id) == "string" and type(e.t) == "number" then
+			table.insert(out, {id = string.sub(e.id, 1, 48), t = e.t, with = tonumber(e.with) or 0,
+				name = if type(e.name) == "string" then string.sub(e.name, 1, 32) else "a traveller",
+				gave = TR.cleanOffer(e.gave), got = TR.cleanOffer(e.got), how = if e.how == "recovered" then "recovered" else "trade"})
+		end
+	end
+	return out
+end
+function TR.pushLog(list, entry)
+	list = TR.cleanLog(list)
+	for _, e in ipairs(list) do if e.id == entry.id then return list end end -- idempotent by trade id
+	table.insert(list, 1, entry)
+	while #list > TR.LOG_MAX do table.remove(list) end
+	return list
+end
+-- The busy activity attribute holding a player (get = attribute reader), or nil.
+function TR.busyAttr(get)
+	for _, key in ipairs(TR.BUSY_KEYS) do
+		local v = get(key)
+		if type(v) == "string" and v ~= "" then return key end
+	end
+	if get("DungeonInRun") == true then return "DungeonInRun" end
+	return nil
+end
+Data.Trade = TR
+-- §35 Settings: the opt-in toggle joins the saved whitelist.
+do
+	local S = Data.PlayerSettings
+	if S and not S.byAttr[TR.SETTING] then
+		local o = {attr = TR.SETTING, kind = "bool"}
+		table.insert(S.list, o)
+		S.byAttr[TR.SETTING] = o
+	end
+end
+end
+-- <<< END Direct Trade <<<
+------------------------------------------------------------------------------
+
 return Data

@@ -235,3 +235,14 @@ Art team, on top of the §55 QC fix round (not yet published; PR #15 still open)
 - Previews regenerated and viewed (creatures-*.png, organic-legacy-five.png, environment-cliff-cracks.png, environment-cliff-strata.png).
 - Needs a Studio pass: creature silhouettes after simplification, Neon crack crystals, strata contrast on dark stone, phone frame rate.
 - **§56 QC fix round (2026-12-02):** all findings fixed (M1 crack crystals per-tier wall seat, M2 crystals-only Neon `CrackCrystal`, M3 creature reserve asserted (phone 22.9k / 25k), L1-L6). See contract §56 "QC fix round". Ready to publish §55 + §56 with the owner's go-ahead.
+
+## Update: §57 Direct Trade (2026-12-02)
+
+Trade team. A secure OSRS / SkyBlock-style direct trade between two players (contract §57; not yet QC-reviewed or published).
+
+- **Ask:** `/trade <name>` in chat or right-click (long-press) a player within 20 studs; both players opt in with Menu › Settings › **Trade requests** (`IsleSettingTrades`, default off). Refused for Ironman / unchosen journal modes, in combat, down, inside dungeons / raids / lairs / minigames / story fights / ships / agility courses, or while already trading. Declines cost the requester a 60 s cooldown; requests and edits are rate limited.
+- **Window** (`trade.client.lua`, Skyforge frame with §52 icons): 12 stacks + coins per side, a value estimate from cached Bazaar / auction history (else merchant value) with a lopsided-trade warning, Accept (3 s after any change; any change resets both accepts), then a confirmation screen listing exactly what each side gives and receives (Confirm after 3 s). Accepts name the revision they saw.
+- **Commit:** a two-phase commit over the session-locked journals: escrow both sides into `p.tradePending` and save both, write the decision record `trade_v1_<id>` (first writer wins; the commit point), then apply and save. Recovery on load / every trade verb / every 30 s resolves a pending record through the same key (default abort), so a crash, disconnect or shutdown at any phase can neither dupe nor lose goods. Bound items (untradeable, carried shards, pouches, future soulbound / quest flags), equipped / bagged gear and upgraded last copies are refused; satchel space and purses are checked at every accept and at the commit.
+- **Log:** last 50 trades per journal (`p.tradeLog`), Log button / `/tradelog`.
+- Tests: `verify-trade.luau` (478 checks: rules, every refusal, accept resets, the swap, crash at 7 write points, disconnect at 5, shutdown, outages and lost acks, Bazaar listing mid-trade, logs, persistence, client / packaging).
+- Needs Studio: phone layout of the window, the right-click button beside the §34 world menu, the 3 s delays' feel, the TextChatService `/trade` command on live chat.
