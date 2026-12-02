@@ -116,7 +116,7 @@ print(string.format("PASS B: %d budget checks (High ceiling %d, Lite %d triangle
 ------------------------------------------------------------------------------
 local partC = checks
 local W = require("./tools/world-harness")
-local built = W.build()
+local built = W.client() -- §59: what a client sees (folded dressing rebuilt locally)
 local Data = built.Data
 local islands = {}
 for _, container in ipairs({built.islands, built.archipelago}) do

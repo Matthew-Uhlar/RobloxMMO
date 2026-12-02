@@ -324,6 +324,21 @@ function T.collect(model, protected)
 	end
 	return desc
 end
+-- §59 QC L7: an island's folded dressing (Models with an "IsleDress"
+-- attribute) is rebuilt client-locally by dress.client.lua, which marks each
+-- Model IsleDressBuilt. The first plan of an island waits until every such
+-- Model is built (terrain.client.lua, with a time-out), so the dressing never
+-- plans around a half-dressed island.
+function T.dressReady(model): boolean
+	local function ready(m)
+		return not (m:IsA("Model") and m:GetAttribute("IsleDress") ~= nil and m:GetAttribute("IsleDressBuilt") ~= true)
+	end
+	if not ready(model) then return false end
+	for _, d in ipairs(model:GetDescendants()) do
+		if not ready(d) then return false end
+	end
+	return true
+end
 -- Adds one part's footprint (H3: also used for parts that appear later).
 -- Returns the footprint, or nil when the part does not block the meadow.
 function T.addObstacle(desc, p)

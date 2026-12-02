@@ -1,3 +1,4 @@
+--!strict
 -- World dressing codec (ReplicatedStorage.AetherWorldDress; docs/DEPTH-CONTRACT.md §59).
 -- The static world part budget (4,000) is spent on gameplay: colliders, prompt
 -- hosts, node hosts, anchors, walkable surfaces and mesh slots. Purely
@@ -27,10 +28,12 @@
 --   keys: s Shape, t Tint (RRGGBB), f ShapeFit, k ShapeScale, o ShapeOwnsModel (1).
 -- Pure apart from build(), which needs the engine globals (Instance, Vector3,
 -- CFrame, Color3, Enum).
-local W = {}
+local W: any = {}
 W.ATTR = "IsleDress"          -- Model attribute holding the records
 W.MARK = "IsleDressPart"      -- server-only marker on a part waiting to be folded
 W.LOCAL = "IsleDressLocal"    -- set on every client-local rebuilt part
+W.BUILT = "IsleDressBuilt"    -- local Model attribute: its records are rebuilt (terrain waits for it, QC L7)
+W.MAX_CHARS = 50000           -- QC L10: an IsleDress value stays under this (asserted by the fold)
 W.OWN_BOX, W.OWN_OFFSET = "ShapeOwnBox", "ShapeOwnOffset"
 W.OWN_LIMIT = 40              -- = forge.client.lua OWN_LIMIT (asserted)
 W.VERSION = "1"
@@ -62,7 +65,7 @@ function W.safeName(name: string): boolean
 end
 
 -- Encode one record table (the fields decode() returns).
-function W.encodeRecord(r): string
+function W.encodeRecord(r: any): string
 	local flags = (if r.castShadow == false then "n" else "") .. (if r.canQuery == false then "q" else "")
 	local out = {r.name, W.SHAPE_CODE[r.shape] or "B", r.material, r.color, W.num(r.transparency or 0, 3), if flags == "" then "-" else flags,
 		W.num(r.size[1]), W.num(r.size[2]), W.num(r.size[3]),
@@ -81,13 +84,13 @@ function W.encodeRecord(r): string
 	end
 	return table.concat(out, ",")
 end
-function W.encode(records): string
+function W.encode(records: {any}): string
 	local list = {W.VERSION}
 	for _, r in ipairs(records) do table.insert(list, W.encodeRecord(r)) end
 	return table.concat(list, ";")
 end
 -- Append records to an existing attribute value (nil / "" = none yet).
-function W.append(existing: string?, records): string
+function W.append(existing: string?, records: {any}): string
 	if type(existing) ~= "string" or existing == "" then return W.encode(records) end
 	local list = {existing}
 	for _, r in ipairs(records) do table.insert(list, W.encodeRecord(r)) end
@@ -98,8 +101,8 @@ end
 -- record = {name, shape ("Block"|"Cylinder"|"Ball"), material (Enum name),
 -- color (RRGGBB), transparency, castShadow, canQuery, size {x,y,z},
 -- pos {x,y,z}, rot {rx,ry,rz}, attrs {Shape = ..., Tint = "RRGGBB", ...}}
-function W.decode(text: any)
-	local out = {}
+function W.decode(text: any): {any}
+	local out: {any} = {}
 	if type(text) ~= "string" or #text < 2 then return out end
 	local first = true
 	for chunk in string.gmatch(text, "[^;]+") do
@@ -110,7 +113,7 @@ function W.decode(text: any)
 			local f = {}
 			for field in string.gmatch(chunk, "[^,]+") do table.insert(f, field) end
 			if #f >= 15 and W.SHAPE_NAME[f[2]] and string.match(f[4], "^%x%x%x%x%x%x$") then
-				local nums = {}
+				local nums: {[number]: number} = {}
 				local ok = true
 				for i = 5, 15 do
 					if i ~= 6 then
@@ -120,7 +123,7 @@ function W.decode(text: any)
 					end
 				end
 				if ok then
-					local r = {name = f[1], shape = W.SHAPE_NAME[f[2]], material = f[3], color = f[4], transparency = nums[5],
+					local r: any = {name = f[1], shape = W.SHAPE_NAME[f[2]], material = f[3], color = f[4], transparency = nums[5],
 						castShadow = not string.find(f[6], "n", 1, true), canQuery = not string.find(f[6], "q", 1, true),
 						size = {nums[7], nums[8], nums[9]}, pos = {nums[10], nums[11], nums[12]}, rot = {nums[13], nums[14], nums[15]}, attrs = {}}
 					for i = 16, #f do
@@ -142,7 +145,7 @@ end
 -- slotBox, mirrored exactly): {centre, size} in the host's upright frame,
 -- as plain {x, y, z} triples. `host` / siblings: {cframe = CFrame, size =
 -- Vector3, cylinder = bool}; CFrame math only (engine or Lune datatypes).
-function W.ownBox(host, siblings)
+function W.ownBox(host: any, siblings: {any}): ({number}, {number})
 	local frame, size = host.cframe, host.size
 	if host.cylinder then
 		frame = frame * CFrame.Angles(0, 0, -math.pi / 2)
@@ -169,14 +172,16 @@ end
 
 -- Would the forge hide this part under a ShapeOwnsModel host of its Model?
 -- (forge.client.lua ownedSiblings: no Shape, visible, not Neon.)
-function W.ownedSibling(r): boolean
+function W.ownedSibling(r: any): boolean
 	return r.attrs.Shape == nil and (r.transparency or 0) < 1 and r.material ~= "Neon"
 end
 
--- Client: rebuild a Model's records as local parts (returns the list). Each
--- part carries IsleDressLocal = true. Needs the engine globals.
-function W.build(model, records)
-	local parts = {}
+-- Client: rebuild records as local parts in `model`. Returns {part, record}
+-- pairs for the records that built (QC L4: a failed record is skipped, so
+-- callers never pair a part with the wrong record). Each part carries
+-- IsleDressLocal. Needs the engine globals.
+function W.build(model: any, records: {any}): {any}
+	local built: {any} = {}
 	for _, r in ipairs(records) do
 		local ok, p = pcall(function()
 			local p = Instance.new("Part")
@@ -198,9 +203,16 @@ function W.build(model, records)
 			p.Parent = model
 			return p
 		end)
-		if ok and p then table.insert(parts, p) end
+		if ok and p then table.insert(built, {part = p, record = r}) end
 	end
-	return parts
+	return built
+end
+-- QC L6: the records appended since `old` (both attribute values), or nil
+-- when `new` is not `old` plus records (the caller then rebuilds the Model).
+function W.appended(old: any, new: any): {any}?
+	if type(old) ~= "string" or type(new) ~= "string" or #old < 2 or #new <= #old then return nil end
+	if string.sub(new, 1, #old) ~= old or string.sub(new, #old + 1, #old + 1) ~= ";" then return nil end
+	return W.decode(W.VERSION .. string.sub(new, #old + 1))
 end
 
 return W

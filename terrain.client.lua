@@ -40,6 +40,7 @@ local PLACE_PER_STEP = 160
 local BACKOFF_FIRST, BACKOFF_MAX = 2, 64
 local ROOT_NAME = "IsleDressing"
 Terrain.QUIET, Terrain.SLICE_SECONDS = QUIET, SLICE_SECONDS
+Terrain.DRESS_WAIT = 8 -- §59 QC L7: seconds a first plan waits for an island's folded dressing
 -- Clock (tests replace it).
 local now = os.clock
 function Terrain.setClock(fn) now = fn end
@@ -360,7 +361,12 @@ function Terrain.step()
 	for _, entry in ipairs(candidates) do
 		local state = entry[1]
 		if now() - state.changedAt >= QUIET then
-			if state.needPlan or not state.desc then plan(state); pause(); break
+			-- §59 QC L7: the first plan waits for the island's folded dressing
+			-- (dress.client.lua marks each Model IsleDressBuilt), at most DRESS_WAIT s.
+			state.seenAt = state.seenAt or now()
+			if not state.desc and not (now() - state.seenAt >= Terrain.DRESS_WAIT or T.dressReady(state.model)) then
+				Terrain.stats.dressWaits = (Terrain.stats.dressWaits or 0) + 1
+			elseif state.needPlan or not state.desc then plan(state); pause(); break
 			elseif #state.added > 0 then absorb(state); pause() end
 		end
 	end

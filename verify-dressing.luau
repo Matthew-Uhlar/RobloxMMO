@@ -404,24 +404,30 @@ do
 	end
 	eq(#probes, 3, "probe models")
 	local added = signal()
+	local scriptHost = {}
 	local env = {
 		game = {GetService = function(_, name)
 			if name == "ReplicatedStorage" then return {WaitForChild = function() return "AetherWorldDress" end} end
 			error(name)
 		end},
-		workspace = wsp,
+		workspace = wsp, script = scriptHost,
 		require = function(target) assert(target == "AetherWorldDress") return W end,
-		Instance = roblox.Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = roblox.Color3, Enum = roblox.Enum,
-		IsleDressTest = {},
+		Instance = {new = function(class)
+			if class == "BindableFunction" then return {} end -- the test hook (no OnInvoke in Lune)
+			return roblox.Instance.new(class)
+		end},
+		Vector3 = Vector3, CFrame = CFrame, Color3 = roblox.Color3, Enum = roblox.Enum,
 	}
 	roblox.implementProperty("Model", "DescendantAdded", function(self) return if self == wsp then added else signal() end)
 	probes[1].Parent = wsp -- present when the script starts
-	luau.load(fs.readFile("dress.client.lua"), {debugName = "dress.client.lua", environment = env, injectGlobals = true})()
-	local D = env.IsleDressTest.dress
-	ok(D ~= nil, "dress client loaded")
+	local source = fs.readFile("dress.client.lua")
+	ok(string.sub(source, 1, 9) == "--!strict", "QC L10: dress.client.lua is --!strict")
+	ok(string.sub(fs.readFile("shared/WorldDress.lua"), 1, 9) == "--!strict", "QC L10: shared/WorldDress.lua is --!strict")
+	luau.load(source, {debugName = "dress.client.lua", environment = env, injectGlobals = true})()
 	local lamp = probes[1]
 	local foot = lamp:FindFirstChild("Lamp foot")
 	ok(foot and foot:GetAttribute(W.LOCAL) == true and not foot.CanCollide and not foot.CanTouch, "existing lamp rebuilt its foot locally")
+	eq(lamp:GetAttribute(W.BUILT), true, "QC L7: a built Model is marked IsleDressBuilt")
 	local mast = lamp:FindFirstChild("Bronze mast")
 	eq(foot.LocalTransparencyModifier, 0, "fallback foot shows while the mast has no mesh")
 	setAttr(mast, "ShapeDone", true)
@@ -433,27 +439,169 @@ do
 	added:Fire(probes[2])
 	local canopy = probes[2]:FindFirstChild("Canopy")
 	ok(canopy and canopy:GetAttribute(W.LOCAL) == true, "late model rebuilt")
-	eq(D.stats.parts, 2, "two local parts")
-	-- Appending records re-applies (old local parts replaced, no duplicates).
+	-- QC L6: appending records builds only the new record; the old part stays.
 	local text = probes[2]:GetAttribute(W.ATTR)
 	setAttr(probes[2], W.ATTR, text .. ";" .. "Wildflowers,C,Fabric,D67D6A,0,-,0.06,4,4,1,2,3,0,0,1.5708")
 	local cnt = 0
 	for _, c in probes[2]:GetChildren() do if c:GetAttribute(W.LOCAL) then cnt += 1 end end
-	eq(cnt, 2, "appended record rebuilt once")
-	eq(D.stats.parts, 3, "three local parts")
+	eq(cnt, 2, "appended record built once")
+	ok(probes[2]:FindFirstChild("Canopy") == canopy and canopy.Parent == probes[2], "QC L6: the earlier local part is kept, not rebuilt")
+	-- A rewrite (not an append) rebuilds the Model.
+	setAttr(probes[2], W.ATTR, text)
+	cnt = 0
+	for _, c in probes[2]:GetChildren() do if c:GetAttribute(W.LOCAL) then cnt += 1 end end
+	ok(cnt == 1 and probes[2]:FindFirstChild("Canopy") ~= canopy, "a rewrite rebuilds")
+	-- QC L4: a record that fails to build is skipped and the pairs stay aligned.
+	do
+		local scratch = roblox.Instance.new("Model")
+		local recs = W.decode("1;Bad,B,NoSuchMaterial,FFFFFF,0,-,1,1,1,0,0,0,0,0,0;Good,S,Slate,FFFFFF,0,-,1,1,1,0,5,0,0,0,0")
+		eq(#recs, 2, "two records decode")
+		local pairs_ = W.build(scratch, recs)
+		ok(#pairs_ == 1 and pairs_[1].record.name == "Good" and pairs_[1].part.Name == "Good", "QC L4: the failed record is skipped; part and record stay paired")
+		ok(W.appended("1;a", "1;a;b") ~= nil and W.appended("1;a", "1;ab") == nil and W.appended("1;a", "2;x") == nil, "QC L6: only a true append is incremental")
+	end
 	-- An outcrop's third rock; removing the attribute clears the local parts.
 	probes[3].Parent = wsp
 	added:Fire(probes[3])
-	local before = #probes[3]:GetChildren()
-	ok(before == 3, "outcrop: two server rocks + one local")
+	ok(#probes[3]:GetChildren() == 3, "outcrop: two server rocks + one local")
 	setAttr(probes[3], W.ATTR, nil)
 	eq(#probes[3]:GetChildren(), 2, "attribute removed: local part gone, server parts stay")
-	-- Leaving the workspace clears too.
+	-- QC L5: a Model that leaves is forgotten; back under the workspace it is rebuilt.
 	probes[2].Parent = nil
 	ancestry[probes[2]]:Fire()
-	eq(D.built[probes[2]], nil, "a removed model drops its record")
+	cnt = 0
+	for _, c in probes[2]:GetChildren() do if c:GetAttribute(W.LOCAL) then cnt += 1 end end
+	eq(cnt, 0, "a removed model drops its local parts")
+	probes[2].Parent = wsp
+	added:Fire(probes[2])
+	cnt = 0
+	for _, c in probes[2]:GetChildren() do if c:GetAttribute(W.LOCAL) then cnt += 1 end end
+	eq(cnt, 1, "QC L5: back in the workspace it is rebuilt")
+	setAttr(probes[2], W.ATTR, text .. ";" .. "Wildflowers,C,Fabric,D67D6A,0,-,0.06,4,4,1,2,3,0,0,1.5708")
+	cnt = 0
+	for _, c in probes[2]:GetChildren() do if c:GetAttribute(W.LOCAL) then cnt += 1 end end
+	eq(cnt, 2, "QC L5: exactly one live watch after the return (no doubled parts)")
+	-- QC L7: terrain's readiness rule.
+	local T = luau.load(fs.readFile("shared/TerrainArt.lua"), {environment = {Enum = roblox.Enum, Vector3 = Vector3, CFrame = CFrame, Color3 = roblox.Color3, typeof = typeof}, injectGlobals = true})()
+	local isle = roblox.Instance.new("Model")
+	local sub = roblox.Instance.new("Model")
+	sub.Parent = isle
+	ok(T.dressReady(isle), "an island without dressing is ready")
+	sub:SetAttribute(W.ATTR, "1;x")
+	ok(not T.dressReady(isle), "QC L7: dressing not yet rebuilt -> wait")
+	sub:SetAttribute(W.BUILT, true)
+	ok(T.dressReady(isle), "rebuilt -> ready")
+	local terrain = fs.readFile("terrain.client.lua")
+	ok(has(terrain, "T.dressReady(state.model)") and has(terrain, "Terrain.DRESS_WAIT"), "terrain's first plan waits for the dressing (with a time-out)")
 	-- The phone tour (verify-mesh) forges these local parts as the client does.
 	ok(has(fs.readFile("verify-mesh.luau"), "AetherWorldDress") , "verify-mesh's tour rebuilds the local dressing")
+end
+
+------------------------------------------------------------------------------
+-- Part F: fold rules (QC L2 / L3 / L10) and story set-piece spots (QC L8).
+------------------------------------------------------------------------------
+do
+	local Fold = folded.dress
+	ok(Fold ~= nil and type(Fold.fold) == "function", "the world's Dress table (harness hook)")
+	eq(Fold.MAX_CHARS, W.MAX_CHARS, "one IsleDress length cap in the world and the codec")
+	local function scratchModel()
+		local root = roblox.Instance.new("Folder")
+		local m = roblox.Instance.new("Model")
+		m.Name = "Scratch"
+		m.Parent = root
+		return root, m
+	end
+	local function piece(m, name, at, collide)
+		local p = roblox.Instance.new("Part")
+		p.Name, p.Anchored, p.CanCollide, p.Size, p.CFrame = name, true, collide == true, Vector3.new(1, 1, 1), CFrame.new(at)
+		p:SetAttribute(Fold.MARK, true)
+		p.Parent = m
+		return p
+	end
+	-- QC L2: one bad part keeps every part of the Model; strict build errors.
+	local root, m = scratchModel()
+	piece(m, "Good A", Vector3.new(0, 0, 0))
+	piece(m, "Bad collider", Vector3.new(2, 0, 0), true)
+	piece(m, "Good B", Vector3.new(4, 0, 0))
+	local okStrict, err = pcall(Fold.fold, root)
+	ok(not okStrict and has(tostring(err), "non-colliding"), "QC L2: the static (strict) fold names the bad part")
+	eq(#m:GetChildren(), 3, "QC L2: nothing destroyed before validation failed")
+	for _, c in m:GetChildren() do c:SetAttribute(Fold.MARK, true) end
+	eq(Fold.fold(root, true), 0, "QC L2: a live (lenient) fold skips the Model")
+	ok(#m:GetChildren() == 3 and m:GetAttribute(Fold.ATTR) == nil, "lenient: every part kept, no record")
+	for _, c in m:GetChildren() do eq(c:GetAttribute(Fold.MARK), nil, "marks cleared on a skipped Model") end
+	-- QC L3: a second fold keeps the union of the host's box.
+	local root2, m2 = scratchModel()
+	local host = roblox.Instance.new("Part")
+	host.Name, host.Anchored, host.CanCollide, host.Size, host.CFrame = "Host", true, true, Vector3.new(1, 1, 1), CFrame.new(0, 0, 0)
+	host:SetAttribute("ShapeOwnsModel", true)
+	host:SetAttribute("Shape", "Rock")
+	host.Parent = m2
+	piece(m2, "East", Vector3.new(5, 0, 0))
+	eq(Fold.fold(root2), 1, "first fold")
+	local box1, off1 = host:GetAttribute(W.OWN_BOX), host:GetAttribute(W.OWN_OFFSET)
+	ok(near(box1.X, 6, 1e-4) and near(off1.X, 2.5, 1e-4), "box spans host + east")
+	piece(m2, "West", Vector3.new(-7, 0, 0))
+	eq(Fold.fold(root2, true), 1, "re-fold")
+	local box2, off2 = host:GetAttribute(W.OWN_BOX), host:GetAttribute(W.OWN_OFFSET)
+	ok(near(box2.X, 13, 1e-4) and near(off2.X, -1, 1e-4), "QC L3: the re-fold keeps the union (east + host + west), never shrinks")
+	eq(#W.decode(m2:GetAttribute(Fold.ATTR)), 2, "records append")
+	-- QC L10: an IsleDress value never reaches MAX_CHARS.
+	local root3, m3 = scratchModel()
+	for i = 1, 900 do piece(m3, "Long dressing name number " .. i, Vector3.new(i, 0, 0)) end
+	local okBig, errBig = pcall(Fold.fold, root3)
+	ok(not okBig and has(tostring(errBig), tostring(Fold.MAX_CHARS)), "QC L10: an oversize IsleDress is refused (strict)")
+	eq(Fold.fold(root3, true), 0, "lenient: kept on the server")
+	local longest = 0
+	for _, d in folded.world:GetDescendants() do
+		local t = d:GetAttribute(W.ATTR)
+		if type(t) == "string" then longest = math.max(longest, #t) end
+	end
+	ok(longest > 0 and longest < W.MAX_CHARS, "every shipped IsleDress is under the cap (longest " .. longest .. ")")
+	-- QC L1 (home additions fold) is exercised in verify-world (HomeLanterns at runtime).
+	ok(has(fs.readFile("verify-world.luau"), "QC L1"), "verify-world covers a runtime home addition")
+	-- QC L8: story set pieces are placed by a ray from 60 studs above
+	-- Host.placeOf's spot: no folded part may hang over any of them.
+	local Host
+	local storyEnv = {
+		game = {GetService = function(_, name)
+			if name == "ReplicatedStorage" then return {WaitForChild = function() return {} end} end
+			if name == "ServerStorage" then return roblox.Instance.new("Folder") end
+			return {}
+		end},
+		workspace = roblox.Instance.new("Workspace"), Instance = roblox.Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = roblox.Color3, Enum = roblox.Enum,
+		require = function() return folded.Data end,
+		__StoryHostHarness = function(h) Host = h end,
+	}
+	luau.load(fs.readFile("story.server.lua"), {environment = storyEnv, injectGlobals = true})()
+	ok(Host ~= nil and type(Host.placeOf) == "function", "story host loads (Host.placeOf)")
+	local spots = 0
+	for _, pc in ipairs(folded.Data.Story.Pieces) do
+		local isle = folded.islands:FindFirstChild(pc.isle)
+		if isle then
+			local pos = Host.placeOf(isle, pc, nil)
+			if pos then
+				spots += 1
+				-- The vertical ray through the spot, against each folded part's box
+				-- (sampled along the ray in the part's own frame).
+				for mdl, list in recordModels do
+					for _, r in list do
+						local cf = CFrame.new(r.pos[1], r.pos[2], r.pos[3]) * CFrame.fromEulerAnglesXYZ(r.rot[1], r.rot[2], r.rot[3])
+						local reach = math.max(r.size[1], r.size[2], r.size[3])
+						if math.abs(r.pos[1] - pos.X) <= reach and math.abs(r.pos[3] - pos.Z) <= reach then
+							for y = pos.Y - 80, pos.Y + 60, 0.25 do
+								local l = cf:PointToObjectSpace(Vector3.new(pos.X, y, pos.Z))
+								if math.abs(l.X) <= r.size[1] / 2 and math.abs(l.Y) <= r.size[2] / 2 and math.abs(l.Z) <= r.size[3] / 2 then
+									error("FAIL: folded " .. r.name .. " (" .. mdl.Name .. ") is on the ray of story piece " .. pc.id)
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	ok(spots >= #folded.Data.Story.Pieces - 1 and spots >= 5, "QC L8: story set-piece spots checked (" .. spots .. ")")
 end
 
 ------------------------------------------------------------------------------

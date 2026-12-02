@@ -107,14 +107,21 @@ function Dress.hex(c)
 	local function b(v) return math.clamp(math.floor(v*255+.5),0,255) end
 	return string.format("%02X%02X%02X",b(c.R),b(c.G),b(c.B))
 end
-function Dress.record(p)
-	assert(p.ClassName=="Part" and p.Anchored and not p.CanCollide,"§59: only anchored non-colliding Parts fold ("..p:GetFullName()..")")
-	assert(#p:GetChildren()==0,"§59: a folded part has no children ("..p:GetFullName()..")")
-	assert(p.Reflectance==0 and not string.find(p.Name,"[,;=|]"),"§59: foldable look and name ("..p.Name..")")
+-- QC L2: why a marked part may not fold (nil = it may).
+function Dress.problem(p)
+	if not (p.ClassName=="Part" and p.Anchored and not p.CanCollide) then return "only anchored non-colliding Parts fold" end
+	if #p:GetChildren()~=0 then return "a folded part has no children" end
+	if p.Reflectance~=0 or string.find(p.Name,"[,;=|]") then return "unfoldable look or name" end
 	local okTags,tagged=pcall(function() return #Tags:GetTags(p)>0 end)
-	assert(not (okTags and tagged),"§59: a tagged part never folds ("..p.Name..")")
+	if okTags and tagged then return "a tagged part never folds" end
+	if not ({Block=true,Cylinder=true,Ball=true})[p.Shape.Name] then return "block, cylinder or ball only" end
+	for key in pairs(p:GetAttributes()) do
+		if not Dress.ALLOWED[key] then return "attribute "..key.." never folds" end
+	end
+	return nil
+end
+function Dress.record(p)
 	local shape=({Block="B",Cylinder="C",Ball="S"})[p.Shape.Name]
-	assert(shape,"§59: block, cylinder or ball")
 	local flags=(if p.CastShadow then "" else "n")..(if p.CanQuery then "" else "q")
 	local rx,ry,rz=p.CFrame:ToEulerAnglesXYZ()
 	local pos,size=p.CFrame.Position,p.Size
@@ -123,7 +130,6 @@ function Dress.record(p)
 		Dress.num(rx,5),Dress.num(ry,5),Dress.num(rz,5)}
 	local keys={}
 	for key in pairs(p:GetAttributes()) do
-		assert(Dress.ALLOWED[key],"§59: attribute "..key.." never folds ("..p.Name..")")
 		if Dress.SHORT[key] then table.insert(keys,key) end
 	end
 	table.sort(keys)
@@ -155,7 +161,15 @@ function Dress.ownBox(host,siblings)
 	return V((lo[1]+hi[1])/2,(lo[2]+hi[2])/2,(lo[3]+hi[3])/2),V(hi[1]-lo[1],hi[2]-lo[2],hi[3]-lo[3])
 end
 -- Fold every marked part under `root` (idempotent; records append).
-function Dress.fold(root)
+-- QC L2: every marked part of a Model is checked before any is destroyed; a
+-- Model with a part that may not fold keeps all of its parts. The static
+-- world build is strict (an error names the part); live home / crew paths
+-- (`lenient`) warn and skip that Model instead. QC L3: a host that already
+-- carries ShapeOwnBox (an earlier fold) keeps the union of its old box and
+-- the box of its current siblings. QC L10: an IsleDress value stays under
+-- Dress.MAX_CHARS characters.
+Dress.MAX_CHARS=50000 -- = AetherWorldDress.MAX_CHARS (asserted)
+function Dress.fold(root,lenient)
 	if not root then return 0 end
 	local byModel,order={},{}
 	for _,p in ipairs(root:GetDescendants()) do
@@ -173,15 +187,30 @@ function Dress.fold(root)
 	for _,m in ipairs(order) do
 		local marked=byModel[m]
 		local children=m:GetChildren()
-		local hosts,blocked={},false
+		local hosts,problem={},nil
 		for _,c in ipairs(children) do
-			assert(not (c:IsA("BasePart") and c:GetAttribute("GatherNode")~=nil),"§59: never fold inside a gather-node model ("..m:GetFullName()..")")
+			if c:IsA("BasePart") and c:GetAttribute("GatherNode")~=nil then problem="never fold inside a gather-node model" end
 			if c:IsA("BasePart") and c:GetAttribute("ShapeOwnsModel")==true and c:GetAttribute("ShapeBox")==nil then
-				if #children>Dress.OWN_LIMIT then blocked=true else table.insert(hosts,c) end
+				-- The forge ignores ownership in a big Model; folding could change that.
+				if #children>Dress.OWN_LIMIT then problem=problem or "owner Model over the forge's OWN_LIMIT" else table.insert(hosts,c) end
 			end
 		end
-		if blocked or not m:IsA("Model") then
-			-- The forge ignores ownership in a big Model; folding could change that. Keep them.
+		if not m:IsA("Model") then problem=problem or "dressing folds into Models only" end
+		for _,p in ipairs(marked) do
+			local why=Dress.problem(p)
+			if why and not problem then problem=why.." ("..p:GetFullName()..")" end
+		end
+		local records={}
+		if not problem then
+			for _,p in ipairs(marked) do table.insert(records,Dress.record(p)) end
+			local existing=m:GetAttribute(Dress.ATTR)
+			local text=(if type(existing)=="string" and existing~="" then existing else "1")..";"..table.concat(records,";")
+			if #text>=Dress.MAX_CHARS then problem="IsleDress over "..Dress.MAX_CHARS.." characters ("..m:GetFullName()..")" else records.text=text end
+		end
+		if problem then
+			local strict=not lenient and not string.find(problem,"OWN_LIMIT",1,true)
+			assert(not strict,"§59: "..problem)
+			if lenient then warn("[§59 dressing] kept on the server: "..problem) end
 			for _,p in ipairs(marked) do p:SetAttribute(Dress.MARK,nil) end
 		else
 			for _,host in ipairs(hosts) do
@@ -190,24 +219,27 @@ function Dress.fold(root)
 					if c~=host and c:IsA("BasePart") and c:GetAttribute("Shape")==nil and c.Transparency<1 and c.Material~=Enum.Material.Neon then table.insert(siblings,c) end
 				end
 				local centre,size=Dress.ownBox(host,siblings)
+				local oldSize,oldCentre=host:GetAttribute("ShapeOwnBox"),host:GetAttribute("ShapeOwnOffset")
+				if typeof(oldSize)=="Vector3" then
+					oldCentre=if typeof(oldCentre)=="Vector3" then oldCentre else V()
+					local lo,hi=(centre-size/2):Min(oldCentre-oldSize/2),(centre+size/2):Max(oldCentre+oldSize/2)
+					centre,size=(lo+hi)/2,hi-lo
+				end
 				host:SetAttribute("ShapeOwnBox",size)
 				host:SetAttribute("ShapeOwnOffset",centre)
 			end
-			local list={}
-			local existing=m:GetAttribute(Dress.ATTR)
-			if type(existing)=="string" and existing~="" then table.insert(list,existing) else table.insert(list,"1") end
 			for _,p in ipairs(marked) do
 				p:SetAttribute(Dress.MARK,nil)
-				table.insert(list,Dress.record(p))
 				p:Destroy()
 				n+=1
 			end
-			m:SetAttribute(Dress.ATTR,table.concat(list,";"))
+			m:SetAttribute(Dress.ATTR,records.text)
 		end
 	end
 	Dress.folded+=n
 	return n
 end
+if __IsleDressHarness then __IsleDressHarness(Dress) end -- verify-dressing.luau only
 local INTERACT_HOLD=.36 -- §42: nothing gathers by holding a prompt (the 1 s gather hold is retired)
 local function prompt(p, verb, item, action, id, owner)
 	assert(action~="gather","§42: gathering nodes are struck, never prompted (Node.gather)")
@@ -2162,7 +2194,7 @@ local function settle(player)
 		home.level=now
 		HomeKit.shell(home,now)
 		HomeKit.edge(home,now,player.UserId)
-		Dress.fold(m) -- §59: the rebuilt edge's dressing
+		Dress.fold(m,true) -- §59: the rebuilt edge's dressing
 		m:SetAttribute("HomesteadLevel",now)
 		refreshSurvey()
 		if home.refreshPlacements then home.refreshPlacements() end
@@ -2328,6 +2360,7 @@ local function settle(player)
 			block(addition,"Lookout bench",center+V(0,.9,48),V(5,.4,1.7),navy,WO,true)
 			block(addition,"Bench back",center+V(0,1.6,48.9),V(5,1.8,.3),brass,WO,false)
 		end
+		Dress.fold(addition,true) -- §59 QC L1: a later addition's lamp feet fold too
 	end
 	for _,choice in ipairs(additions) do
 		local plan=hidden(m,choice.key.." plans",plans.Position+choice.offset+V(0,1,0))
@@ -2340,7 +2373,7 @@ local function settle(player)
 	if homeTerrace.attach then homeTerrace.attach(player,homes[player]) end
 	if homePlacement.attach then homePlacement.attach(player,homes[player]) end
 	if homeTerrace.garden then homeTerrace.garden(player,homes[player]) end -- Verdant Garden islet (Garden section)
-	Dress.fold(m) -- §59 (placements are never marked: their part counts are the §27 budget)
+	Dress.fold(m,true) -- §59 (placements are never marked: their part counts are the §27 budget)
 end
 Players.PlayerAdded:Connect(settle)
 Players.PlayerRemoving:Connect(function(player)
@@ -2410,7 +2443,7 @@ local function makeShared(groupKey,groupId,isPreview)
 	supply("Ore",V(0,1,-14*K),shale)
 	supply("Herb",V(12*K,1,-5*K),teal)
 	for _,offset in ipairs({V(-6,0,12),V(6,0,12)}) do lamp(model,center+offset*K) end
-	Dress.fold(model) -- §59
+	Dress.fold(model,true) -- §59
 	return home
 end
 local function sharedDecorate(home,player)
@@ -2456,7 +2489,7 @@ local function sharedDecorate(home,player)
 		block(post,"Shared worker roof",center+V(side*20*K,3.4,-14*K),V(5,.6,5),shale,WO,true)
 		lamp(post,center+V(side*20*K,0,-11*K))
 	end
-	Dress.fold(home.model) -- §59: lamps of new additions
+	Dress.fold(home.model,true) -- §59: lamps of new additions
 end
 local function detachShared(player)
 	local old=sharedPlayers[player]

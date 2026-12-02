@@ -137,6 +137,20 @@ do
 end
 a:SetAttribute("HomeLanterns",true)
 check(homeA:FindFirstChild("Lanterns")~=nil,"purchase changes world")
+-- §59 QC L1: an addition bought at runtime folds its lamp feet too.
+do
+	local lamps,feet,records=0,0,0
+	for _,obj in homeA:FindFirstChild("Lanterns"):GetDescendants() do
+		if obj:IsA("Model") and obj.Name=="Lamp post" then
+			lamps+=1
+			local text=obj:GetAttribute("IsleDress")
+			if type(text)=="string" and string.find(text,"Lamp foot",1,true) then records+=1 end
+		end
+		if obj:IsA("BasePart") and obj.Name=="Lamp foot" then feet+=1 end
+		check(obj:GetAttribute("IsleDressPart")==nil,"QC L1: no mark left on a runtime addition")
+	end
+	check(lamps==4 and feet==0 and records==4,"QC L1: the runtime Lanterns addition folds its 4 lamp feet ("..lamps.."/"..feet.."/"..records..")")
+end
 local size=#homeA:GetDescendants()
 a:SetAttribute("HomeLanterns",true)
 check(#homeA:GetDescendants()==size,"repeat update cannot duplicate geometry")

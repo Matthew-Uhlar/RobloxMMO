@@ -49,6 +49,16 @@ do
 			ok(r.chipH >= L.minSize[2] and r.chipH <= L.maxSize[2], "chip clamped")
 		end
 	end
+	-- QC M2: the longest tier title fits on one line at the text floor in the
+	-- chip's floor width (label = chip minus its inset), desktop and phone.
+	local longest = ""
+	for _, t in ipairs(DU.TIERS) do if D.textWidth(t.title, 12) > D.textWidth(longest, 12) then longest = t.title end end
+	for _, phone in ipairs({false, true}) do
+		local L = D.layout(phone)
+		local need = D.textWidth(longest, L.textMin)
+		ok(need <= L.minSize[1] - D.LABEL_INSET, string.format("%s: \"%s\" %.0f px fits the %d px label at %d px", if phone then "phone" else "desktop", longest, need, L.minSize[1] - D.LABEL_INSET, L.textMin))
+	end
+	ok(D.textWidth("Stormcrowned Champion", 12) > D.textWidth("Bronze Gladiator", 12) and D.textWidth("mmm", 10) > D.textWidth("iii", 10), "width table orders text sensibly")
 	-- Phones see titles no farther than townsfolk plates; desktop no farther either.
 	ok(D.layout(true).maxDistance <= NpcStyle.PLATE.phone.maxDistance and D.layout(false).maxDistance <= NpcStyle.PLATE.maxDistance, "title range <= townsfolk plate range")
 	-- Clutter: near a townsfolk head or sign plaque the chip stands down.
@@ -118,7 +128,7 @@ local function runClient(opts)
 		game = {GetService = function(_, name) return assert(services[name], name) end},
 		workspace = wsp, Enum = roblox.Enum, UDim = roblox.UDim, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, Vector3 = roblox.Vector3,
 		CFrame = roblox.CFrame, Color3 = roblox.Color3, ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence,
-		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, Font = {fromName = function(name) return name end},
+		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, Font = {new = function(family, weight) return {Family = family, Weight = weight} end},
 		Instance = {new = function(class) return new(class) end},
 		task = {spawn = function(f, ...) local co = coroutine.create(f); assert(coroutine.resume(co, ...)); table.insert(spawned, co) end,
 			wait = function() return coroutine.yield() end, delay = function() end, defer = function(f, ...) f(...) end},
@@ -172,6 +182,9 @@ do
 	ok(clamp and clamp.MinSize.Y == L.minSize[2] and clamp.MaxSize.Y == L.maxSize[2], "pixel clamp")
 	local sizeC = mine.label:FindFirstChildOfClass("UITextSizeConstraint")
 	ok(sizeC and sizeC.MinTextSize == L.textMin, "text floor")
+	-- QC M1: the title face is Builder Sans by its family path, bold.
+	ok(mine.label.FontFace.Family == "rbxasset://fonts/families/BuilderSans.json" and mine.label.FontFace.Weight == roblox.Enum.FontWeight.Bold, "Builder Sans Bold by family path")
+	ok(mine.label.Size.X.Scale == 1 and mine.label.Size.X.Offset == -D.LABEL_INSET, "label inset")
 	ok(gui.Enabled ~= false, "shown in the open")
 	-- Another player with a title, one without, one with a bogus title.
 	local ann = c.join("Ann", 9, "Stormcrowned Champion")

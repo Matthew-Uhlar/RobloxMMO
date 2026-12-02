@@ -31,6 +31,7 @@ local unfolded
 -- §59: `keepDressing` builds with the harness global __IsleKeepDressing, so
 -- world.server.lua folds nothing (the reference for verify-dressing.luau).
 local function construct(keepDressing)
+	local captured
 	pcall(roblox.implementProperty, "ProximityPrompt", "Triggered", function(prompt)
 		if not promptSignals[prompt] then promptSignals[prompt] = signal() end
 		return promptSignals[prompt]
@@ -61,6 +62,7 @@ local function construct(keepDressing)
 		NumberRange = roblox.NumberRange, NumberSequence = roblox.NumberSequence, ColorSequence = roblox.ColorSequence,
 		require = function(module) assert(module == dataModule, "world requires only AetherData") return Data end,
 		__IsleKeepDressing = keepDressing == true or nil,
+		__IsleDressHarness = function(d) captured = d end, -- §59: the world's Dress table (fold rules under test)
 	}
 	-- Lune does not synthesize BasePart.Position from CFrame as the engine does.
 	local source = fs.readFile("world.server.lua"):gsub("plans%.Position", "plans.CFrame.Position")
@@ -100,7 +102,7 @@ local function construct(keepDressing)
 	for _, d in world:GetDescendants() do
 		if d:IsA("BasePart") then d.Position = d.CFrame.Position end
 	end
-	return { world = world, islands = world:FindFirstChild("Islands"), archipelago = archipelago, Data = Data, players = players }
+	return { world = world, islands = world:FindFirstChild("Islands"), archipelago = archipelago, Data = Data, players = players, dress = captured }
 end
 function W.build()
 	if not built then built = construct(false) end
@@ -130,10 +132,12 @@ function W.client()
 	local n = 0
 	for _, m in b.world:GetDescendants() do
 		if m:IsA("Model") and m:GetAttribute(D.ATTR) ~= nil then
-			for _, p in D.build(m, D.decode(m:GetAttribute(D.ATTR))) do
+			for _, pair in D.build(m, D.decode(m:GetAttribute(D.ATTR))) do
+				local p = pair.part
 				p.Position = p.CFrame.Position
 				n += 1
 			end
+			m:SetAttribute(D.BUILT, true)
 		end
 	end
 	b.dressed, b.dressParts = true, n

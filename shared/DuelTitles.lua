@@ -23,11 +23,31 @@ D.PLATE = {
 	name = "DuelTitlePlate", field = "111822", stroke = "05080C", minContrast = 4.5,
 	-- Renown line (features.client.lua RenownPlate): centred 3.9 studs over the head, 0.5 tall.
 	renownLift = 3.9, renownHalf = 0.25, gap = 0.12,
-	studs = {3.4, 0.34}, minSize = {132, 22}, maxSize = {236, 28},
+	-- QC M2: the floor width fits the longest tier title at textMin on one line
+	-- (D.textWidth, asserted in verify-titles); text inset = LABEL_INSET px.
+	studs = {3.4, 0.34}, minSize = {196, 22}, maxSize = {268, 28},
 	textMin = 12, textMax = 15, maxDistance = 60,
-	phone = {maxDistance = 40, minSize = {120, 22}, maxSize = {200, 26}},
-	font = "BuilderSansBold", crestSize = 8,
+	phone = {maxDistance = 40, minSize = {196, 22}, maxSize = {236, 26}},
+	-- QC M1: Builder Sans by family path (Font.new), bold.
+	fontFamily = "rbxasset://fonts/families/BuilderSans.json", crestSize = 8,
 }
+D.LABEL_INSET = 28 -- px: crest column (20) + right margin (8)
+-- Approximate advance widths of Builder Sans Bold in em (a conservative
+-- table: Lune has no TextService). Unknown characters count as wide.
+D.CHAR_EM = {[" "] = 0.27, i = 0.3, l = 0.3, j = 0.3, t = 0.38, f = 0.38, r = 0.4, I = 0.32,
+	m = 0.88, w = 0.82, M = 0.9, W = 0.95}
+function D.textWidth(text, px)
+	local em = 0
+	for _, code in utf8.codes(text) do
+		local ch = utf8.char(code)
+		local w = D.CHAR_EM[ch]
+		if not w then
+			if string.match(ch, "^%u$") then w = 0.68 elseif string.match(ch, "^[%l%d]$") then w = 0.58 else w = 0.9 end
+		end
+		em += w
+	end
+	return em * px
+end
 D.CLEAR = 5      -- studs (flat) around an NPC head or sign plaque
 D.CLEAR_Y = 9    -- vertical window for the clutter check
 D.REFRESH = 0.5  -- seconds between clutter passes

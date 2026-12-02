@@ -51,8 +51,8 @@ local function build(head: BasePart): any
 	local crest = make("Frame", chip, {Name = "Crest", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 12, 0.5, 0),
 		Size = UDim2.fromOffset(P.crestSize, P.crestSize), Rotation = 45, BorderSizePixel = 0})
 	make("UIStroke", crest, {Color = T.rgb(P.stroke), Thickness = 1})
-	local label = make("TextLabel", chip, {Name = "Title", BackgroundTransparency = 1, Position = UDim2.new(0, 20, 0, 0), Size = UDim2.new(1, -28, 1, 0),
-		FontFace = Font.fromName(P.font, Enum.FontWeight.Bold), TextScaled = true, TextXAlignment = Enum.TextXAlignment.Center,
+	local label = make("TextLabel", chip, {Name = "Title", BackgroundTransparency = 1, Position = UDim2.new(0, 20, 0, 0), Size = UDim2.new(1, -D.LABEL_INSET, 1, 0),
+		FontFace = Font.new(P.fontFamily, Enum.FontWeight.Bold), TextScaled = true, TextXAlignment = Enum.TextXAlignment.Center,
 		TextStrokeTransparency = 0.3, TextStrokeColor3 = T.rgb(P.stroke), RichText = false})
 	make("UITextSizeConstraint", label, {MinTextSize = L.textMin, MaxTextSize = L.textMax})
 	board.Parent = head

@@ -568,13 +568,23 @@ do
 	for _, model in islands:GetDescendants() do
 		if model:IsA("Model") and model:GetAttribute("IsleContent") then
 			ok(model:GetAttribute("IsleContent") == "Prayer" or model:GetAttribute("IsleContent") == "Thieving", model.Name .. " tagged")
+			-- §59 QC L9: folded dressing (one record per ";" of an IsleDress value)
+			-- still counts as content: server parts + records.
+			local function folded(m)
+				local text = m:GetAttribute("IsleDress")
+				if type(text) ~= "string" then return 0 end
+				local _, n = string.gsub(text, ";", "")
+				return n
+			end
+			parts += folded(model)
 			for _, obj in model:GetDescendants() do
 				if obj:IsA("BasePart") then parts += 1; ok(obj.Anchored, obj.Name .. " anchored") end
+				if obj:IsA("Model") then parts += folded(obj) end
 				ok(not obj:IsA("Light"), model.Name .. " adds no lights")
 			end
 		end
 	end
-	ok(parts >= 80 and parts <= 260, "Prayer & Thieving content stays within its part budget (" .. parts .. ")")
+	ok(parts >= 90 and parts <= 260, "Prayer & Thieving content (server parts + folded dressing) stays within its part budget (" .. parts .. ")")
 	local tooClose = 0
 	for _, t in ipairs(TH.Targets) do
 		for _, u in ipairs(TH.Targets) do

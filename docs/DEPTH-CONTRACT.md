@@ -1473,3 +1473,17 @@ Engineering / art team. Two goals: free static-part headroom without any gamepla
 - Minimap canopy dots and Sky Chart dressing (they read the local parts).
 - Phone frame time with ~600 extra local parts (should be neutral: same parts, now local).
 - Title chip readability on a phone at 10–40 studs, its stacking over the Renown line, and the stand-down near Pell and the Quay signs.
+
+#### §59 QC fix round (one regression test each)
+- **M1** The title chip's face is `Font.new("rbxasset://fonts/families/BuilderSans.json", Bold)` (`D.PLATE.fontFamily`); verify-titles checks the family path and weight.
+- **M2** Chip floor widths are 196 px (desktop and phone; max 268 / 236) so the longest tier title ("Stormcrowned Champion") fits at the 12 px floor on one line inside the label (chip − `D.LABEL_INSET` 28 px). `D.textWidth` (a conservative Builder Sans Bold em table, no TextService in Lune) measures it; verify-titles asserts every device.
+- **L1** A home addition bought at runtime (`decorate`) folds its lamp feet (`Dress.fold(addition, true)`); verify-world buys Lanterns at runtime and checks 4 records, no feet, no marks.
+- **L2** `Dress.problem` validates every marked part of a Model before any is destroyed; one bad part keeps the whole Model. The static build is strict (error names the part); live home / crew folds (`lenient`) warn and skip. verify-dressing Part F.
+- **L3** A re-fold keeps the union of a host's existing `ShapeOwnBox` and its current siblings' box (never shrinks). verify-dressing Part F.
+- **L4** `WorldDress.build` returns `{part, record}` pairs (a failed record is skipped, pairs stay aligned); dress.client uses them. Test: a bad material record.
+- **L5** A Model that leaves the workspace is forgotten (parts and connections); back under it, it is watched and rebuilt once. Test: leave / return / append.
+- **L6** An appended `IsleDress` (`WorldDress.appended`) builds only the new records; any other change rebuilds. Test: the earlier local part is kept.
+- **L7** dress.client marks each built Model `IsleDressBuilt` (local); terrain.client's first plan of an island waits for `T.dressReady` (at most `Terrain.DRESS_WAIT` = 8 s). verify-environment now runs on the client view (`WH.client()`).
+- **L8** verify-dressing casts each story set piece's placement ray (`Host.placeOf` from story.server.lua) through every folded part: none is hit.
+- **L9** verify-prayer counts server parts + folded records (floor back to 90).
+- **L10** `dress.client.lua` and `shared/WorldDress.lua` are `--!strict`; `Dress.fold` refuses an `IsleDress` value ≥ `Dress.MAX_CHARS` = 50,000 (= `WorldDress.MAX_CHARS`; longest shipped value asserted below it).
