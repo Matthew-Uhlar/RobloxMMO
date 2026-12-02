@@ -282,3 +282,4 @@ Crypts team. An original endgame barrow minigame on OSRS Barrows concepts (contr
 - **UI:** `crypts.client.lua`: crypt HUD (Warden pips, run timer, tunnel map, doors, Leave), seal puzzle panel, chest reward screen, set-bonus chip + tooltip.
 - **Tests:** `verify-crypts.luau` (rules, combat, the server end to end, host / world / client / wiring); verify-feats and verify-creatures updated.
 - **Needs Studio:** Warden silhouettes at boss scale in the chamber, crypt lighting, the dig gesture, puzzle density (40% seals), HUD placement on phones.
+- **§60 QC fix round (2026-12-02):** all findings fixed (H1 the hidden mound always reopens the tunnel to the chest, M1 one shared equip rule, M2 spent meters / per-copy repair pricing, M3 upgrades on the pristine id, M4 Combat Feats high-water tier (no tier lost to the new thresholds), M5 tunnel idle / run expiry, L1-L8). See contract §60 "QC fix round".

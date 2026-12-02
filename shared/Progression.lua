@@ -307,6 +307,7 @@ function Progression.equipped(p, slot)
 	local def = id and Data.Items[id]
 	if not def or def.slot ~= slot or (p.items[id] or 0) < 1 then return nil end
 	if not Progression.meetsRequirements(p, def.requires) then return nil end
+	if Data.Crypts and Data.Crypts.canEquip(p, id) then return nil end -- §60 QC M1: a spent crypt piece never counts
 	return id, def
 end
 -- Legacy weapon/armor fall-back for older saves.
@@ -322,6 +323,8 @@ Progression.weaponFor = weaponFor
 
 function Progression.enchantStats(p, itemId, kind, skill)
 	local out = {}
+	local worn = Data.Items[itemId]
+	if worn and worn.cryptWorn then itemId = worn.cryptWorn end -- §60 QC M3: a worn crypt piece reads its pristine id's enchants
 	local enchants = p.enchants and p.enchants[itemId]
 	if not enchants then return out end
 	for enchantId, lvl in pairs(enchants) do

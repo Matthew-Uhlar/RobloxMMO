@@ -368,6 +368,7 @@ do
 		local category=def and G.category(def)
 		if not category then return nil,"Choose a weapon, armor piece, tool or accessory to upgrade." end
 		if (p.items[item] or 0)<1 then return nil,"You do not own "..def.name.."." end
+		if def.cryptWorn then return nil,"Repair "..def.name.." first: its upgrades live on the pristine piece." end -- §60 QC M3
 		return def,category
 	end
 	local function split(item)
@@ -489,6 +490,7 @@ end
 -- (a reforge id that no longer exists, a book with nothing applied) never locks
 -- an item; enchantments are checked here (they live outside Gear.view).
 function Gear.upgraded(p,id)
+	if Data.Crypts then id=Data.Crypts.upgradeKey(id) end -- §60 QC M3: a worn crypt twin shares its pristine id's upgrades
 	if Data.Gear and Data.Gear.isUpgraded(p,id) then return true end
 	return type(p.enchants)=="table" and type(p.enchants[id])=="table" and next(p.enchants[id])~=nil
 end
@@ -6056,6 +6058,7 @@ do
 		p.coins+=plan.coins
 		p.bestiary[payload.boss]=(p.bestiary[payload.boss] or 0)+1
 		if Feats.record then Feats.record(player,p,{source="world",id=key,boss=payload.boss,rank=rank,share=plan.share,seconds=tonumber(payload.seconds)}) end -- §45
+		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.boss) end -- §60 QC L3
 		p.started=true
 		local share=math.floor(plan.share*1000+0.5)/10
 		return {ok=true,drops=drops,coins=plan.coins,tier=tier.id,
@@ -6543,6 +6546,7 @@ do
 		if underPar then pickup(p,"GildedTideKit",1) end
 		for skill,n in pairs(xp) do grantXp(p,skill,n) end
 		-- §45 (QC L1): feats are recorded after the payout (and Feats.record never throws).
+		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.boss) end -- §60 QC L3
 		if Feats.record then Feats.record(player,p,{source="raid",id=id,boss=RD.ID,seconds=seconds,party=party,challenge=challenge,underPar=underPar,
 			deaths=RD.whole(payload.deaths,100),feat=payload.feat}) end
 		if Features.announce then
@@ -10082,6 +10086,11 @@ do
 		if last and os.clock()-last<W.COOLDOWN then return "Your wardrobe is still settling ("..math.ceil(W.COOLDOWN-(os.clock()-last)).."s)." end
 		local ok,why=W.check(set,p.items,Progression.accessorySlots(p),function(req) return Progression.meetsRequirements(p,req) end)
 		if not ok then return why end
+		-- §60 QC M1: the shared crypt equip rule (spent pieces, spent meters).
+		for _,s in ipairs(W.SLOTS) do
+			local refuse=set[s] and Crypts.equipBlock and Crypts.equipBlock(p,set[s])
+			if refuse then return refuse end
+		end
 		-- All checks passed: swap armour and the accessory bag together.
 		for _,s in ipairs(W.SLOTS) do p.equipment[s]=set[s] end
 		p.accessoryBag=table.clone(set.acc or {})
@@ -11029,7 +11038,7 @@ do
 		if type(s)~="table" or s.v~=FT.VERSION or type(s.done)~="table" or type(s.kc)~="table" or type(s.claimed)~="table" or type(s.seen)~="table" then Feats.migrate(p) end
 		return p.feats
 	end
-	function Feats.perks(p) return FT.perks(FT.points(Feats.of(p))) end
+	function Feats.perks(p) local s=Feats.of(p) return FT.perks(FT.points(s),s) end -- §60 QC M4: the reached high-water tier
 	function Feats.bossMagicFind(p) return Feats.perks(p).bossMagicFind end
 	function Feats.armorCount(p)
 		local n=0
@@ -11075,7 +11084,7 @@ do
 		if verb=="featClaim" then
 			local tier=type(item)=="string" and FT.TierById[item]
 			if not tier then return "Choose a Combat Feats tier." end
-			if FT.tierFor(points)<tier.index then return "The "..tier.name.." tier needs "..FT.Thresholds[tier.index].." feat points (you have "..points..")." end
+			if FT.reachedTier(s,points)<tier.index then return "The "..tier.name.." tier needs "..FT.Thresholds[tier.index].." feat points (you have "..points..")." end
 			if s.claimed[tier.id] then return "You already claimed the "..tier.name.." tier reward." end
 			local hilt=FT.Rewards[tier.id].hilt
 			s.claimed[tier.id]=true
@@ -11119,8 +11128,8 @@ do
 		local ready=Feats.tpAt[player.UserId]
 		if not s.rev then Feats.bump(p) end
 		local rev=s.rev
-		local out={rev=rev,points=points,total=FT.TOTAL_POINTS,tier=FT.tierFor(points),claimed=s.claimed,claimable=FT.claimable(s,points),
-			perks=FT.perks(points),teleports={left=tele.left,max=tele.max,resetIn=tele.resetIn,readyIn=if ready then math.max(0,math.ceil(ready-os.clock())) else 0}}
+		local out={rev=rev,points=points,total=FT.TOTAL_POINTS,tier=FT.reachedTier(s,points),claimed=s.claimed,claimable=FT.claimable(s,points),
+			perks=FT.perks(points,s),teleports={left=tele.left,max=tele.max,resetIn=tele.resetIn,readyIn=if ready then math.max(0,math.ceil(ready-os.clock())) else 0}}
 		if Feats.sent[player]==rev then out.compact=true return out end
 		Feats.sent[player]=rev
 		out.done,out.kc=s.done,s.kc
@@ -11429,6 +11438,7 @@ local function perform(player,verb,item,prompt)
 		local enchant=enchantId and Data.Enchants[enchantId]
 		if not def or not enchant then return "Choose an item and an enchantment." end
 		if (p.items[target] or 0)<1 then return "You do not own "..def.name.."." end
+		if def.cryptWorn then return "Repair "..def.name.." first: its enchantments live on the pristine piece." end -- §60 QC M3
 		if enchant.appliesTo~=def.kind then return enchant.name.." cannot be applied to "..def.name.."." end
 		local current=p.enchants[target] and p.enchants[target][enchantId] or 0
 		local nextLevel=current+1
@@ -15158,7 +15168,9 @@ do
 	-- its cutscene is named), so the client never sees the move mid-cutscene.
 	local function win(player,p,f)
 		finish(player,p,"win")
-		return ST.Bosses[f.boss].name.." is defeated!   ·   "..(advance(player,p) or "")
+		local msg=ST.Bosses[f.boss].name.." is defeated!   ·   "..(advance(player,p) or "")
+		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.boss) end -- §60 QC L3: story bosses wear crypt gear too
+		return msg
 	end
 	function Story.tick(player,p)
 		local f=Story.fights[player]
@@ -15557,8 +15569,14 @@ do
 		local humanoid=humanoidOf(player)
 		return humanoid~=nil and humanoid.Health>0
 	end
-	local function push(player,message)
+	-- QC L8: messages raised while an instance steps are queued and sent after
+	-- the step (a push builds a snapshot, which polls the instance again).
+	local function send(player,message)
 		if player and player.Parent and profiles[player] then update:FireClient(player,snapshot(player,message)) end
+	end
+	local function push(player,message)
+		if Crypts.queue then table.insert(Crypts.queue,{player,message}) return end
+		send(player,message)
 	end
 	local function invoke(name,op,payload)
 		local fn=ServerStorage:FindFirstChild(name)
@@ -15652,7 +15670,9 @@ do
 		left="You climb out of the crypt. Your run is kept.",
 		away="You strayed from the crypt and it sealed behind you. Your run is kept.",
 		timeout="The Warden sinks back into its grave: time ran out. Dig again to retry.",
-		error="The crypt could not hold. Dig again to retry."}
+		error="The crypt could not hold. Dig again to retry.",
+		idle="The tunnel collapses behind you after too long without a step. Your run is kept: dig the mound again.",
+		expired="Your crypt run crumbles to dust: too long has passed since it began."}
 	-- Removes one member (no credit). back = return them to the barrows.
 	local function removeMember(f,uid,reason)
 		local player=f.members[uid]
@@ -15663,7 +15683,7 @@ do
 		hudOf(player)
 		local p=profiles[player]
 		if reason=="died" and p then local s=journal(p); s.deaths=math.min(CR.MAX_KC,s.deaths+1) end
-		if reason=="left" or reason=="win" or reason=="chest" or ((reason=="timeout" or reason=="error") and inside(player,f)) then returnHome(player) end
+		if reason=="left" or reason=="win" or reason=="chest" or reason=="idle" or reason=="expired" or ((reason=="timeout" or reason=="error") and inside(player,f)) then returnHome(player) end
 		if next(f.members)==nil then teardown(f) end
 		return ENDINGS[reason]
 	end
@@ -15698,6 +15718,7 @@ do
 		local s=journal(p)
 		local run=s.run
 		if not run or run.id~=f.runIds[player.UserId] then return def.short.." falls, but your run had already ended." end
+		if CR.expired(run,os.time()) then s.run=nil return def.short.." falls, but your run had already crumbled." end -- QC M5
 		if run.credited[f.warden] then return def.short.." already rested this run." end
 		run.credited[f.warden]=true
 		run.damage=math.min(CR.MAX_DAMAGE,run.damage+whole(c.damage))
@@ -15747,6 +15768,19 @@ do
 	------------------------------------------------------------------------
 	function Crypts.step(f)
 		local now=os.clock()
+		-- QC M5: a tunnel whose run crumbled, or idle CR.TUNNEL_IDLE without a door /
+		-- chest verb, collapses (the run is kept unless it expired).
+		if f.kind=="tunnel" then
+			local hostPlayer=f.members[f.host]
+			local hp=hostPlayer and profiles[hostPlayer]
+			local run=hp and journal(hp).run
+			if hp and (not run or CR.expired(run,os.time())) then
+				if run then journal(hp).run=nil end
+				finishAll(f,"expired")
+				return
+			end
+			if f.state=="tunnel" and now-(f.lastAction or now)>=CR.TUNNEL_IDLE then finishAll(f,"idle") return end
+		end
 		if f.state=="live" then
 			local won,status=checkWin(f)
 			if won then
@@ -15814,6 +15848,16 @@ do
 		Crypts.at[player]=nil
 		Crypts.reward[player]=nil
 	end
+	-- QC L8: one guarded step; pushes raised by it go out afterwards.
+	function Crypts.poll(f)
+		if Crypts.queue then return end
+		Crypts.queue={}
+		local okStep,err=pcall(Crypts.step,f)
+		local q=Crypts.queue
+		Crypts.queue=nil
+		for _,e in ipairs(q) do send(e[1],e[2]) end
+		if not okStep then warn("[Crypts] step failed: "..tostring(err)) end
+	end
 	function Crypts.drain()
 		local list={}
 		for _,f in pairs(Crypts.fights) do table.insert(list,f) end
@@ -15831,10 +15875,7 @@ do
 			local list={}
 			for _,f in pairs(Crypts.fights) do table.insert(list,f) end
 			for _,f in ipairs(list) do
-				if Crypts.fights[f.id] then
-					local okStep,err=pcall(Crypts.step,f)
-					if not okStep then warn("[Crypts] step failed: "..tostring(err)) end
-				end
+				if Crypts.fights[f.id] then Crypts.poll(f) end
 			end
 		end
 	end)
@@ -15844,6 +15885,21 @@ do
 	------------------------------------------------------------------------
 	-- Wears every equipped crypt piece by `amount` charges: a pristine copy turns
 	-- into its worn twin first (untradeable); a spent piece is unequipped.
+	-- QC L6: references to an id that has no copies left follow it to its twin
+	-- (equipped slots, the held weapon, hotbar slots, wardrobe loadouts).
+	function Crypts.rename(p,from,to,slot)
+		if slot then p.equipment[slot]=to end
+		if whole(p.items[from])>0 then return end
+		for k,v in pairs(p.equipment) do if v==from then p.equipment[k]=to end end
+		if p.held==from then p.held=to end
+		if type(p.hotbar)=="table" then for k,v in pairs(p.hotbar) do if v==from then p.hotbar[k]=to end end end
+		local w=type(p.wardrobe)=="table" and p.wardrobe
+		if w and type(w.sets)=="table" then
+			for _,set in pairs(w.sets) do
+				if type(set)=="table" then for k,v in pairs(set) do if v==from then set[k]=to end end end
+			end
+		end
+	end
 	function Crypts.wear(player,p,amount)
 		local s=journal(p)
 		local spent={}
@@ -15853,10 +15909,12 @@ do
 			if info and (p.items[id] or 0)>0 then
 				local worn=info.worn
 				if id==info.pristine then
+					-- QC M2: a fresh conversion with no other worn copy starts a new meter.
+					if whole(p.items[worn])==0 then s.wear[worn]=0 end
 					p.items[id]-=1
 					if p.items[id]<=0 then p.items[id]=nil end
 					p.items[worn]=(p.items[worn] or 0)+1
-					p.equipment[slot]=worn
+					Crypts.rename(p,id,worn,slot)
 					s.wear[worn]=s.wear[worn] or 0
 				end
 				s.wear[worn]=math.min(CR.MAX_WEAR,whole(s.wear[worn])+whole(amount))
@@ -15869,9 +15927,10 @@ do
 		if #spent>0 then note(p,table.concat(spent,", ").." "..(if #spent>1 then "are" else "is").." spent. The Barrowsmith on Warden Reach can repair "..(if #spent>1 then "them" else "it")..".") end
 		return spent
 	end
+	-- QC M1: every equip path asks the one shared rule (Data.Crypts.canEquip).
 	function Crypts.equipBlock(p,id)
-		if CR.spent(journal(p).wear,id) then return Data.Items[id].name.." is spent. The Barrowsmith on Warden Reach can repair it." end
-		return nil
+		journal(p)
+		return CR.canEquip(p,id)
 	end
 	-- The repair quote for every worn piece held: {{id, count, wear, coins, dust}}, totals.
 	function Crypts.quote(p,only)
@@ -15882,7 +15941,7 @@ do
 			local n=whole(p.items[worn])
 			if n>0 and (only==nil or only==worn or only==pristine) then
 				local c,d=CR.repairCost(worn,s.wear[worn],n)
-				table.insert(rows,{id=worn,count=n,wear=whole(s.wear[worn]),coins=c,dust=d})
+				table.insert(rows,{id=worn,count=n,wear=whole(s.wear[worn]),coins=c,dust=d,each=c//n,eachDust=d//n})
 				coins+=c; dust+=d
 			end
 		end
@@ -15905,10 +15964,12 @@ do
 			p.items[row.id]=nil
 			p.items[pristine]=(p.items[pristine] or 0)+row.count
 			s.wear[row.id]=nil
-			for slot,eq in pairs(p.equipment) do if eq==row.id then p.equipment[slot]=pristine end end
+			Crypts.rename(p,row.id,pristine) -- QC L6: equipped slots, held weapon, hotbar and wardrobe follow
 		end
 		p.bankRevision=(p.bankRevision or 0)+1
-		return "The Barrowsmith mends "..#rows.." piece"..(if #rows>1 then "s" else "").." for "..coins.." coins and "..dust.." Gravedust. Pristine again (and tradeable)."
+		local copies=0
+		for _,row in ipairs(rows) do copies+=row.count end
+		return "The Barrowsmith mends "..#rows.." piece"..(if #rows>1 then "s" else "").." ("..copies.." cop"..(if copies>1 then "ies" else "y")..", priced per copy) for "..coins.." coins and "..dust.." Gravedust. Pristine again (and tradeable)."
 	end
 
 	------------------------------------------------------------------------
@@ -15935,7 +15996,7 @@ do
 		local r=host("open",{uid=player.UserId,warden=run.hidden,kind="tunnel"})
 		if type(r)~="table" or not r.ok then return if type(r)=="table" and r.reason=="capacity" then "The tunnels are crowded; try again shortly." else "The ground will not give." end
 		local f={id=r.id,kind="tunnel",warden=run.hidden,members={[player.UserId]=player},runIds={[player.UserId]=run.id},host=player.UserId,
-			center=r.center,spawn=r.spawn,lanterns=r.lanterns,state="tunnel",seed=nextSeed(run),settled={},awayAt={}}
+			center=r.center,spawn=r.spawn,lanterns=r.lanterns,state="tunnel",seed=nextSeed(run),settled={},awayAt={},lastAction=os.clock()}
 		Crypts.fights[f.id]=f
 		redress(f,run)
 		enter(player,f)
@@ -15994,6 +16055,7 @@ do
 		if not f then return run end
 		if f.state~="tunnel" then return "Not while a Warden stands before you." end
 		if not inside(player,f) then return "Step back into the room first." end
+		f.lastAction=os.clock() -- QC M5
 		local dir,opt=CR.parseDoor(item)
 		if not dir then return "Choose a door." end
 		local maze=CR.maze(run.seed)
@@ -16008,10 +16070,10 @@ do
 				f.puzzle={dir=dir,key=key,tries=tries}
 				return "The door is sealed: "..pz.prompt
 			end
-			if f.lockUntil and os.clock()<f.lockUntil then return "The seal is still crackling. Wait a moment." end
+			if os.time()<whole(run.tunnel.lockUntil) then return "The seal is still crackling. Wait a moment." end -- QC L5: on the run
 			if opt~=pz.answer then
 				run.tunnel.tries[key]=math.min(999,tries+1)
-				f.lockUntil=os.clock()+CR.WRONG_LOCK
+				run.tunnel.lockUntil=os.time()+CR.WRONG_LOCK
 				f.puzzle={dir=dir,key=key,tries=tries+1}
 				local humanoid=humanoidOf(player)
 				if humanoid then humanoid.Health=math.max(1,humanoid.Health-humanoid.MaxHealth*CR.WRONG_DAMAGE) end
@@ -16032,6 +16094,8 @@ do
 		if not f then return run end
 		local maze=CR.maze(run.seed)
 		if run.tunnel.cell~=maze.chest then return "The chest is not in this room." end
+		f.lastAction=os.clock() -- QC M5
+		if CR.expired(run,os.time()) then journal(p).run=nil; removeMember(f,player.UserId,"expired") return ENDINGS.expired end
 		local def=CR.Wardens[run.hidden]
 		if not run.credited[run.hidden] then
 			if f.state~="tunnel" then return "Defeat "..def.short.." first." end
@@ -16100,7 +16164,7 @@ do
 		local now=os.time()
 		-- The fight is polled by the snapshot too (like §53 encounters), not only by the CR.TICK loop.
 		local polled=Crypts.at[player] and Crypts.fights[Crypts.at[player]]
-		if polled then pcall(Crypts.step,polled) end
+		if polled and not Crypts.queue then Crypts.poll(polled) end
 		local out={combat=CR.COMBAT,kc=s.kc,pb=s.pb,chests=s.chests,deaths=s.deaths,log=s.log,worn={}}
 		local run=s.run
 		if run and CR.expired(run,now) then run=nil end
@@ -16122,7 +16186,6 @@ do
 				local maze=CR.maze(run.seed)
 				here.cell,here.grid,here.chest=run.tunnel.cell,CR.GRID,run.tunnel.cell==maze.chest
 				here.doors=CR.roomDoors(maze,run.tunnel.cell,run.tunnel.solved)
-				here.steps=CR.pathLength(maze,run.tunnel.cell)
 				if f.puzzle and not run.tunnel.solved[f.puzzle.key] then
 					local pub=CR.publicPuzzle(CR.puzzle(run.seed,f.puzzle.key,f.puzzle.tries))
 					pub.dir=f.puzzle.dir
@@ -16132,7 +16195,7 @@ do
 			out.here=here
 		end
 		for _,row in ipairs((Crypts.quote(p))) do
-			out.worn[row.id]={count=row.count,wear=row.wear,condition=CR.conditionText(row.wear),coins=row.coins,dust=row.dust,spent=row.wear>=CR.MAX_WEAR}
+			out.worn[row.id]={count=row.count,wear=row.wear,condition=CR.conditionText(row.wear),coins=row.coins,dust=row.dust,each=row.each,eachDust=row.eachDust,spent=row.wear>=CR.MAX_WEAR}
 		end
 		local reward=Crypts.reward[player]
 		if reward then out.reward=reward; Crypts.reward[player]=nil end
@@ -16528,6 +16591,7 @@ local function grantExpedition(player,result)
 	end
 	for item,n in pairs(drops) do pickup(p,item,n) end
 	local endText=Delve.afterClear(player,p,{floor=floorIndex,master=master,grade=grade,score=score,deaths=result.deaths,seconds=result.seconds,stats=stats,now=now})
+	if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.boss) end -- §60 QC L3
 	if Feats.record then Feats.record(player,p,{source="dungeon",id=runId,boss=floorIndex,master=master,grade=grade,seconds=result.seconds,deaths=result.deaths,
 		mistakes=result.mistakes,party=partySize,secrets=secrets,secretsTotal=DC.secretCount(floorIndex)}) end -- §45: the run's server-timed result
 	update:FireClient(player,snapshot(player,(if master then "Master " else "")..floor.name.." cleared • Grade "..grade.." • +"..reward.coins.." coins, +"..reward.combatXp.." Combat and +"
@@ -16806,6 +16870,7 @@ bridge.OnInvoke=function(op,player,payload)
 		grantXp(p,"Slayer",skillXp)
 		local drops=Progression.rollDrops(tier.drops,stats.magicFind+perks.bossMagicFind,roll,stats.petLuck)
 		for item,n in pairs(drops) do pickup(p,item,n) end
+		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.boss) end -- §60 QC L3
 		if Feats.record then Feats.record(player,p,{source="slayer",boss=quest.line,tier=quest.tier,seconds=tonumber(payload.seconds),hits=tonumber(payload.hits)}) end -- §45
 		notify(player,line.name.." defeated • +"..lineXp.." "..quest.line.." Slayer XP, +"..skillXp.." Slayer skill XP"..dropText(drops))
 		return {ok=true,drops=drops}

@@ -3541,9 +3541,20 @@ local function createLogic(env)
 			return if type(set) == "string" and CR.SetOf[set] then set else nil
 		end
 		L.crActiveSet = activeSet
+		-- QC L4: set effects only on hits whose source is the player's own weapon
+		-- (never a ship's deck cannon fired by a set wearer).
+		local cannonDepth = 0
+		local cryptCannon = L.cannon
+		function L.cannon(...)
+			cannonDepth += 1
+			local res = table.pack(pcall(cryptCannon, ...))
+			cannonDepth -= 1
+			if not res[1] then error(res[2], 0) end
+			return table.unpack(res, 2, res.n)
+		end
 		local cryptMitigate = L.mitigate
 		function L.mitigate(r, raw, style, player)
-			local set = if player ~= nil and type(raw) == "number" then activeSet(player) else nil
+			local set = if player ~= nil and type(raw) == "number" and cannonDepth == 0 then activeSet(player) else nil
 			if set and type(r) == "table" then
 				local s = streaks[player]
 				if not s or s.target ~= r then s = {target = r, n = 0}; streaks[player] = s end
@@ -3560,7 +3571,7 @@ local function createLogic(env)
 		local cryptLand = L.landHit
 		function L.landHit(player, r, dealt, style, spellId)
 			local applied = cryptLand(player, r, dealt, style, spellId)
-			if player ~= nil and (tonumber(applied) or 0) > 0 then
+			if player ~= nil and cannonDepth == 0 and (tonumber(applied) or 0) > 0 then
 				local set = activeSet(player)
 				local heal = if set then CR.setHeal(set, style, env.rng()) else 0
 				if heal > 0 then env.heal(player, heal) end

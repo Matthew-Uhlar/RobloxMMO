@@ -90,7 +90,9 @@ function View.setTooltip(setId, equipment, worn)
 		local id, name = set.pieces[slot][1], set.pieces[slot][2]
 		local on = tbl(equipment)[slot] == id or tbl(equipment)[slot] == id .. "Worn"
 		local w = tbl(worn)[id .. "Worn"]
-		table.insert(lines, (if on then "✓ " else "· ") .. name .. (if w then "  (worn " .. tostring(w.condition) .. ")" else ""))
+		-- QC M2: the repair price is shown per copy (and the copies it covers).
+		table.insert(lines, (if on then "✓ " else "· ") .. name .. (if w then "  (worn " .. tostring(w.condition) .. ", repair " .. tostring(w.each or w.coins) .. " coins + "
+			.. tostring(w.eachDust or w.dust) .. " Gravedust per copy" .. (if num(w.count, 1) > 1 then ", " .. tostring(w.count) .. " copies" else "") .. ")" else ""))
 	end
 	if n >= 4 then table.insert(lines, "Set effect ACTIVE") end
 	return lines

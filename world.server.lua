@@ -6870,7 +6870,7 @@ end
 --   the dig spot), the return dais ("cryptTravel" Reach) and
 --   Anchor_Waypoint_Hollowmere (the arrival and every return from the crypts).
 -- No server lights and no Neon (the mounds' rune glow is client-side).
--- 17 static parts (asserted in verify-crypts with the world harness).
+-- 27 static parts (QC L7: asserted exactly in verify-crypts with the world harness: 3,396 + Colosseum 28 = 3,424).
 -------------------------------------------------------------------------------
 do
 	local CR=Data.Crypts

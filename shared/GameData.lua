@@ -8390,6 +8390,7 @@ end
 function CL.museumCategory(id)
 	local def = type(id) == "string" and Data.Items[id]
 	if not def then return nil end
+	if def.cryptWorn then return nil end -- §60 QC L2: a worn crypt twin is the same piece as its pristine id
 	if def.kind == "weapon" then return "Weapons" end
 	if def.kind == "armor" then return "Armor" end
 	if def.kind == "accessory" then return "Rarities" end
@@ -16521,11 +16522,17 @@ function FT.points(state)
 	return pts
 end
 -- Highest tier index whose threshold `points` reaches (0 = none).
-function FT.tierFor(points)
+function FT.tierFor(points, thresholds)
 	points = whole(points)
 	local reached = 0
-	for i, need in ipairs(FT.Thresholds) do if points >= need then reached = i end end
+	for i, need in ipairs(thresholds or FT.Thresholds) do if points >= need then reached = i end end
 	return reached
+end
+-- §60 QC M4 (lead decision): a per-journal high-water mark. Perks, claims and the
+-- shown tier use max(state.reached, tierFor(points)), so a threshold change (new
+-- tasks) never takes a tier back. FT.record raises state.reached.
+function FT.reachedTier(state, points)
+	return math.max(whole(tab(state).reached, #FT.Tiers), FT.tierFor(points))
 end
 
 -- Rewards -------------------------------------------------------------------------------
@@ -16547,8 +16554,8 @@ for _, t in ipairs(FT.Tiers) do
 	Data.Items[r.hilt] = {id=r.hilt, name=HILT_NAMES[t.id], kind="material", rarity=t.rarity, color=t.color, value=1, cosmetic=true, featHilt=t.id,
 		description="Cosmetic trophy. Claimed once at the " .. t.name .. " tier of Combat Feats. No stats; worth 1 coin."}
 end
-function FT.perks(points)
-	local i = FT.tierFor(points)
+function FT.perks(points, state)
+	local i = if state ~= nil then FT.reachedTier(state, points) else FT.tierFor(points)
 	if i == 0 then return {teleports=0, bossMagicFind=0, slayerXp=0, tier=0} end
 	local r = FT.Rewards[FT.Tiers[i].id]
 	return {teleports=r.teleports, bossMagicFind=math.min(r.bossMagicFind, FT.MAX_BOSS_MAGIC_FIND), slayerXp=math.min(r.slayerXp, FT.MAX_SLAYER_XP), tier=i}
@@ -16580,7 +16587,7 @@ function FT.dayOf(now) return math.floor(whole(now) / FT.DAY_SECONDS) end
 function FT.teleportState(state, points, now)
 	local t = tab(state).tele
 	local day = FT.dayOf(now)
-	local max = FT.perks(points).teleports
+	local max = FT.perks(points, state).teleports
 	local used = whole(tab(t).used)
 	local saved = whole(tab(t).day)
 	if day > saved then used = 0; saved = day end
@@ -16710,6 +16717,11 @@ function FT.migrate(raw, p, now)
 		for _, key in ipairs(tab(raw.seen)) do if type(key) == "string" and #key <= 96 and #s.seen < FT.SEEN_MAX then table.insert(s.seen, key) end end
 		s.retro = raw.retro == true or nil
 		sweep(s, now)
+		-- §60 QC M4: a journal from before the high-water mark keeps the tier it
+		-- held under the thresholds it earned it at (FT.LEGACY_THRESHOLDS).
+		if raw.reached == nil then s.reached = FT.tierFor(FT.points(s), FT.LEGACY_THRESHOLDS)
+		else s.reached = whole(raw.reached, #FT.Tiers) end
+		s.reached = math.max(s.reached, FT.tierFor(FT.points(s)))
 		return s, {}
 	end
 	p = tab(p)
@@ -16732,7 +16744,9 @@ function FT.migrate(raw, p, now)
 	end
 	for _, id in ipairs(E.BossOrder) do seed("world:" .. id, "", tab(p.bestiary)[id]) end
 	s.retro = true
-	return s, sweep(s, now)
+	local swept = sweep(s, now)
+	s.reached = math.max(FT.tierFor(FT.points(s), FT.LEGACY_THRESHOLDS), FT.tierFor(FT.points(s)))
+	return s, swept
 end
 -- Records one server event. Returns {done = {taskId...}, tiers = {tierId...}, refused = reason?}.
 function FT.record(s, raw, now)
@@ -16745,7 +16759,7 @@ function FT.record(s, raw, now)
 		table.insert(s.seen, key)
 		while #s.seen > FT.SEEN_MAX do table.remove(s.seen, 1) end
 	end
-	local before = FT.tierFor(FT.points(s))
+	local before = FT.reachedTier(s, FT.points(s))
 	-- Every kc counter this event matches counts once (tasks may share a counter).
 	local counted = {}
 	for _, t in ipairs(FT.Tasks) do
@@ -16762,7 +16776,8 @@ function FT.record(s, raw, now)
 		end
 	end
 	local tiers = {}
-	local after = FT.tierFor(FT.points(s))
+	local after = math.max(before, FT.tierFor(FT.points(s)))
+	s.reached = after
 	for i = before + 1, after do table.insert(tiers, FT.Tiers[i].id) end
 	return {done=done, tiers=tiers}
 end
@@ -16776,7 +16791,7 @@ end
 -- Claimable tier rewards (reached and not yet claimed), in tier order.
 function FT.claimable(s, points)
 	local out = {}
-	local reached = FT.tierFor(points)
+	local reached = FT.reachedTier(s, points)
 	for i = 1, reached do
 		local id = FT.Tiers[i].id
 		if not tab(tab(s).claimed)[id] then table.insert(out, id) end
@@ -20420,6 +20435,7 @@ assert(CR.ARENA_HALF * math.sqrt(2) <= CR.ARENA_RANGE, "crypt chamber corners in
 CR.PARTY_HP = 0.85           -- extra Warden health with a second member
 CR.MIN_SHARE = 0.25          -- duo credit: damage >= 25% of the Warden's health (half an equal share)
 CR.RUN_TTL = 3 * 3600        -- s a run lasts before it crumbles (progress lost; nothing is paid)
+CR.TUNNEL_IDLE = 600        -- QC M5: s in the tunnel without a door / chest verb before it collapses (the run is kept)
 CR.TICK = 0.6                -- (distinct from other suites' loop waits: B 0.5, SS 0.45, ST 0.55)
 CR.DIG_RANGE = 12            -- studs from a mound's dig anchor
 CR.TRAVEL_RANGE = 14         -- studs from a gate dais
@@ -20618,7 +20634,7 @@ function CR.hiddenOf(seed) return CR.Order[lcg(whole(seed) + 17) % #CR.Order + 1
 function CR.newRun(seed, now, seq)
 	seed = math.max(1, whole(seed))
 	return {id = tostring(whole(seq)), seed = seed, hidden = CR.hiddenOf(seed), started = whole(now), credited = {}, damage = 0, attempts = {},
-		tunnel = {cell = 0, solved = {}, tries = {}}}
+		tunnel = {cell = 0, solved = {}, tries = {}, lockUntil = 0}}
 end
 function CR.expired(run, now) return type(run) == "table" and whole(now) - whole(run.started) >= CR.RUN_TTL end
 function CR.creditedCount(run)
@@ -20630,8 +20646,11 @@ end
 function CR.digOutcome(run, warden)
 	if not CR.warden(warden) then return "There is no barrow by that name." end
 	if type(run) ~= "table" then return "fight" end
-	if run.credited[warden] then return CR.Wardens[warden].short .. " already rests this run. Dig another mound." end
+	-- QC H1: the hidden Warden's mound always opens the tunnel (the chest is down
+	-- there even after that Warden fell: a leave, death, rejoin or shutdown
+	-- before the chest must never lock the run out of its reward).
 	if run.hidden == warden then return "tunnel" end
+	if run.credited[warden] then return CR.Wardens[warden].short .. " already rests this run. Dig another mound." end
 	return "fight"
 end
 
@@ -20894,8 +20913,17 @@ local function capToRival(def, style, slot)
 		local rv = rival.stats and rival.stats[k]
 		if type(rv) == "number" then def.stats[k] = math.max(1, math.min(v, math.floor(rv * CR.STAT_SHARE))) end
 	end
-	if def.ranged and rival.ranged then def.ranged.power = math.min(def.ranged.power, math.floor(rival.ranged.power * CR.STAT_SHARE)) end
-	if def.magic and rival.magic then def.magic.power = math.min(def.magic.power, math.floor(rival.magic.power * CR.STAT_SHARE)) end
+	-- QC L1: power at most CR.STAT_SHARE of the rival; speed (a cooldown) never faster
+	-- and the ammo tier never higher than the rival's.
+	if def.ranged and rival.ranged then
+		def.ranged.power = math.min(def.ranged.power, math.floor(rival.ranged.power * CR.STAT_SHARE))
+		def.ranged.speed = math.max(def.ranged.speed, rival.ranged.speed)
+		def.ranged.maxAmmoTier = math.min(def.ranged.maxAmmoTier, rival.ranged.maxAmmoTier)
+	end
+	if def.magic and rival.magic then
+		def.magic.power = math.min(def.magic.power, math.floor(rival.magic.power * CR.STAT_SHARE))
+		def.magic.speed = math.max(def.magic.speed, rival.magic.speed)
+	end
 end
 cItem("Gravedust",{name="Gravedust",kind="material",category="dust",rarity="Uncommon",color="9C9483",value=30,
 	description="Fine grey dust from the Hollow Crypts. The Barrowsmith mends degraded crypt pieces with it."})
@@ -21000,6 +21028,42 @@ end
 -- Wear ----------------------------------------------------------------------------
 function CR.isWorn(id) local d = type(id) == "string" and Data.Items[id]; return d ~= nil and d ~= false and d.cryptWorn ~= nil end
 function CR.spent(wear, id) return CR.isWorn(id) and whole(type(wear) == "table" and wear[id] or 0) >= CR.MAX_WEAR end
+-- QC M3: upgrades (reforges, stars, tomes, master stars, enchantments) of a crypt
+-- piece live on its pristine id; the worn twin reads them through this key, so
+-- wear and repair never move or orphan them.
+function CR.upgradeKey(id)
+	local d = type(id) == "string" and Data.Items[id]
+	return if d and d.cryptWorn then d.cryptWorn else id
+end
+-- QC M1 / M2: the one equip rule every equip path uses (equip, wardrobe, the
+-- stat sheet): nil = allowed, else the refusal. A spent worn piece is refused;
+-- so is a pristine copy while that piece's worn meter is spent and worn copies
+-- exist (repair first: a pristine copy would convert into a spent meter).
+function CR.canEquip(p, id)
+	local info = type(id) == "string" and CR.PieceOf[id]
+	if not info or type(p) ~= "table" then return nil end
+	local wear = type(p.crypts) == "table" and p.crypts.wear or nil
+	if id == info.worn then
+		if CR.spent(wear, id) then return Data.Items[id].name .. " is spent. The Barrowsmith on Warden Reach can repair it." end
+	elseif CR.spent(wear, info.worn) and whole(type(p.items) == "table" and p.items[info.worn] or 0) > 0 then
+		return "Your " .. Data.Items[info.pristine].name .. " meter is spent: repair your worn copy at the Barrowsmith first."
+	end
+	return nil
+end
+do
+	-- QC M3: the Gear primitives and every upgrade layer read the pristine key.
+	local Gear = Data.Gear
+	if Gear then
+		for _, name in ipairs({"reforgeOf", "starsOf", "bookOf"}) do
+			local f = Gear[name]
+			Gear[name] = function(g, itemId, ...) return f(g, CR.upgradeKey(itemId), ...) end
+		end
+		for _, layer in ipairs(Gear.Layers) do
+			local f = layer.stats
+			layer.stats = function(g, itemId, def, out) return f(g, CR.upgradeKey(itemId), def, out) end
+		end
+	end
+end
 -- Repair price of `count` worn copies at `wear` charges: coins, dust.
 function CR.repairCost(id, wear, count)
 	local info = CR.PieceOf[id]
@@ -21161,6 +21225,7 @@ function CR.migrate(raw)
 		local maze = CR.maze(run.seed)
 		for key, v in pairs(type(t.solved) == "table" and t.solved or {}) do if v == true and maze.seals[key] then run.tunnel.solved[key] = true end end
 		for key, v in pairs(type(t.tries) == "table" and t.tries or {}) do if maze.seals[key] then run.tunnel.tries[key] = whole(v, 999) end end
+		run.tunnel.lockUntil = whole(t.lockUntil) -- QC L5: the wrong-answer lock lives on the run (os.time), so leaving never clears it
 		s.run = run
 	end
 	return s
@@ -21227,7 +21292,9 @@ if FT and not FT.GroupById["crypt:Ossric"] then
 		FT.task(g.id, "style", "Elite", "restriction", w.short .. "'s Bane", "Defeat " .. w.short .. " alone using only " .. CS.names[w.weakness] .. ".", {solo=true, onlyStyle=w.weakness})
 	end
 	for _, t in ipairs(FT.Tasks) do if t.rule.kc and not t.counter then t.counter = FT.counterKey(t) end end
-	-- Recompute the tier totals and thresholds with the crypt tasks included.
+	-- Recompute the tier totals and thresholds with the crypt tasks included; the
+	-- thresholds before §60 stay as FT.LEGACY_THRESHOLDS (QC M4 migration).
+	FT.LEGACY_THRESHOLDS = table.clone(FT.Thresholds)
 	local cum = 0
 	for i, t in ipairs(FT.Tiers) do
 		local n, pts = 0, 0

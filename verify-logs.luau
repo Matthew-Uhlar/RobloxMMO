@@ -293,8 +293,9 @@ for _, c in ipairs(CL.MuseumOrder) do
 	end
 end
 for id, def in pairs(Data.Items) do
-	if def.kind == "weapon" then eq(inCat[id], "Weapons", id .. " weapon") end
-	if def.kind == "armor" then eq(inCat[id], "Armor", id .. " armor") end
+	if def.cryptWorn then eq(inCat[id], nil, id .. " (a worn crypt twin, §60 QC L2) is not a museum piece")
+	elseif def.kind == "weapon" then eq(inCat[id], "Weapons", id .. " weapon")
+	elseif def.kind == "armor" then eq(inCat[id], "Armor", id .. " armor") end
 	if def.kind == "accessory" then eq(inCat[id], "Rarities", id .. " rarity") end
 	if def.kind == "pet" or def.kind == "consumable" or def.kind == "tool" then eq(inCat[id], nil, id .. " not donatable") end
 	if def.category == "gem" then eq(inCat[id], "Minerals", id .. " gem is a mineral") end

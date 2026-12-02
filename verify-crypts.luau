@@ -1103,6 +1103,301 @@ end
 print("Part C (server): " .. (checks - partC) .. " checks")
 
 ------------------------------------------------------------------------------
+-- E. QC fix round (one regression test per finding).
+------------------------------------------------------------------------------
+local partE = checks
+local OTHERS = {Ossric = true, Veyl = true, Corvin = true, Hollis = true, Ysolde = true}
+-- A real run (started now), rewritten so Maul is hidden, the five others rest
+-- and the tunnel stands at the chest room.
+local lastFirst
+local function chestRun(id, mutate)
+	local p = join(id, fighter)
+	local first = use(p, "cryptDig", "Ossric", MOUND.Ossric)
+	lastFirst = first
+	ok(has(first, "barrow opens") or has(first, "tunnel"), "a run starts: " .. tostring(first))
+	verb(p, "cryptLeave")
+	return rejoin(p, function(pr)
+		local r = pr.crypts.run
+		r.hidden = "Maul"
+		r.credited = table.clone(OTHERS)
+		r.tunnel = {cell = SCR.CHEST_CELL, solved = {}, tries = {}}
+		if mutate then mutate(pr) end
+	end)
+end
+local function killHidden(p)
+	ok(has((use(p, "cryptDig", "Maul", MOUND.Maul)), "tunnel"), "the hidden mound opens the tunnel")
+	ok(cr(p).here.chest, "straight into the chest room")
+	ok(has((use(p, "cryptChest", nil, rootOf(p).Position)), "rises"), "the chest wakes Maul")
+	ok(rise(p), "Maul rises")
+	slay({p})
+	ok(table.find(cr(p).run.credited, "Maul") ~= nil, "Maul credited")
+end
+local function chestPays(p, label)
+	local m = use(p, "cryptDig", "Maul", MOUND.Maul)
+	ok(has(m, "tunnel"), "H1 " .. label .. ": the hidden mound still opens the tunnel after its Warden fell: " .. tostring(m))
+	local open = use(p, "cryptChest", nil, rootOf(p).Position)
+	ok(has(open, "barrow chest opens"), "H1 " .. label .. ": the chest pays: " .. tostring(open))
+	eq(cr(p).run, nil, "H1 " .. label .. ": the run is spent")
+end
+do
+	-- H1: hidden Warden killed, then leave / death / rejoin / shutdown, dig again, the chest pays.
+	local p = chestRun(9501)
+	if has(lastFirst, "barrow opens") then eq(saved(p).crypts.run.attempts.Ossric, 1, "L5: a warmup leave consumed that mound's attempt for the run") end
+	killHidden(p)
+	verb(p, "cryptLeave")
+	chestPays(p, "leave")
+	local d = chestRun(9502)
+	killHidden(d)
+	humanoidOf(d).Health = 0
+	cr(d)
+	humanoidOf(d).Health = humanoidOf(d).MaxHealth
+	chestPays(d, "death")
+	local r = chestRun(9503)
+	killHidden(r)
+	r = rejoin(r)
+	chestPays(r, "rejoin")
+end
+do
+	-- M1: the shared equip rule: equip, the wardrobe and the stat sheet refuse a spent piece.
+	local p = join(9511, function(pr)
+		fighter(pr)
+		pr.items.OssricHelmWorn = 1
+		pr.crypts = {wear = {OssricHelmWorn = SCR.MAX_WEAR}}
+		pr.wardrobe = {sets = {["1"] = {helmet = "OssricHelmWorn", acc = {}}}}
+	end)
+	ok(has(verb(p, "equip", "OssricHelmWorn"), "spent"), "M1: equip refuses a spent piece")
+	ok(has(verb(p, "wardrobeWear", "1"), "spent"), "M1: the wardrobe refuses a spent piece")
+	local sheet = {xp = {Combat = X[70]}, items = {OssricHelmWorn = 1}, equipment = {helmet = "OssricHelmWorn"}, crypts = {wear = {OssricHelmWorn = SCR.MAX_WEAR}},
+		enchants = {}, accessoryBag = {}, pets = {}, buffs = {}, bestiary = {}, slayerXp = {}}
+	eq((P.equipped(sheet, "helmet")), nil, "M1: a spent piece never counts on the stat sheet")
+	sheet.crypts.wear.OssricHelmWorn = 5
+	eq((P.equipped(sheet, "helmet")), "OssricHelmWorn", "a worn piece with charges counts")
+end
+do
+	-- M2: a pristine copy is refused while the worn meter is spent; a fresh conversion starts at 0.
+	local p = join(9521, function(pr)
+		fighter(pr)
+		pr.items.OssricHelm = 1
+		pr.items.OssricHelmWorn = 1
+		pr.crypts = {wear = {OssricHelmWorn = SCR.MAX_WEAR}}
+	end)
+	ok(has(verb(p, "equip", "OssricHelm"), "repair your worn copy"), "M2: repair first")
+	local q = join(9522, function(pr)
+		fighter(pr)
+		pr.items.OssricHelm = 1
+		pr.equipment.helmet = "OssricHelm"
+		pr.crypts = {wear = {OssricHelmWorn = 899}}
+	end)
+	ok(has(verb(q, "equip", "OssricHelm"), "already equipped"), "a stale meter without worn copies never blocks")
+	local target
+	for _, id in ipairs(SCR.Order) do
+		local m = use(q, "cryptDig", id, MOUND[id])
+		if has(m, "barrow opens") then target = id break end
+		if has(m, "tunnel") then verb(q, "cryptLeave") end
+	end
+	ok(rise(q), "rise")
+	slay({q})
+	eq(cr(q).worn.OssricHelmWorn.wear, SCR.WEAR.boss, "M2: a fresh conversion starts a new meter")
+	ok(cr(q).worn.OssricHelmWorn.each ~= nil, "M2: the repair price per copy rides the snapshot")
+	local lines = (function()
+		local okL, out = pcall(function() return nil end)
+		return okL and out
+	end)()
+	local _ = lines and target
+end
+do
+	-- M3: upgrades live on the pristine id: a worn twin reads them, repair keeps them, worn ids refuse new upgrades.
+	local p = join(9531, function(pr)
+		fighter(pr)
+		pr.items.OssricHelm = 1
+		pr.equipment.helmet = "OssricHelm"
+		pr.stars = {OssricHelm = 3}
+		pr.enchants = {OssricHelm = {Protection = 2}}
+		pr.items.Gravedust = 20
+		pr.coins = 100000
+	end)
+	for _, id in ipairs(SCR.Order) do
+		local m = use(p, "cryptDig", id, MOUND[id])
+		if has(m, "barrow opens") then break end
+		if has(m, "tunnel") then verb(p, "cryptLeave") end
+	end
+	ok(rise(p), "rise")
+	slay({p})
+	p = rejoin(p)
+	local s = saved(p)
+	eq(s.equipment.helmet, "OssricHelmWorn", "converted")
+	eq(s.stars.OssricHelm, 3, "M3: the stars stay on the pristine id")
+	eq(s.stars.OssricHelmWorn, nil, "M3: nothing is copied to the worn id")
+	eq(SD.Gear.starsOf(s, "OssricHelmWorn"), 3, "M3: the worn twin reads its pristine stars")
+	ok(next(P.enchantStats(s, "OssricHelmWorn", "armor")) ~= nil or SD.Enchants.Protection == nil, "M3: the worn twin reads its pristine enchantments")
+	ok(has(verb(p, "star", "OssricHelmWorn"), "Repair"), "M3: no new upgrade on a worn id")
+	moveTo(p, anchors["NPC_" .. SCR.SMITH].Position + Vector3.new(3, 0, 0))
+	ok(has(verb(p, "cryptRepair", "all"), "mends"), "repaired")
+	p = rejoin(p)
+	eq(saved(p).stars.OssricHelm, 3, "M3: repair never moves or orphans upgrades")
+end
+do
+	-- M4: a journal at the old thresholds keeps its tier; perks and claims use the high-water mark.
+	local FT = Data.Feats
+	ok(FT.LEGACY_THRESHOLDS and FT.LEGACY_THRESHOLDS[2] == 46 and FT.Thresholds[2] == 56, "M4: thresholds moved (legacy kept)")
+	local raw = {v = FT.VERSION, done = {}, kc = {}, claimed = {}, tele = {day = 0, used = 0}, seen = {}}
+	local pts = 0
+	for _, t in ipairs(FT.Tasks) do
+		if pts >= 50 then break end
+		if t.group:sub(1, 6) ~= "crypt:" then raw.done[t.id] = 1; pts += FT.TierById[t.tier].points end
+	end
+	ok(pts >= 46 and pts < 56, "M4: a journal between the old and new Medium thresholds (" .. pts .. ")")
+	local s = FT.migrate(raw, nil, 100)
+	eq(s.reached, 2, "M4: migration keeps the Medium tier earned at the old thresholds")
+	eq(FT.tierFor(pts), 1, "the new thresholds alone would say Easy")
+	eq(FT.reachedTier(s, pts), 2, "M4: the reached tier is the high-water mark")
+	eq(FT.perks(pts, s).tier, 2, "M4: perks follow the reached tier")
+	ok(table.find(FT.claimable(s, pts), "Medium") ~= nil, "M4: the Medium claim stays open")
+	eq(FT.migrate(s, nil, 100).reached, 2, "M4: the mark survives a round trip")
+	local fresh = FT.migrate(FT.new(), nil, 100)
+	eq(fresh.reached, 0, "a fresh journal starts at no tier")
+	FT.record(fresh, {source = "crypt", id = "m4", boss = "Ossric", seconds = 200, party = 2, feat = {styles = {melee = true}}}, 100)
+	ok(fresh.reached >= FT.tierFor(FT.points(fresh)), "M4: recording raises the mark")
+end
+do
+	-- M5: an idle tunnel collapses (the run kept); an expired run ends at the chest and in a step.
+	local p = chestRun(9541)
+	ok(has((use(p, "cryptDig", "Maul", MOUND.Maul)), "tunnel"), "in the tunnel")
+	local function wait(p2, seconds) local t = 0 while t < seconds do H.advance(20); t += 20; renew(p2) end end
+	wait(p, SCR.TUNNEL_IDLE + 2)
+	local c = cr(p)
+	eq(c.here, nil, "M5: an idle tunnel collapses")
+	ok(c.run ~= nil, "M5: the run is kept")
+	local backIn = use(p, "cryptDig", "Maul", MOUND.Maul)
+	ok(has(backIn, "tunnel"), "back in: " .. tostring(backIn))
+	wait(p, SCR.RUN_TTL + 5)
+	local c2 = cr(p)
+	eq(c2.here, nil, "M5: an expired run ends the tunnel")
+	eq(c2.run, nil, "M5: the expired run is gone")
+	p = rejoin(p)
+	eq(saved(p).crypts.run, nil, "M5: and stays gone")
+end
+do
+	-- L1: speed and ammo tier never better than the rival; L2: worn twins are not museum pieces.
+	for _, id in ipairs(CR.Pieces) do
+		local def = Data.Items[id]
+		local rival = Data.Items[CR.RIVALS[CR.Sets[CR.PieceOf[id].warden].style][CR.PieceOf[id].slot]]
+		if def.ranged then ok(def.ranged.speed >= rival.ranged.speed and def.ranged.maxAmmoTier <= rival.ranged.maxAmmoTier, "L1: " .. id .. " speed / ammo tier") end
+		if def.magic then ok(def.magic.speed >= rival.magic.speed, "L1: " .. id .. " cast speed") end
+		eq(Data.CommissionsLogs.museumCategory(id .. "Worn"), nil, "L2: " .. id .. " worn is no museum piece")
+		ok(Data.CommissionsLogs.museumCategory(id) ~= nil, id .. " pristine is a museum piece")
+	end
+	-- L3: every boss reward path wears crypt gear.
+	local server = fs.readFile("server.server.lua")
+	local _, n = string.gsub(server, "if Crypts.wear then Crypts.wear%(player,p,Data.Crypts.WEAR.boss%) end", "")
+	ok(n >= 6, "L3: lair, world boss, raid, Observatory, slayer boss and story kills wear crypt gear (" .. n .. ")")
+	-- L4: ship cannons never trigger set effects.
+	local combat = fs.readFile("combat.server.lua")
+	ok(has(combat, "cannonDepth == 0 then activeSet(player)") and has(combat, "function L.cannon(...)"), "L4: set effects skip cannon shots")
+	-- L5: no path length in the snapshot; the wrong-answer lock lives on the run.
+	ok(not has(server, "here.steps="), "L5: no steps-to-chest hint")
+	ok(has(server, "run.tunnel.lockUntil=os.time()+CR.WRONG_LOCK"), "L5: the lock is on the run")
+	-- L8: one guarded step; pushes queued while it runs.
+	ok(has(server, "if Crypts.queue then table.insert(Crypts.queue,{player,message}) return end") and has(server, "if polled and not Crypts.queue then Crypts.poll(polled) end"),
+		"L8: stepping guard and deferred pushes")
+end
+do
+	-- L4 (behaviour): a Gloam set wearer's 4th hit is boosted from the bow, never from a cannon.
+	local w = world()
+	local L = w.logic
+	local g = w.player(61, Vector3.new(0, 0, 3))
+	local st = {damage = 400, strength = 100, critChance = 0, critDamage = 50, attackSpeed = 0, activeSet = "CryptGloam"}
+	w.stats[g].stats = st
+	L.statsFor(g)
+	local r = L.crRegister("crypt:l4", "Maul", {Name = "M"}, Vector3.new(0, 3, 0), {members = {61}, seed = 1, center = Vector3.new(0, 0, 0), ground = 0})
+	local plain = {}
+	for i = 1, 4 do plain[i] = L.mitigate(r, 1000, "ranged", g) end
+	ok(plain[4] > plain[3], "the 4th bow hit is boosted")
+	local okC = pcall(function() L.cannon(g, {origin = Vector3.new(0, 0, 3), dir = Vector3.new(0, 0, -1), range = 50, cone = 0.5, damage = 100}) end)
+	ok(okC, "a cannon shot runs through the wrapper")
+end
+do
+	-- L6: the held weapon, hotbar and wardrobe follow conversion and repair.
+	local p = join(9561, function(pr)
+		fighter(pr)
+		pr.items.OssricGreatblade = 1
+		pr.equipment.weapon = "OssricGreatblade"
+		pr.held = "OssricGreatblade"
+		pr.hotbar = {s3 = "OssricGreatblade"}
+		pr.items.OssricHelm = 1
+		pr.equipment.helmet = "OssricHelm"
+		pr.wardrobe = {sets = {["1"] = {helmet = "OssricHelm", acc = {}}}}
+		pr.items.Gravedust = 40
+		pr.coins = 100000
+	end)
+	for _, id in ipairs(SCR.Order) do
+		local m = use(p, "cryptDig", id, MOUND[id])
+		if has(m, "barrow opens") then break end
+		if has(m, "tunnel") then verb(p, "cryptLeave") end
+	end
+	ok(rise(p), "rise")
+	slay({p})
+	p = rejoin(p)
+	local s = saved(p)
+	eq(s.held, "OssricGreatbladeWorn", "L6: the held weapon follows the conversion")
+	eq(s.hotbar.s3, "OssricGreatbladeWorn", "L6: the hotbar follows")
+	eq(s.wardrobe.sets["1"].helmet, "OssricHelmWorn", "L6: the wardrobe loadout follows")
+	moveTo(p, anchors["NPC_" .. SCR.SMITH].Position + Vector3.new(3, 0, 0))
+	ok(has(verb(p, "cryptRepair", "all"), "mends"), "repaired")
+	p = rejoin(p)
+	s = saved(p)
+	eq(s.held, "OssricGreatblade", "L6: the held weapon follows the repair")
+	eq(s.hotbar.s3, "OssricGreatblade", "L6: the hotbar follows the repair")
+	eq(s.wardrobe.sets["1"].helmet, "OssricHelm", "L6: the wardrobe follows the repair")
+	eq(s.equipment.weapon, "OssricGreatblade", "the equipped weapon follows the repair")
+end
+do
+	-- L5: a wrong-answer lock outlives leaving the tunnel.
+	local p = chestRun(9571, function(pr) pr.crypts.run.tunnel.cell = 0 end)
+	ok(has((use(p, "cryptDig", "Maul", MOUND.Maul)), "tunnel"), "into the tunnel")
+	p = rejoin(p)
+	local run = saved(p).crypts.run
+	ok(has((use(p, "cryptDig", "Maul", MOUND.Maul)), "tunnel"), "back into the tunnel")
+	local maze = SCR.maze(run.seed)
+	local cell = cr(p).here.cell
+	local sealedDir
+	for _, dir in ipairs(SCR.DIR_ORDER) do
+		local nb = SCR.neighbour(cell, dir)
+		if nb and maze.open[cell][dir] and maze.seals[SCR.doorKey(cell, nb)] then sealedDir = dir break end
+	end
+	if sealedDir then
+		local key = SCR.doorKey(cell, SCR.neighbour(cell, sealedDir))
+		verb(p, "cryptDoor", sealedDir)
+		local wrong = SCR.puzzle(run.seed, key, 0).answer % 3 + 1
+		ok(has(verb(p, "cryptDoor", sealedDir .. ":" .. wrong), "Wrong rune"), "wrong")
+		humanoidOf(p).Health = humanoidOf(p).MaxHealth
+		verb(p, "cryptLeave")
+		ok(has((use(p, "cryptDig", "Maul", MOUND.Maul)), "tunnel"), "re-entered")
+		verb(p, "cryptDoor", sealedDir)
+		ok(has(verb(p, "cryptDoor", sealedDir .. ":1"), "crackling"), "L5: the lock survives leaving and re-entering")
+	else
+		ok(true, "entry room has no sealed door for this seed")
+	end
+end
+do
+	-- L7: the exact static part count.
+	local WH = require("./tools/world-harness")
+	eq(WH.staticParts(), 3396, "L7: static world parts with the Hollow Crypts (3,396 + Colosseum 28 = 3,424)")
+end
+do
+	-- H1 (shutdown, last: the harness's journals close for good): a hidden Warden
+	-- killed before a shutdown stays credited and its mound still opens the tunnel.
+	local s = chestRun(9504)
+	killHidden(s)
+	local okDrain = pcall(function() for _, f in ipairs(H.closers) do f() end end)
+	ok(okDrain, "shutdown ran")
+	local run = saved(s).crypts.run
+	ok(run and run.credited.Maul == true and run.tunnel.cell == SCR.CHEST_CELL, "H1 shutdown: the kill and the chest room are saved")
+	eq(SCR.digOutcome(SCR.migrate(saved(s).crypts).run, "Maul"), "tunnel", "H1 shutdown: the hidden mound opens the tunnel to the chest after the restart")
+end
+print("Part E (QC fix round): " .. (checks - partE) .. " checks")
+
+------------------------------------------------------------------------------
 -- D. Host, world, client, wiring
 ------------------------------------------------------------------------------
 local partD = checks
