@@ -44,7 +44,8 @@
       "Weather": { "$path": "weather.server.lua" },
       "Skysailing": { "$path": "sailing.server.lua" },
       "Story": { "$path": "story.server.lua" },
-      "Colosseum": { "$path": "colosseum.server.lua" }
+      "Colosseum": { "$path": "colosseum.server.lua" },
+      "Crypts": { "$path": "crypts.server.lua" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
@@ -79,7 +80,8 @@
         "IsleTrade": { "$path": "trade.client.lua" },
         "IsleDuel": { "$path": "duel.client.lua" },
         "IsleWorldDress": { "$path": "dress.client.lua" },
-        "IsleDuelTitles": { "$path": "titles.client.lua" }
+        "IsleDuelTitles": { "$path": "titles.client.lua" },
+        "IsleCrypts": { "$path": "crypts.client.lua" }
       }
     },
     "Lighting": {

@@ -16611,7 +16611,7 @@ function FT.cleanFeat(f)
 	end
 	return out
 end
-local SOURCES = {slayer=true, dungeon=true, lair=true, raid=true, world=true}
+local SOURCES = {slayer=true, dungeon=true, lair=true, raid=true, world=true, crypt=true} -- §60: Hollow Crypts Wardens
 -- Server event -> sanitised event {source, boss, ...} or nil.
 function FT.normalize(ev)
 	ev = tab(ev)
@@ -20356,6 +20356,947 @@ end
 if Data.Trade and not table.find(Data.Trade.BUSY_KEYS, DU.FLAG) then table.insert(Data.Trade.BUSY_KEYS, DU.FLAG) end
 end
 -- <<< END Sky Colosseum <<<
+------------------------------------------------------------------------------
+
+-- >>> BEGIN Hollow Crypts (Crypts team; docs/DEPTH-CONTRACT.md §60) >>>
+-- The Hollow Crypts: an endgame barrow minigame (depth reference only: OSRS
+-- Barrows; every name, Warden, set and number is original). Pure data and
+-- pure rules here; the server's "Hollow Crypts" block in server.server.lua
+-- owns runs, fights, the tunnel, the chest and repairs; crypts.server.lua
+-- builds the instanced crypt chambers / tunnel rooms; combat.server.lua's
+-- Crypts section runs the Wardens through the Lairs machinery.
+--   * Six entombed Wardens rest under six burial mounds on Hollowmere
+--     Barrows (a pocket isle reached through the Barrowgate on Warden Reach).
+--     Digging a mound (cryptDig, prompt only, a spade strike) summons its
+--     Warden into an instanced crypt chamber (solo, or with one crewmate).
+--   * One Warden per run is hidden: its mound opens a tunnel maze (a 5x5
+--     grid generated per run from the run seed; some doors are sealed by
+--     simple rune puzzles) leading to the reward chest. Opening the chest
+--     first wakes the hidden Warden; once it falls, the chest pays.
+--   * Rewards are per player (no carry): rolls scale with the Wardens YOU
+--     were credited for this run (duo: >= CR.MIN_SHARE of a Warden's health)
+--     and the damage YOU dealt. No coins are ever paid: runes, consumables,
+--     Gravedust and (rarely) one piece of a credited Warden's set.
+--   * Six sets (helm, body, legs + weapon) with a 4-piece set effect. Pieces
+--     degrade with use; a degraded piece is untradeable (value 1) until
+--     repaired at the Barrowsmith for coins + Gravedust (a coin sink).
+------------------------------------------------------------------------------
+do
+local CR = {}
+Data.Crypts = CR
+local CS = Data.CombatStyles
+local LR = Data.Lairs
+local ST = Data.Story
+local function num(v) return if type(v) == "number" and v == v and v > -math.huge and v < math.huge then v else nil end
+local function whole(v, cap)
+	v = num(v)
+	if not v or v < 0 then return 0 end
+	v = math.floor(v)
+	return if cap then math.min(v, cap) else v
+end
+CR.whole = whole
+local function lcg(x) return (x * 48271) % 2147483647 end
+CR.lcg = lcg
+local function cItem(id, def)
+	def.id = id
+	def.rarity = def.rarity or "Common"
+	def.value = def.value or 1
+	Data.Items[id] = def
+	return def
+end
+
+CR.VERSION = 1
+CR.NAME = "The Hollow Crypts"
+CR.FLAG = "CryptFight"       -- player attribute while inside a crypt chamber or the tunnel ("<instance id>")
+CR.HUD = "CryptHud"          -- player attribute "k=v;..." for the crypt HUD (state, warden, hp, room)
+CR.COMBAT = 60               -- Combat level to dig a mound
+CR.MAX_PARTY = 2             -- solo or duo (the digger + one crewmate)
+CR.MAX_INSTANCES = 8         -- crypt chambers + tunnel rooms per server
+CR.WARMUP = 6                -- s between the dig and the Warden rising (a crewmate may join)
+CR.AWAY_SECONDS = 8          -- s outside the chamber: you have left the fight
+CR.ARENA_RANGE = 36          -- flat studs from the chamber centre that count as inside
+CR.ARENA_HALF = 24           -- chamber half-width (its corners, 33.9, stay inside the range)
+assert(CR.ARENA_HALF * math.sqrt(2) <= CR.ARENA_RANGE, "crypt chamber corners inside the range")
+CR.PARTY_HP = 0.85           -- extra Warden health with a second member
+CR.MIN_SHARE = 0.25          -- duo credit: damage >= 25% of the Warden's health (half an equal share)
+CR.RUN_TTL = 3 * 3600        -- s a run lasts before it crumbles (progress lost; nothing is paid)
+CR.TICK = 0.6                -- (distinct from other suites' loop waits: B 0.5, SS 0.45, ST 0.55)
+CR.DIG_RANGE = 12            -- studs from a mound's dig anchor
+CR.TRAVEL_RANGE = 14         -- studs from a gate dais
+CR.REPAIR_RANGE = 20         -- studs from the Barrowsmith
+CR.ARENA_ORIGIN = {x = -3600, y = 320, z = 3600}
+CR.ARENA_SPACING = 300
+CR.ISLE = {name = "Hollowmere Barrows", x = -1500, y = 210, z = 1500, radius = 74}
+CR.GATE_ISLE = "Warden Reach" -- the Barrowgate (and the Barrowsmith) stand here
+CR.SMITH = "Barrowsmith"
+-- Instanced / busy activities: no digging, travel or tunnels while one holds you.
+CR.BUSY_KEYS = {"MinigameGame", "LairBoss", "RaidRun", "RaidLobby", "StoryFight", "SailVessel", "AgilityRun", "AgilityMove", "VentFlight", "DuelArena"}
+
+------------------------------------------------------------------------------
+-- The Wardens: lair-shaped definitions run by combat.server.lua's Lairs /
+-- Story machinery (stances + the prayer check, disc / ring / safe / cross /
+-- beam telegraphs, brood wards, ordered seals, lanterns, phases, enrage) plus
+-- one signature mechanic each (sig):
+--   fury     Ossric hits harder as his health falls (+sig.max at 0 health)
+--   siphon   Veyl heals sig.heal of her health per foe her siphon attacks strike
+--   volley   Corvin's Gloam Volley: a beam through one marked foe (dodge sideways)
+--   lanterns Hollis is shrouded outside the lit lantern's light (the light moves)
+--   brood    Maul's Bonelings ward him (65% less damage) until they fall
+--   seals    Ysolde is sealed (immune) until Grave Seals I-III break in order
+-- Every pair (attack style, weakness) is distinct.
+------------------------------------------------------------------------------
+local function attack(kind, name, o) o.kind, o.name = kind, name; return o end
+CR.Order = {"Ossric", "Veyl", "Corvin", "Hollis", "Maul", "Ysolde"}
+CR.Wardens = {
+	Ossric={name="Thane Ossric, the Ashen Blade",short="Ossric",level=64,body="warden",color="C2733B",arenaColor="3A2A22",
+		hp=46000,damage=250,defense=200,xp=2400,speed=13,style="melee",weakness="magic",stances={"melee"},stanceEvery=99,enrage=120,duration=240,
+		sig={id="fury",max=0.6,text="Ashen Fury: he hits up to 60% harder as his health falls"},
+		blurb="A thane buried with his blade still warm. The nearer he is to his grave, the harder he swings.",
+		mechanics={"Ashen Fury: up to +60% damage as his health falls","Ashen Cleave disc, Cinder Ring and Pyre Collapse (stand beside him)","Melee only; weak to magic"},
+		phases={
+			{at=1,name="Smouldering",rotation={"cleave","cinders"},interval=7},
+			{at=0.5,name="Ashen Fury",rotation={"cleave","pyre","cinders"},interval=5.5},
+		},
+		attacks={
+			cleave=attack("disc","Ashen Cleave",{radius=7,windup=1.8,mult=1.9}),
+			cinders=attack("ring","Cinder Ring",{radius=11,windup=2.2,mult=2.0}),
+			pyre=attack("safe","Pyre Collapse",{radius=9,windup=3.0,mult=2.3}),
+		}},
+	Veyl={name="Sister Veyl, the Hushed Seer",short="Veyl",level=65,body="warden",color="7FA7C9",arenaColor="25303D",
+		hp=44000,damage=240,defense=190,xp=2400,speed=12,style="magic",weakness="ranged",stances={"magic"},stanceEvery=99,enrage=130,duration=240,
+		sig={id="siphon",heal=0.04,text="Soul Hush: she heals 4% of her health for each foe her Hush or Silence strikes"},
+		blurb="She took a vow of silence and kept it past death. Every scream she draws from you mends her.",
+		mechanics={"Soul Hush: heals 4% of her health per foe struck by Hush or Silence","Lament disc; Soul Hush ring; Silence (stand beside her)","Magic only; weak to ranged"},
+		phases={
+			{at=1,name="Vigil",rotation={"lament","hush"},interval=7},
+			{at=0.5,name="Requiem",rotation={"hush","lament","silence"},interval=5.5},
+		},
+		attacks={
+			lament=attack("disc","Lament",{radius=7,windup=1.7,mult=1.8}),
+			hush=attack("ring","Soul Hush",{radius=12,windup=2.2,mult=1.8,siphon=true}),
+			silence=attack("safe","Silence",{radius=9,windup=3.0,mult=2.2,siphon=true}),
+		}},
+	Corvin={name="Corvin Grael, the Gloam Archer",short="Corvin",level=66,body="warden",color="5E7A4E",arenaColor="232B22",
+		hp=45000,damage=250,defense=200,xp=2500,speed=14,style="ranged",weakness="melee",stances={"ranged"},stanceEvery=99,enrage=130,duration=240,
+		sig={id="volley",text="Gloam Volley: a beam of arrows loosed through one marked foe"},
+		blurb="The barrow's huntsman. He marks one of you and looses a volley down the line; step aside.",
+		mechanics={"Gloam Volley: a beam through one marked foe (step out of the line)","Arrow Rain disc and Scatter Shot ring","Ranged only; weak to melee"},
+		phases={
+			{at=1,name="Nocked",rotation={"volley","rain"},interval=7},
+			{at=0.5,name="Gloaming",rotation={"volley","scatter","volley","rain"},interval=5.5},
+		},
+		attacks={
+			volley=attack("beam","Gloam Volley",{width=6,length=50,windup=1.9,mult=2.1}),
+			rain=attack("disc","Arrow Rain",{radius=7,windup=1.8,mult=1.8}),
+			scatter=attack("ring","Scatter Shot",{radius=11,windup=2.2,mult=1.9}),
+		}},
+	Hollis={name="Dame Hollis, the Lantern Warden",short="Hollis",level=67,body="warden",color="E0B04A",arenaColor="2F2A1C",
+		hp=46000,damage=255,defense=205,xp=2600,speed=12,style="magic",weakness="melee",stances={"magic"},stanceEvery=99,enrage=140,duration=260,
+		lanterns={count=4,radius=8,ring=15,every=11},
+		sig={id="lanterns",text="Lantern Shroud: only blows struck from inside the lit lantern's light land"},
+		blurb="Keeper of the barrow lamps. Outside their glow she is smoke; step into the light to strike her.",
+		mechanics={"Lantern Shroud: strike only from inside the lit lantern's light","The lit lantern moves every 11 s","Wick Flare disc, Tallow Ring, Blackout (stand beside her)"},
+		phases={
+			{at=1,name="Lamplit",rotation={"flare","tallow"},interval=7},
+			{at=0.5,name="Guttering",rotation={"tallow","flare","blackout"},interval=5.5},
+		},
+		attacks={
+			flare=attack("disc","Wick Flare",{radius=7,windup=1.8,mult=1.8}),
+			tallow=attack("ring","Tallow Ring",{radius=11,windup=2.2,mult=1.9}),
+			blackout=attack("safe","Blackout",{radius=9,windup=3.0,mult=2.2}),
+		}},
+	Maul={name="Brother Maul, the Barrow Hulk",short="Maul",level=68,body="warden",color="8C8577",arenaColor="2B2926",
+		hp=50000,damage=270,defense=230,xp=2700,speed=11,style="melee",weakness="ranged",stances={"melee"},stanceEvery=99,enrage=140,duration=260,
+		sig={id="brood",text="Bone Brood: Bonelings ward him (65% less damage) until they fall"},
+		blurb="A gravedigger who dug his own barrow. His bonelings crawl out of the walls to shield him.",
+		mechanics={"Bone Brood: three Bonelings ward him until slain","Grave Slam disc and Cairn Quake ring","Melee only; weak to ranged"},
+		phases={
+			{at=1,name="Digging",rotation={"brood","slam","quake"},interval=7},
+			{at=0.5,name="Buried Alive",rotation={"slam","brood","quake","slam"},interval=5.5},
+		},
+		attacks={
+			slam=attack("disc","Grave Slam",{radius=7,windup=1.8,mult=2.0}),
+			quake=attack("ring","Cairn Quake",{radius=11,windup=2.2,mult=2.0}),
+			brood=attack("adds","Bone Brood",{add="CryptBoneling",count=3,radius=12}),
+		}},
+	Ysolde={name="Ysolde, the Barrow Queen",short="Ysolde",level=70,body="warden",color="9B6BC9",arenaColor="2A2236",
+		hp=52000,damage=280,defense=230,xp=2800,speed=13,style="ranged",weakness="magic",stances={"ranged","magic"},stanceEvery=3,enrage=150,duration=280,
+		sig={id="seals",text="Grave Seals: she is sealed (immune) until Seals I, II and III break in order"},
+		blurb="The barrow's last queen. Her seals bind her tomb shut; break them in order, then answer her crossfire.",
+		mechanics={"Grave Seals: immune until the three seals break in order","Stance switch every 3 attacks: Ward of Quills / Ward of Glyphs","Crown Crossfire (stand between the arms)"},
+		phases={
+			{at=1,name="Enthroned",rotation={"seals","crossfire"},interval=7},
+			{at=0.5,name="Deposed",rotation={"crossfire","seals","crossfire","decree"},interval=5.5},
+		},
+		attacks={
+			crossfire=attack("cross","Crown Crossfire",{width=7,length=44,windup=2.2,mult=2.0}),
+			decree=attack("ring","Barrow Decree",{radius=11,windup=2.2,mult=2.1}),
+			seals=attack("sigils","Grave Seals",{add="CryptGraveSeal",count=3,radius=14}),
+		}},
+}
+-- The signature attack of each Warden (feat "avoid" tasks; the HUD names it).
+CR.SIG_ATTACK = {Ossric="pyre",Veyl="hush",Corvin="volley",Hollis="blackout",Maul="slam",Ysolde="crossfire"}
+CR.Adds = {
+	CryptBoneling={name="Boneling",level=60,hp=2600,damage=60,defense=40,xp=60,speed=15,color="D9D2C0",style="melee",body="mite"},
+	CryptGraveSeal={name="Grave Seal",level=66,hp=7000,damage=0,defense=120,xp=200,speed=0,color="B48CFF",style="magic",body="wisp",stationary=true},
+}
+for i, id in ipairs(CR.Order) do
+	local def = CR.Wardens[id]
+	def.id, def.index, def.lair, def.crypt = id, i, true, true
+	def.attackStyle = def.stances[1]
+	def.weakness, def.defenceStyle = LR.triangle(def.weakness)
+	def.coins, def.drops = 0, {}
+	for k, a in pairs(def.attacks) do a.id = k end
+end
+for id, def in pairs(CR.Adds) do
+	def.id, def.lair, def.lairAdd, def.crypt = id, true, true, true
+	def.attackStyle, def.weakness, def.defenceStyle = def.style, CS.beatenBy[def.style], CS.beats[def.style]
+	def.coins, def.drops = 0, {}
+end
+-- Lair adds resolve crypt adds; Data.Monsters reaches Wardens and adds by id (damage XP) without iterating them.
+do
+	local mtA = getmetatable(LR.Adds)
+	local priorA = mtA and mtA.__index
+	setmetatable(LR.Adds, {__index = function(t, id)
+		local v
+		if type(priorA) == "function" then v = priorA(t, id) elseif type(priorA) == "table" then v = priorA[id] end
+		if v ~= nil then return v end
+		return rawget(CR.Adds, id)
+	end})
+	local mt = getmetatable(Data.Monsters)
+	local prior = mt and mt.__index
+	setmetatable(Data.Monsters, {__index = function(t, id)
+		local v
+		if type(prior) == "function" then v = prior(t, id) elseif type(prior) == "table" then v = prior[id] end
+		if v ~= nil then return v end
+		return rawget(CR.Wardens, id) or rawget(CR.Adds, id)
+	end})
+end
+function CR.warden(id) return type(id) == "string" and rawget(CR.Wardens, id) or nil end
+function CR.partyHp(def, n) return math.floor(def.hp * (1 + CR.PARTY_HP * (math.clamp(whole(n), 1, CR.MAX_PARTY) - 1))) end
+-- Ossric's Ashen Fury: the swing damage at a health fraction (enrage applies first).
+function CR.furyDamage(def, frac, enraged)
+	local base = def.damage * (if enraged then LR.ENRAGE_DAMAGE else 1)
+	local max = (def.sig and def.sig.id == "fury" and def.sig.max) or 0
+	return math.floor(base * (1 + max * (1 - math.clamp(num(frac) or 1, 0, 1))))
+end
+-- Veyl's Soul Hush: health restored for `struck` foes (never above max).
+function CR.siphonHeal(def, maxHp, struck)
+	local heal = (def.sig and def.sig.id == "siphon" and def.sig.heal) or 0
+	return math.floor(maxHp * heal * whole(struck, CR.MAX_PARTY))
+end
+-- Credit at the kill (per member; no carry): alive, damage > 0, and in a duo
+-- at least CR.MIN_SHARE of the Warden's health. Returns ok, reason.
+function CR.credit(c)
+	c = if type(c) == "table" then c else {}
+	if c.alive ~= true then return false, "alive" end
+	local share = num(c.share) or 0
+	if share <= 0 then return false, "damage" end
+	if whole(c.party) >= 2 and share < CR.MIN_SHARE then return false, "share" end
+	return true, nil
+end
+
+------------------------------------------------------------------------------
+-- The barrow mounds (Hollowmere Barrows): one per Warden, in a ring.
+------------------------------------------------------------------------------
+CR.MOUND_RING = 44
+function CR.moundOffset(index)
+	local a = (index - 1) * 2 * math.pi / #CR.Order + math.pi / 6
+	return {x = math.cos(a) * CR.MOUND_RING, z = math.sin(a) * CR.MOUND_RING}
+end
+
+------------------------------------------------------------------------------
+-- Runs. p.crypts.run = {id, seed, hidden, started, credited = {[warden] = true},
+-- damage, attempts = {[warden] = n}, tunnel = {cell, solved = {[door] = true},
+-- tries = {[door] = n}}}. A run starts at the first dig; it ends when the
+-- chest opens (rewards) or after CR.RUN_TTL (it crumbles, nothing paid).
+------------------------------------------------------------------------------
+function CR.seedOf(uid, seq, clock)
+	return (whole(uid) * 7919 + whole(seq) * 104729 + whole(clock) * 31) % 2147483646 + 1
+end
+function CR.hiddenOf(seed) return CR.Order[lcg(whole(seed) + 17) % #CR.Order + 1] end
+function CR.newRun(seed, now, seq)
+	seed = math.max(1, whole(seed))
+	return {id = tostring(whole(seq)), seed = seed, hidden = CR.hiddenOf(seed), started = whole(now), credited = {}, damage = 0, attempts = {},
+		tunnel = {cell = 0, solved = {}, tries = {}}}
+end
+function CR.expired(run, now) return type(run) == "table" and whole(now) - whole(run.started) >= CR.RUN_TTL end
+function CR.creditedCount(run)
+	local n = 0
+	for _, id in ipairs(CR.Order) do if type(run) == "table" and type(run.credited) == "table" and run.credited[id] == true then n += 1 end end
+	return n
+end
+-- What digging a mound does for this run: "fight" | "tunnel" | refusal text.
+function CR.digOutcome(run, warden)
+	if not CR.warden(warden) then return "There is no barrow by that name." end
+	if type(run) ~= "table" then return "fight" end
+	if run.credited[warden] then return CR.Wardens[warden].short .. " already rests this run. Dig another mound." end
+	if run.hidden == warden then return "tunnel" end
+	return "fight"
+end
+
+------------------------------------------------------------------------------
+-- The tunnel maze: a CR.GRID x CR.GRID grid of rooms (cell = (row-1)*GRID+col),
+-- carved as a perfect maze (randomised depth-first search seeded by the run)
+-- plus CR.LOOPS extra openings; the chest is the centre cell, the entry a
+-- seeded edge cell. Some passages are sealed by a rune puzzle (CR.SEAL_CHANCE,
+-- never on the chest room's doors so the last step is always a walk-in).
+------------------------------------------------------------------------------
+CR.GRID = 5
+CR.CHEST_CELL = 13
+CR.LOOPS = 3
+CR.SEAL_CHANCE = 0.4
+CR.WRONG_DAMAGE = 0.12       -- a wrong answer costs this share of your max health
+CR.WRONG_LOCK = 3            -- s before the seal can be tried again
+CR.DIRS = {N = {dr = -1, dc = 0, back = "S"}, S = {dr = 1, dc = 0, back = "N"}, E = {dr = 0, dc = 1, back = "W"}, W = {dr = 0, dc = -1, back = "E"}}
+CR.DIR_ORDER = {"N", "E", "S", "W"}
+function CR.cellRC(cell) cell = whole(cell) - 1; return cell // CR.GRID + 1, cell % CR.GRID + 1 end
+function CR.cellOf(r, c)
+	if r < 1 or c < 1 or r > CR.GRID or c > CR.GRID then return nil end
+	return (r - 1) * CR.GRID + c
+end
+function CR.neighbour(cell, dir)
+	local d = CR.DIRS[dir]
+	if not d then return nil end
+	local r, c = CR.cellRC(cell)
+	return CR.cellOf(r + d.dr, c + d.dc)
+end
+-- Door key (one per passage, the same from both sides).
+function CR.doorKey(a, b)
+	if a > b then a, b = b, a end
+	return a .. "-" .. b
+end
+local cachedMaze = {}
+function CR.maze(seed)
+	seed = math.max(1, whole(seed))
+	if cachedMaze[seed] then return cachedMaze[seed] end
+	local n = CR.GRID * CR.GRID
+	local x = lcg(seed + 911)
+	local function rnd(k) x = lcg(x); return x % k end
+	local open = {}
+	for cell = 1, n do open[cell] = {} end
+	local seen, stack = {}, {}
+	local start = CR.CHEST_CELL
+	seen[start] = true
+	table.insert(stack, start)
+	while #stack > 0 do
+		local cell = stack[#stack]
+		local options = {}
+		for _, dir in ipairs(CR.DIR_ORDER) do
+			local nb = CR.neighbour(cell, dir)
+			if nb and not seen[nb] then table.insert(options, {dir, nb}) end
+		end
+		if #options == 0 then
+			table.remove(stack)
+		else
+			local pick = options[rnd(#options) + 1]
+			open[cell][pick[1]] = true
+			open[pick[2]][CR.DIRS[pick[1]].back] = true
+			seen[pick[2]] = true
+			table.insert(stack, pick[2])
+		end
+	end
+	-- A few loops (never into the chest room, which keeps exactly its maze doors).
+	local added, guard = 0, 0
+	while added < CR.LOOPS and guard < 200 do
+		guard += 1
+		local cell = rnd(n) + 1
+		local dir = CR.DIR_ORDER[rnd(4) + 1]
+		local nb = CR.neighbour(cell, dir)
+		if nb and cell ~= CR.CHEST_CELL and nb ~= CR.CHEST_CELL and not open[cell][dir] then
+			open[cell][dir] = true
+			open[nb][CR.DIRS[dir].back] = true
+			added += 1
+		end
+	end
+	-- Entry: an edge cell, as far from the chest as the seed picks.
+	local edges = {}
+	for cell = 1, n do
+		local r, c = CR.cellRC(cell)
+		if r == 1 or c == 1 or r == CR.GRID or c == CR.GRID then table.insert(edges, cell) end
+	end
+	local entry = edges[rnd(#edges) + 1]
+	-- Seals: a share of the passages, never on the chest room's doors.
+	local seals = {}
+	for cell = 1, n do
+		for _, dir in ipairs(CR.DIR_ORDER) do
+			local nb = CR.neighbour(cell, dir)
+			if nb and open[cell][dir] and cell < nb and cell ~= CR.CHEST_CELL and nb ~= CR.CHEST_CELL then
+				if rnd(1000) < CR.SEAL_CHANCE * 1000 then seals[CR.doorKey(cell, nb)] = true end
+			end
+		end
+	end
+	local maze = {seed = seed, open = open, entry = entry, chest = CR.CHEST_CELL, seals = seals}
+	cachedMaze[seed] = maze
+	return maze
+end
+-- Breadth-first path length from `from` to the chest (nil = unreachable).
+function CR.pathLength(maze, from)
+	local dist, queue, head = {[from] = 0}, {from}, 1
+	while queue[head] do
+		local cell = queue[head]
+		head += 1
+		if cell == maze.chest then return dist[cell] end
+		for _, dir in ipairs(CR.DIR_ORDER) do
+			local nb = CR.neighbour(cell, dir)
+			if nb and maze.open[cell][dir] and dist[nb] == nil then
+				dist[nb] = dist[cell] + 1
+				table.insert(queue, nb)
+			end
+		end
+	end
+	return nil
+end
+-- Doors of a room as the client sees them: {dir = "open" | "sealed" | "solved" | "wall"}.
+function CR.roomDoors(maze, cell, solved)
+	local out = {}
+	for _, dir in ipairs(CR.DIR_ORDER) do
+		local nb = CR.neighbour(cell, dir)
+		if not nb or not maze.open[cell][dir] then out[dir] = "wall"
+		else
+			local key = CR.doorKey(cell, nb)
+			out[dir] = if not maze.seals[key] then "open" elseif type(solved) == "table" and solved[key] then "solved" else "sealed"
+		end
+	end
+	return out
+end
+-- Rune puzzles. The server keeps the answer; the client sees prompt + options.
+CR.RUNE_CYCLE = {"GaleRune", "TideRune", "StoneRune", "EmberRune", "SparkRune", "VitaRune"}
+CR.RUNE_FAMILY = {GaleRune = "air", SparkRune = "air", TideRune = "water", VitaRune = "water", StoneRune = "earth", EmberRune = "fire"}
+function CR.puzzle(seed, door, attempt)
+	local h = whole(seed) % 100003
+	for i = 1, #tostring(door) do h = (h * 31 + string.byte(tostring(door), i)) % 2147483647 end
+	local x = lcg(h + whole(attempt) * 7907 + 1)
+	local function rnd(k) x = lcg(x); return x % k end
+	local cyc = CR.RUNE_CYCLE
+	local function name(id) return (Data.Items[id] and Data.Items[id].name) or id end
+	if rnd(2) == 0 then
+		-- Sequence: three runes stepping round the cycle; which comes next?
+		local start, step = rnd(#cyc), 1 + rnd(2)
+		local shown = {}
+		for i = 0, 2 do table.insert(shown, cyc[(start + i * step) % #cyc + 1]) end
+		local answer = cyc[(start + 3 * step) % #cyc + 1]
+		local options = {answer}
+		local k = 0
+		while #options < 3 and k < 20 do
+			k += 1
+			local o = cyc[rnd(#cyc) + 1]
+			if not table.find(options, o) then table.insert(options, o) end
+		end
+		for i = #options, 2, -1 do local j = rnd(i) + 1; options[i], options[j] = options[j], options[i] end
+		local labels = {}
+		for _, o in ipairs(options) do table.insert(labels, name(o)) end
+		return {kind = "sequence", prompt = "The seal shows " .. name(shown[1]) .. ", " .. name(shown[2]) .. ", " .. name(shown[3]) .. "... which rune comes next?",
+			options = labels, runes = options, answer = table.find(options, answer)}
+	end
+	-- Odd one out: two runes of one family and one of another.
+	local families = {"air", "water"}
+	local fam = families[rnd(2) + 1]
+	local pair, other = {}, {}
+	for _, id in ipairs(cyc) do
+		if CR.RUNE_FAMILY[id] == fam then table.insert(pair, id) else table.insert(other, id) end
+	end
+	local odd = other[rnd(#other) + 1]
+	local options = {pair[1], pair[2], odd}
+	for i = #options, 2, -1 do local j = rnd(i) + 1; options[i], options[j] = options[j], options[i] end
+	local labels = {}
+	for _, o in ipairs(options) do table.insert(labels, name(o)) end
+	return {kind = "odd", prompt = "Two of these runes share an element. Strike the odd one out.", options = labels, runes = options, answer = table.find(options, odd)}
+end
+-- What the client may see of a puzzle (no answer).
+function CR.publicPuzzle(pz)
+	return {kind = pz.kind, prompt = pz.prompt, options = table.clone(pz.options), runes = table.clone(pz.runes)}
+end
+-- "cryptDoor" item "<dir>" or "<dir>:<option>" -> dir, option?
+function CR.parseDoor(item)
+	if type(item) ~= "string" or #item > 6 then return nil end
+	local dir, opt = string.match(item, "^([NESW])$"), nil
+	if not dir then
+		local d, o = string.match(item, "^([NESW]):([1-3])$")
+		dir, opt = d, tonumber(o)
+	end
+	if not dir then return nil end
+	return dir, opt
+end
+
+------------------------------------------------------------------------------
+-- Sets: helm, body, legs and a weapon per Warden. Pieces are tradeable while
+-- pristine; the first wear turns the copy into its "Worn" twin (untradeable,
+-- value 1, same stats) until the Barrowsmith repairs it. At CR.MAX_WEAR the
+-- worn piece is spent: it is unequipped and cannot be worn until repaired.
+-- Stats sit below the endgame crafted sets of the same style (<= CR.STAT_SHARE
+-- of the Sovereign / Eclipse / Riftweave pieces and weapons); the set bonus
+-- adds at most Data.PerkBudget Health / Defense and the set effect is capped
+-- (CR.SET_MULT_CAP on any damage multiplier).
+------------------------------------------------------------------------------
+CR.STAT_SHARE = 0.85
+CR.MAX_WEAR = 900            -- charges until a worn piece is spent
+CR.WEAR = {kill = 1, boss = 3} -- per credited kill while the piece is worn (bosses: lair / Warden kills)
+CR.REPAIR_RATE = 0.12        -- coins for a full repair = 12% of the piece's value (scaled by wear)
+CR.REPAIR_MIN = 0.1          -- any repair costs at least 10% of a full one
+CR.REPAIR_DUST = 6           -- Gravedust for a full repair (scaled by wear, at least 1)
+CR.SET_MULT_CAP = 1.45       -- no set effect multiplies a hit by more than this
+CR.SLOTS = {"helmet", "chest", "legs", "weapon"}
+local slotShare = {helmet = 0.6, chest = 1, legs = 0.85}
+CR.PIECE_VALUE = {helmet = 14000, chest = 24000, legs = 19000, weapon = 36000}
+CR.Sets = {
+	Ossric={id="CryptAshen",name="Ashen Thane's Panoply",style="melee",requires={Combat=60},color="C2733B",
+		pieces={helmet={"OssricHelm","Ashen Helm"},chest={"OssricHauberk","Ashen Hauberk"},legs={"OssricGreaves","Ashen Greaves"},weapon={"OssricGreatblade","Ashen Greatblade"}},
+		armor={defense=280,health=240,strength=24,critDamage=22},
+		weaponStats={damage=300,strength=130,critChance=13,critDamage=80},heldClass="greatblade",
+		bonus={strength=40,critDamage=40,health=150,defense=60},
+		effect={id="fury",name="Ashen Fury",max=0.35,text="Melee hits deal up to +35% as your own health falls"}},
+	Veyl={id="CryptHushed",name="Hushed Vestments",style="magic",requires={Magic=60},color="7FA7C9",
+		pieces={helmet={"VeylCowl","Hushed Cowl"},chest={"VeylRobe","Hushed Robe"},legs={"VeylSkirt","Hushed Skirt"},weapon={"VeylStaff","Hushed Staff"}},
+		armor={defense=240,health=220,intelligence=34,abilityDamage=1},
+		weaponStats={intelligence=150,abilityDamage=5},magic={power=160,speed=1.15,elements={"Gale","Tide"}},heldClass="staff",
+		bonus={intelligence=60,abilityDamage=4,health=150,defense=60},
+		effect={id="insight",name="Hushed Insight",bonus=0.22,below=0.5,text="Magic hits on foes below half health deal +22%"}},
+	Corvin={id="CryptGloam",name="Gloam Hunter's Garb",style="ranged",requires={Ranged=60},color="5E7A4E",
+		pieces={helmet={"CorvinHood","Gloam Hood"},chest={"CorvinJerkin","Gloam Jerkin"},legs={"CorvinChaps","Gloam Chaps"},weapon={"CorvinLongbow","Gloam Longbow"}},
+		armor={defense=250,health=220,rangedStrength=12,rangedAccuracy=8},
+		weaponStats={critDamage=34,rangedAccuracy=66,rangedStrength=16},ranged={power=250,speed=1.0,maxAmmoTier=7},heldClass="longbow",
+		bonus={rangedStrength=18,rangedAccuracy=18,health=150,defense=60},
+		effect={id="volley",name="Gloam Volley",every=4,bonus=0.45,text="Every 4th ranged hit on the same foe deals +45%"}},
+	Hollis={id="CryptLantern",name="Lantern Warden's Regalia",style="magic",requires={Magic=60},color="E0B04A",
+		pieces={helmet={"HollisHood","Lantern Hood"},chest={"HollisRobe","Lantern Robe"},legs={"HollisLeggings","Lantern Leggings"},weapon={"HollisWand","Lantern Wand"}},
+		armor={defense=250,health=230,intelligence=28,abilityDamage=2},
+		weaponStats={intelligence=140,abilityDamage=6},magic={power=150,speed=1.0,elements={}},heldClass="wand",
+		bonus={intelligence=50,abilityDamage=6,health=150,defense=60},
+		effect={id="kindle",name="Kindled Wick",step=0.04,max=0.24,text="Each magic hit on the same foe adds +4% to the next (up to +24%)"}},
+	Maul={id="CryptCairn",name="Cairnbound Bulwark",style="melee",requires={Combat=60},color="8C8577",
+		pieces={helmet={"MaulGravehelm","Cairn Gravehelm"},chest={"MaulBonemail","Cairn Bonemail"},legs={"MaulTassets","Cairn Tassets"},weapon={"MaulCairnMaul","Cairn Maul"}},
+		armor={defense=330,health=300,strength=10},
+		weaponStats={damage=290,strength=120,critChance=8,critDamage=70},heldClass="maul",
+		bonus={health=250,defense=110},
+		effect={id="mend",name="Grave Mend",chance=0.2,heal=4,text="Melee hits have a 20% chance to heal 4% of your health"}},
+	Ysolde={id="CryptBarrow",name="Barrow Queen's Raiment",style="ranged",requires={Ranged=60},color="9B6BC9",
+		pieces={helmet={"YsoldeCrown","Barrow Crown"},chest={"YsoldeCorslet","Barrow Corslet"},legs={"YsoldeSkirt","Barrow Skirt"},weapon={"YsoldeShortbow","Barrow Shortbow"}},
+		armor={defense=260,health=230,rangedStrength=9,critChance=4},
+		weaponStats={critDamage=30,rangedAccuracy=60,rangedStrength=14},ranged={power=235,speed=0.85,maxAmmoTier=7},heldClass="shortbow",
+		bonus={rangedStrength=14,critChance=6,health=150,defense=60},
+		effect={id="seal",name="Queen's Seal",boss=0.12,warded=0.3,text="Ranged hits deal +12% to bosses, +30% while a ward or seal shields them"}},
+}
+CR.SetOf = {}      -- set id -> warden
+CR.PieceOf = {}    -- any piece id (pristine or worn) -> {warden, slot, pristine, worn}
+CR.Pieces = {}     -- every pristine piece id (log order)
+CR.STYLE_REQ = {melee = "Combat", ranged = "Ranged", magic = "Magic"}
+-- The endgame crafted rival of each style and slot (Data.Endgame sets): every
+-- shared stat (and bow / staff power) of a crypt piece is capped at
+-- CR.STAT_SHARE of it at load, so the sets never out-stat the crafted line.
+CR.RIVALS = {melee = {helmet = "SovereignHelm", chest = "SovereignChestplate", legs = "SovereignGreaves", weapon = "SovereignGreatblade"},
+	ranged = {helmet = "EclipseHelm", chest = "EclipseChestplate", legs = "EclipseGreaves", weapon = "EclipseLongbow"},
+	magic = {helmet = "RiftweaveHelm", chest = "RiftweaveChestplate", legs = "RiftweaveGreaves", weapon = "RiftcrownStaff"}}
+local function capToRival(def, style, slot)
+	local rival = Data.Items[CR.RIVALS[style][slot]]
+	if not rival then return end
+	for k, v in pairs(def.stats) do
+		local rv = rival.stats and rival.stats[k]
+		if type(rv) == "number" then def.stats[k] = math.max(1, math.min(v, math.floor(rv * CR.STAT_SHARE))) end
+	end
+	if def.ranged and rival.ranged then def.ranged.power = math.min(def.ranged.power, math.floor(rival.ranged.power * CR.STAT_SHARE)) end
+	if def.magic and rival.magic then def.magic.power = math.min(def.magic.power, math.floor(rival.magic.power * CR.STAT_SHARE)) end
+end
+cItem("Gravedust",{name="Gravedust",kind="material",category="dust",rarity="Uncommon",color="9C9483",value=30,
+	description="Fine grey dust from the Hollow Crypts. The Barrowsmith mends degraded crypt pieces with it."})
+for _, warden in ipairs(CR.Order) do
+	local set = CR.Sets[warden]
+	local w = CR.Wardens[warden]
+	set.warden = warden
+	CR.SetOf[set.id] = warden
+	Data.Sets[set.id] = {id = set.id, name = set.name, pieces = {}, bonus = table.clone(set.bonus), color = set.color, crypt = warden,
+		effect = set.effect.id, text = set.effect.name .. ": " .. set.effect.text .. ". " .. (function()
+			local parts = {}
+			for _, k in ipairs({"strength", "critDamage", "critChance", "rangedStrength", "rangedAccuracy", "intelligence", "abilityDamage", "health", "defense"}) do
+				local v = set.bonus[k]
+				if v then table.insert(parts, "+" .. v .. " " .. ((Data.Stats[k] and Data.Stats[k].name) or k)) end
+			end
+			return table.concat(parts, ", ")
+		end)()}
+	for _, slot in ipairs(CR.SLOTS) do
+		local id, pname = set.pieces[slot][1], set.pieces[slot][2]
+		local def
+		local setText = " Part of the " .. set.name .. " (" .. w.short .. "). 4 pieces: " .. set.effect.name .. " — " .. set.effect.text .. "."
+		local wearText = " Degrades with use; a worn piece is untradeable until the Barrowsmith repairs it."
+		if slot == "weapon" then
+			def = {name = pname, kind = "weapon", slot = "weapon", tier = 9, rarity = "Legendary", color = set.color, stats = table.clone(set.weaponStats),
+				requires = table.clone(set.requires), value = CR.PIECE_VALUE.weapon, set = set.id, heldClass = set.heldClass}
+			if set.style ~= "melee" then def.style = set.style end
+			if set.ranged then def.ranged = {power = set.ranged.power, speed = set.ranged.speed, range = CS.maxRange, maxAmmoTier = set.ranged.maxAmmoTier} end
+			if set.magic then def.magic = {power = set.magic.power, speed = set.magic.speed, elements = table.clone(set.magic.elements)} end
+		else
+			local stats = {}
+			for k, v in pairs(set.armor) do stats[k] = math.max(1, math.floor(v * slotShare[slot] + 0.5)) end
+			def = {name = pname, kind = "armor", slot = slot, tier = 9, rarity = "Legendary", color = set.color, stats = stats,
+				requires = table.clone(set.requires), value = CR.PIECE_VALUE[slot], set = set.id}
+		end
+		capToRival(def, set.style, slot)
+		def.description = (if slot == "weapon" then CS.names[set.style] .. " weapon." else "Armour.") .. " Requires " .. CR.STYLE_REQ[set.style] .. " 60." .. setText .. wearText
+		def.crypt = {warden = warden, slot = slot}
+		def.logUnique = "Crypts"
+		cItem(id, def)
+		local worn = table.clone(def)
+		worn.stats = table.clone(def.stats)
+		worn.requires = table.clone(def.requires)
+		worn.name = pname .. " (worn)"
+		worn.value, worn.untradeable, worn.logUnique = 1, true, nil
+		worn.crypt = nil
+		worn.cryptWorn = id
+		worn.description = "Degraded. Untradeable until the Barrowsmith repairs it." .. setText
+		if def.ranged then worn.ranged = table.clone(def.ranged) end
+		if def.magic then worn.magic = {power = def.magic.power, speed = def.magic.speed, elements = table.clone(def.magic.elements)} end
+		cItem(id .. "Worn", worn)
+		def.crypt.worn = id .. "Worn"
+		CR.PieceOf[id] = {warden = warden, slot = slot, pristine = id, worn = id .. "Worn"}
+		CR.PieceOf[id .. "Worn"] = CR.PieceOf[id]
+		table.insert(CR.Pieces, id)
+		table.insert(Data.Sets[set.id].pieces, id)
+	end
+end
+-- The set effect active on a stat sheet (stats.activeSet), or nil.
+function CR.effectOf(activeSet)
+	local warden = type(activeSet) == "string" and CR.SetOf[activeSet]
+	return warden and CR.Sets[warden].effect or nil
+end
+-- Damage multiplier of an active set effect for one hit.
+-- ctx = {style, hpFrac (your health fraction), targetFrac (the foe's health
+-- fraction), streak (consecutive hits on this foe, this one included), boss, warded}.
+function CR.setMult(activeSet, ctx)
+	local e = CR.effectOf(activeSet)
+	if not e or type(ctx) ~= "table" then return 1 end
+	local style = ctx.style
+	local m = 1
+	if e.id == "fury" and style == "melee" then
+		m = 1 + e.max * (1 - math.clamp(num(ctx.hpFrac) or 1, 0, 1))
+	elseif e.id == "insight" and style == "magic" then
+		if (num(ctx.targetFrac) or 1) < e.below then m = 1 + e.bonus end
+	elseif e.id == "volley" and style == "ranged" then
+		if whole(ctx.streak) > 0 and whole(ctx.streak) % e.every == 0 then m = 1 + e.bonus end
+	elseif e.id == "kindle" and style == "magic" then
+		m = 1 + math.min(e.max, e.step * math.max(0, whole(ctx.streak) - 1))
+	elseif e.id == "seal" and style == "ranged" and ctx.boss == true then
+		m = 1 + (if ctx.warded == true then e.warded else e.boss)
+	end
+	return math.min(CR.SET_MULT_CAP, m)
+end
+-- Grave Mend: the heal (percent of max health) for a melee hit given a roll in [0, 1).
+function CR.setHeal(activeSet, style, roll)
+	local e = CR.effectOf(activeSet)
+	if not e or e.id ~= "mend" or style ~= "melee" then return 0 end
+	return if (num(roll) or 1) < e.chance then e.heal else 0
+end
+-- Expected uplift of each effect in the documented reference fight (for the contract).
+function CR.effectAverage(warden)
+	local e = CR.Sets[warden].effect
+	if e.id == "fury" then return e.max * 0.4 end           -- ~60% average health in a fight
+	if e.id == "insight" then return e.bonus * 0.5 end      -- half of a fight below 50%
+	if e.id == "volley" then return e.bonus / e.every end
+	if e.id == "kindle" then return e.max * 0.8 end         -- long single-target streaks
+	if e.id == "seal" then return e.boss * 0.8 + (e.warded - e.boss) * 0.2 end
+	if e.id == "mend" then return 0 end                     -- healing, not damage
+	return 0
+end
+
+-- Wear ----------------------------------------------------------------------------
+function CR.isWorn(id) local d = type(id) == "string" and Data.Items[id]; return d ~= nil and d ~= false and d.cryptWorn ~= nil end
+function CR.spent(wear, id) return CR.isWorn(id) and whole(type(wear) == "table" and wear[id] or 0) >= CR.MAX_WEAR end
+-- Repair price of `count` worn copies at `wear` charges: coins, dust.
+function CR.repairCost(id, wear, count)
+	local info = CR.PieceOf[id]
+	if not info then return nil end
+	local value = Data.Items[info.pristine].value
+	local frac = math.max(CR.REPAIR_MIN, math.clamp(whole(wear), 0, CR.MAX_WEAR) / CR.MAX_WEAR)
+	count = math.max(1, whole(count))
+	return math.ceil(value * CR.REPAIR_RATE * frac) * count, math.max(1, math.ceil(CR.REPAIR_DUST * frac)) * count
+end
+function CR.conditionText(wear)
+	local left = math.max(0, CR.MAX_WEAR - whole(wear))
+	return math.floor(left / CR.MAX_WEAR * 100 + 0.5) .. "%"
+end
+
+------------------------------------------------------------------------------
+-- The chest. Per player: points = CR.POINTS_PER_WARDEN per credited Warden +
+-- min(CR.DAMAGE_POINTS_CAP, damage / CR.DAMAGE_PER_POINT); rolls = 1 +
+-- points // CR.POINTS_PER_ROLL (at most CR.ROLLS_MAX). One unique roll per
+-- chest at 1 / (CR.UNIQUE_BASE - CR.UNIQUE_STEP * credited), the piece drawn
+-- evenly from the credited Wardens' sets. No coins.
+------------------------------------------------------------------------------
+CR.POINTS_PER_WARDEN = 10
+CR.DAMAGE_PER_POINT = 25000
+CR.DAMAGE_POINTS_CAP = 12
+CR.POINTS_PER_ROLL = 12
+CR.ROLLS_MAX = 7
+CR.UNIQUE_BASE, CR.UNIQUE_STEP = 380, 55
+CR.MAX_DAMAGE = 5000000
+CR.KEEP_LOG = 10
+CR.MAX_KC = 1000000
+CR.Loot = {
+	{item="VoidRune",min=80,max=180,weight=14},
+	{item="AstralRune",min=60,max=140,weight=12},
+	{item="TorrentRune",min=60,max=140,weight=10},
+	{item="CrownRune",min=30,max=80,weight=8},
+	{item="MagmaRune",min=100,max=240,weight=12},
+	{item="SmokeRune",min=100,max=240,weight=12},
+	{item="CookedRiftfin",min=2,max=4,weight=6},
+	{item="CookedLeviathanScale",min=3,max=6,weight=8},
+	{item="TitanBrew",min=1,max=3,weight=5},
+	{item="DevotionDraught",min=3,max=6,weight=8},
+	{item="SlayersBrew",min=1,max=2,weight=4},
+	{item="Gravedust",min=4,max=10,weight=14},
+}
+CR.LOOT_WEIGHT = 0
+for _, row in ipairs(CR.Loot) do CR.LOOT_WEIGHT += row.weight end
+function CR.points(credited, damage)
+	return CR.POINTS_PER_WARDEN * math.clamp(whole(credited), 0, #CR.Order) + math.min(CR.DAMAGE_POINTS_CAP, whole(damage) // CR.DAMAGE_PER_POINT)
+end
+function CR.rolls(credited, damage)
+	if whole(credited) < 1 then return 0 end
+	return math.min(CR.ROLLS_MAX, 1 + CR.points(credited, damage) // CR.POINTS_PER_ROLL)
+end
+function CR.uniqueChance(credited)
+	credited = math.clamp(whole(credited), 0, #CR.Order)
+	if credited < 1 then return 0 end
+	return 1 / (CR.UNIQUE_BASE - CR.UNIQUE_STEP * credited)
+end
+-- One chest. rng() -> [0, 1). Returns {items = {[id] = n}, unique = id?, rolls}.
+function CR.rollChest(run, rng)
+	local credited = CR.creditedCount(run)
+	local rolls = CR.rolls(credited, run and run.damage)
+	local items = {}
+	for _ = 1, rolls do
+		local pick = rng() * CR.LOOT_WEIGHT
+		local row = CR.Loot[#CR.Loot]
+		for _, r in ipairs(CR.Loot) do
+			pick -= r.weight
+			if pick < 0 then row = r break end
+		end
+		local n = row.min + math.floor(rng() * (row.max - row.min + 1))
+		items[row.item] = (items[row.item] or 0) + math.min(n, row.max)
+	end
+	local unique
+	if credited > 0 and rng() < CR.uniqueChance(credited) then
+		local pool = {}
+		for _, warden in ipairs(CR.Order) do
+			if run.credited[warden] then for _, slot in ipairs(CR.SLOTS) do table.insert(pool, CR.Sets[warden].pieces[slot][1]) end end
+		end
+		unique = pool[math.floor(rng() * #pool) % #pool + 1]
+		items[unique] = (items[unique] or 0) + 1
+	end
+	return {items = items, unique = unique, rolls = rolls}
+end
+function CR.rollValue()
+	local v = 0
+	for _, r in ipairs(CR.Loot) do v += r.weight / CR.LOOT_WEIGHT * (r.min + r.max) / 2 * Data.Items[r.item].value end
+	return v
+end
+-- Balance model (printed by verify-crypts): a full solo run at Combat `level`.
+CR.MODEL_OVERHEAD = 45       -- s per Warden (walk, dig, warmup, return)
+CR.MODEL_TUNNEL = 150        -- s in the tunnel (doors, puzzles, the walk to the chest)
+function CR.model(level)
+	local dps = LR.dpsAt(level or 65) * (1 + CS.weaknessBonus) * LR.MODEL_UPTIME
+	local fights, damage = 0, 0
+	for _, id in ipairs(CR.Order) do
+		local w = CR.Wardens[id]
+		local addHp = 0
+		for _, a in pairs(w.attacks) do
+			if a.kind == "adds" or a.kind == "sigils" then addHp += #w.phases * a.count * CR.Adds[a.add].hp * (1 + CR.Adds[a.add].defense / 100) end
+		end
+		fights += (w.hp * (1 + w.defense / 100) + addHp) / dps
+		damage += w.hp
+	end
+	local run = fights + #CR.Order * CR.MODEL_OVERHEAD + CR.MODEL_TUNNEL
+	local perHour = 3600 / run
+	local rolls = CR.rolls(#CR.Order, damage)
+	local unique = CR.uniqueChance(#CR.Order)
+	local uniqueValue = 0
+	for _, id in ipairs(CR.Pieces) do uniqueValue += Data.Items[id].value end
+	uniqueValue /= #CR.Pieces
+	local wear = 0
+	for _, slot in ipairs(CR.SLOTS) do
+		wear += CR.repairCost(CR.Sets.Ossric.pieces[slot][1], CR.MAX_WEAR) -- coins per full repair
+	end
+	local wearPerRun = #CR.Order * CR.WEAR.boss / CR.MAX_WEAR
+	return {run = run, runsPerHour = perHour, rolls = rolls, lootPerHour = rolls * CR.rollValue() * perHour, uniquesPerHour = unique * perHour,
+		uniqueHours = 1 / (unique * perHour), uniqueValuePerHour = unique * uniqueValue * perHour, repairPerHour = wear * wearPerRun * perHour, damage = damage}
+end
+
+------------------------------------------------------------------------------
+-- Profile: p.crypts = {v, kc = {[warden] = n}, pb = {[warden] = s}, chests,
+-- deaths, log = {{t, rolls, credited, unique?}}, wear = {[wornId] = charges},
+-- run = (see Runs) | nil, seq}.
+------------------------------------------------------------------------------
+function CR.new() return {v = CR.VERSION, kc = {}, pb = {}, chests = 0, deaths = 0, log = {}, wear = {}, seq = 0} end
+function CR.migrate(raw)
+	local s = CR.new()
+	if type(raw) ~= "table" then return s end
+	for _, id in ipairs(CR.Order) do
+		if type(raw.kc) == "table" then s.kc[id] = whole(raw.kc[id], CR.MAX_KC) end
+		if type(raw.pb) == "table" and num(raw.pb[id]) and raw.pb[id] > 0 then s.pb[id] = whole(raw.pb[id], 86400) end
+		if s.kc[id] == 0 then s.kc[id] = nil end
+	end
+	s.chests, s.deaths, s.seq = whole(raw.chests, CR.MAX_KC), whole(raw.deaths, CR.MAX_KC), whole(raw.seq, 1e9)
+	if type(raw.log) == "table" then
+		for _, e in ipairs(raw.log) do
+			if type(e) == "table" and #s.log < CR.KEEP_LOG then
+				table.insert(s.log, {t = whole(e.t), rolls = whole(e.rolls, CR.ROLLS_MAX), credited = whole(e.credited, #CR.Order),
+					unique = if type(e.unique) == "string" and CR.PieceOf[e.unique] then e.unique else nil})
+			end
+		end
+	end
+	if type(raw.wear) == "table" then
+		for id, n in pairs(raw.wear) do if CR.isWorn(id) then s.wear[id] = math.min(CR.MAX_WEAR, whole(n)) end end
+	end
+	local r = raw.run
+	if type(r) == "table" and num(r.seed) and r.seed >= 1 then
+		local run = CR.newRun(r.seed, r.started, whole(r.id))
+		run.id = if type(r.id) == "string" and #r.id <= 32 then r.id else run.id
+		if type(r.hidden) == "string" and CR.warden(r.hidden) then run.hidden = r.hidden end
+		for _, id in ipairs(CR.Order) do
+			if type(r.credited) == "table" and r.credited[id] == true then run.credited[id] = true end
+			if type(r.attempts) == "table" and whole(r.attempts[id]) > 0 then run.attempts[id] = whole(r.attempts[id], 999) end
+		end
+		run.damage = whole(r.damage, CR.MAX_DAMAGE)
+		local t = type(r.tunnel) == "table" and r.tunnel or {}
+		run.tunnel.cell = math.clamp(whole(t.cell), 0, CR.GRID * CR.GRID)
+		local maze = CR.maze(run.seed)
+		for key, v in pairs(type(t.solved) == "table" and t.solved or {}) do if v == true and maze.seals[key] then run.tunnel.solved[key] = true end end
+		for key, v in pairs(type(t.tries) == "table" and t.tries or {}) do if maze.seals[key] then run.tunnel.tries[key] = whole(v, 999) end end
+		s.run = run
+	end
+	return s
+end
+-- A Warden's kill on the journal: kill count, personal best. Returns pb?
+function CR.recordKill(s, warden, seconds)
+	s.kc[warden] = math.min(CR.MAX_KC, whole(s.kc[warden]) + 1)
+	seconds = whole(seconds, 86400)
+	local pb = seconds > 0 and (not s.pb[warden] or seconds < s.pb[warden])
+	if pb then s.pb[warden] = seconds end
+	return pb
+end
+function CR.formatTime(seconds)
+	seconds = whole(seconds)
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+-- The crypt HUD attribute ("k=v;..."; values never contain ; or =).
+function CR.hudText(t)
+	local keys = {}
+	for k in pairs(t) do table.insert(keys, k) end
+	table.sort(keys)
+	local parts = {}
+	for _, k in ipairs(keys) do
+		local v = tostring(t[k]):gsub("[;=]", " ")
+		table.insert(parts, k .. "=" .. v)
+	end
+	return table.concat(parts, ";")
+end
+function CR.parseHud(text)
+	local out = {}
+	if type(text) ~= "string" then return out end
+	for k, v in string.gmatch(text, "([%w_]+)=([^;]*)") do out[k] = v end
+	return out
+end
+
+------------------------------------------------------------------------------
+-- Collection Log: the Crypts tab (after Raids / Lairs); pristine pieces carry logUnique = "Crypts".
+------------------------------------------------------------------------------
+local CLog = Data.CommissionsLogs
+if CLog and CLog.LogTabs and not CLog.LogTabs.Crypts then
+	CLog.LogTabs.Crypts = {name="Hollow Crypts",title="Barrowbreaker",coins=45000,color="9B6BC9"}
+	local at = table.find(CLog.LogTabOrder, "Raids") or table.find(CLog.LogTabOrder, "Lairs") or table.find(CLog.LogTabOrder, "Bosses")
+	table.insert(CLog.LogTabOrder, if at then at + 1 else #CLog.LogTabOrder + 1, "Crypts")
+	CLog.LogRoots.Crypts = "Crypts"
+end
+
+------------------------------------------------------------------------------
+-- Combat Feats (§45): one group per Warden (source "crypt"), five tasks each.
+------------------------------------------------------------------------------
+local FT = Data.Feats
+if FT and not FT.GroupById["crypt:Ossric"] then
+	CR.FEAT_SPEED = {Ossric=60,Veyl=60,Corvin=60,Hollis=70,Maul=75,Ysolde=80}
+	for _, id in ipairs(CR.Order) do
+		local w = CR.Wardens[id]
+		local g = {id="crypt:" .. id, source="crypt", key=id, name=w.name, short=w.short, category="Hollow Crypts"}
+		table.insert(FT.Groups, g)
+		FT.GroupById[g.id] = g
+		local sig = w.attacks[CR.SIG_ATTACK[id]]
+		local secs = CR.FEAT_SPEED[id]
+		FT.task(g.id, "first", "Medium", "kc", w.short .. "'s Rest", "Defeat " .. w.short .. " in the Hollow Crypts.", {kc=1})
+		FT.task(g.id, "kc50", "Hard", "kc", w.short .. " Unburied", "Defeat " .. w.short .. " 50 times.", {kc=50})
+		FT.task(g.id, "sig", "Hard", "perfection", "Untouched by " .. sig.name, "Defeat " .. w.short .. " without being struck by " .. sig.name .. ".", {avoid=CR.SIG_ATTACK[id]})
+		FT.task(g.id, "speed", "Elite", "speed", w.short .. " Interred", "Defeat " .. w.short .. " within " .. CR.formatTime(secs) .. ".", {maxSeconds=secs})
+		FT.task(g.id, "style", "Elite", "restriction", w.short .. "'s Bane", "Defeat " .. w.short .. " alone using only " .. CS.names[w.weakness] .. ".", {solo=true, onlyStyle=w.weakness})
+	end
+	for _, t in ipairs(FT.Tasks) do if t.rule.kc and not t.counter then t.counter = FT.counterKey(t) end end
+	-- Recompute the tier totals and thresholds with the crypt tasks included.
+	local cum = 0
+	for i, t in ipairs(FT.Tiers) do
+		local n, pts = 0, 0
+		for _, k in ipairs(FT.Tasks) do if k.tier == t.id then n += 1; pts += t.points end end
+		FT.TierCounts[t.id], FT.TierTotals[t.id] = n, pts
+		cum += pts
+		FT.Thresholds[i] = math.floor(cum * t.share)
+	end
+	FT.TOTAL_POINTS = cum
+end
+
+------------------------------------------------------------------------------
+-- Busy states and travel guards (§53 / §57 / §58): inside a crypt chamber or
+-- the tunnel there is no fast travel, trading or duelling.
+------------------------------------------------------------------------------
+if ST and not table.find(ST.BUSY_KEYS, CR.FLAG) then table.insert(ST.BUSY_KEYS, CR.FLAG) end
+if Data.Trade and not table.find(Data.Trade.BUSY_KEYS, CR.FLAG) then table.insert(Data.Trade.BUSY_KEYS, CR.FLAG) end
+if Data.Duel and not table.find(Data.Duel.BUSY_KEYS, CR.FLAG) then table.insert(Data.Duel.BUSY_KEYS, CR.FLAG) end
+if ST and ST.travelBlock then
+	local travelBlock = ST.travelBlock
+	function ST.travelBlock(player, busy)
+		if type(player) == "table" or typeof(player) == "Instance" then
+			local f = player:GetAttribute(CR.FLAG)
+			if type(f) == "string" and f ~= "" then return "You are inside the Hollow Crypts. Leave the crypt first." end
+		end
+		return travelBlock(player, busy)
+	end
+end
+-- Why a player cannot start or join crypt business right now (attribute reader get), or nil.
+function CR.busy(get)
+	for _, key in ipairs(CR.BUSY_KEYS) do
+		local v = get(key)
+		if type(v) == "string" and v ~= "" then return "Finish your lair, raid, minigame, duel or voyage first." end
+	end
+	if get("DungeonInRun") == true then return "Finish your dungeon run first." end
+	return nil
+end
+
+------------------------------------------------------------------------------
+-- The Barrowsmith (Warden Reach, beside the Barrowgate): repairs and lore.
+------------------------------------------------------------------------------
+do
+	local T, RA = Data.Townsfolk, Data.RegionArt
+	if T and RA and RA.Folk and T.NPCs and not T.NPCs[CR.SMITH] then
+		local smith = {role=CR.SMITH,region="Hub",name="Oswin Cairnwright",title="Barrowsmith",portrait="⚒",kind="smith",
+			look={skin="B07A52",shirt="4A4238",pants="2B2620",shoes="1C1915",accent="9B6BC9",hair="CFC8BC",hat="hood",held="hammer",cape="3A3431"},
+			greet="The Wardens never sleep easy, and neither does their gear. Bring me what's worn and a pinch of Gravedust; I'll make it whole."}
+		table.insert(RA.Folk, smith)
+		RA.FolkByRole[smith.role] = smith
+		T.Verbs.cryptRepair = {item=false}
+		T.NPCs[smith.role] = {name=smith.name,title=smith.title,region="Hub",portrait=smith.portrait,look=smith.look,start="hello",anchorOnly=true,folk="smith",
+			nodes={
+				hello={text=smith.greet,options={
+					{label="Repair my crypt gear",verb="cryptRepair"},
+					{label="Tell me about the crypts",to="lore"},
+					{label="Show me the Barrowgate",waypoint={"anchor:Waypoint_Barrowgate","region:Hub"}},
+					{label="Farewell",close=true}}},
+				lore={text="Six Wardens lie under the Hollowmere mounds. Dig one and its Warden wakes; one of them hides in the tunnels under the barrows, "
+					.."guarding the chest. Lay them all to rest before you open it and the chest pays the better. Their gear wears as you fight. "
+					.."Worn pieces stay bound to you until I mend them.",options={
+					{label="Show me the Barrowgate",waypoint={"anchor:Waypoint_Barrowgate","region:Hub"}},
+					{label="Back",to="hello"},
+					{label="Farewell",close=true}}},
+			}}
+		table.insert(T.RegionFolkOrder, smith.role)
+	end
+end
+end
+-- <<< END Hollow Crypts <<<
 ------------------------------------------------------------------------------
 
 return Data

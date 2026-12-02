@@ -267,3 +267,18 @@ Engineering / art team (contract §59; not yet QC-reviewed or published).
 - **Duel titles:** worn §58 titles show as a Skyforge chip above the Renown line on player heads (`titles.client.lua`, rules `shared/DuelTitles.lua`) and on Menu › Colosseum ladder rows; Menu › Settings › "Others' duel titles" hides everyone else's. Tests: `verify-titles.luau`.
 - Needs Studio: dressing pop-in / hiding, minimap canopy dots, phone readability of the chip and its stand-down near townsfolk and signs.
 - **§59 QC fix round (2026-12-02):** all findings fixed (M1 Builder Sans by family path, M2 chip fits the longest title, L1-L10: runtime additions fold, validate-before-destroy, box unions, paired builds, re-watch, incremental appends, terrain waits for dressing, story-ray check, prayer count, strict + length cap). See contract §59 "QC fix round".
+
+## Update: §60 The Hollow Crypts (2026-12-02)
+
+Crypts team. An original endgame barrow minigame on OSRS Barrows concepts (contract §60; not yet QC-reviewed or published).
+
+- **Where:** the Barrowgate on Warden Reach (`cryptTravel`) leads to Hollowmere Barrows, a pocket isle with six burial mounds; the Barrowsmith (repairs) stands beside the gate.
+- **Six Wardens** (Combat 60+; Lv 64–70), each with a distinct style / weakness and one signature built on the existing telegraph machinery: Ossric (Ashen Fury), Veyl (Soul Hush heals her), Corvin (Gloam Volley beam), Hollis (lantern shroud), Maul (Bone Brood ward), Ysolde (ordered Grave Seals). Digging a mound (spade gesture) summons its Warden into an instanced chamber (`crypts.server.lua`), solo or with one crewmate; a Warden can be laid to rest once per run (a failed attempt may be dug again).
+- **Tunnel:** one random Warden per run hides under its mound: a 5×5 maze generated from the run seed, sealed doors with rune puzzles, the chest at the heart; opening it wakes the hidden Warden first.
+- **Rewards (per player, no carry):** rolls from the Wardens you were credited for (duo: ≥ 25% of the health) and your damage; runes, consumables, Gravedust; one unique roll (1/50 with all six) for a piece of a credited Warden's set. No coins.
+- **Sets:** six sets (helm, body, legs + weapon; the weapon counts as the fourth piece in `Progression.computeStats`), stats capped at 85% of the Sovereign / Eclipse / Riftweave rivals, bonuses inside `Data.PerkBudget`, 4-piece effects capped at ×1.45. Pieces degrade with use; a worn piece is untradeable (value 1) until the Barrowsmith repairs it for coins + Gravedust (the coin sink; lead decision: tradeable only when pristine).
+- **Hooks:** Collection Log tab Hollow Crypts; Combat Feats groups `crypt:<warden>` (186 tasks / 669 points now); busy flag `CryptFight` in the story / trade / duel busy lists; fast travel refused inside.
+- **Art:** `CreatureWarden` core + `warden` rig (strict organic bar), `BarrowMound`, `CryptSarcophagus`; crypt walls / candles / torches are client dressing. Static parts 3,396 + 28 = 3,424 / 4,000.
+- **UI:** `crypts.client.lua`: crypt HUD (Warden pips, run timer, tunnel map, doors, Leave), seal puzzle panel, chest reward screen, set-bonus chip + tooltip.
+- **Tests:** `verify-crypts.luau` (rules, combat, the server end to end, host / world / client / wiring); verify-feats and verify-creatures updated.
+- **Needs Studio:** Warden silhouettes at boss scale in the chamber, crypt lighting, the dig gesture, puzzle density (40% seals), HUD placement on phones.

@@ -743,6 +743,7 @@ require('./beacon-shapes.cjs')({world,C,PI,hash,jitterOf});
 require('./rune-shapes.cjs')({world,C,PI,hash,jitterOf}); // §49 Runebinding: altar, guardian portal, Rift monolith
 require('./ship-shapes.cjs')({world,C,PI,hash,jitterOf}); // §51 Skysailing: hulls, mast, helm, cannon, docks, slip, reef, wreck, buoy
 require('./colosseum-shapes.cjs')({world,C,PI,hash,jitterOf}); // §58 Sky Colosseum: duelling floor, spectator ring, brazier pillars
+require('./crypt-shapes.cjs')({world,C,PI,hash,jitterOf}); // §60 Hollow Crypts: barrow mounds, Warden sarcophagus
 require('./world-organic-shapes.cjs')({world,C,PI,hash}); // §55 organic re-authoring: trees, rocks, ores, crops, plants, nodes (+ far LODs)
 // Creatures (§48): forged on each client by creatures.client.lua through the
 // MeshForge creature API; their own catalog (art/CreatureCatalog.lua).

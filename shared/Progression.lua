@@ -364,6 +364,8 @@ function Progression.computeStats(p, now, power)
 	s.weapon = weaponId
 	-- Armor + set bonus
 	local setCount = {}
+	-- §60: a crypt set's weapon is its fourth piece (helm, body, legs + weapon).
+	if weapon and weapon.set then setCount[weapon.set] = 1 end
 	for _, slot in ipairs(Data.ArmorSlots) do
 		local id, def = Progression.equipped(p, slot)
 		if not id and slot == "chest" and (p.items.Skyplate or 0) > 0 and not (p.equipment and p.equipment.chest) then

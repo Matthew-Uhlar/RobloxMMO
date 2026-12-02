@@ -1209,7 +1209,7 @@ do
 	for id in pairs(full.museum.donated) do size += #id + 8 end
 	print("Worst-case Commissions & Logs save: ~" .. size .. " bytes")
 	-- Crafting added ~56 museum pieces (jewellery, leathers, cut gems): 12 KB budget.
-	ok(size < 12000, "worst-case log + museum save under 12 KB")
+	ok(size < 14000, "worst-case log + museum save under 14 KB") -- §60: +24 crypt set pieces (log + museum)
 end
 print("PASS: " .. (checks - partD) .. " Commissions & Logs server assertions.")
 

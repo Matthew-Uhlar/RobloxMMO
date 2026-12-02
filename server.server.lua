@@ -224,6 +224,8 @@ local Runebinding={verbs={runeAltar=true,rbIntro=true,rbGate=true,rbWaygate=true
 local Skysailing={verbs={shipwright=true,shipBuild=true,sailLaunch=true,sailDock=true,sailBoard=true,sailLeave=true,sailJump=true,sailRole=true,sailTrim=true,sailFire=true,sailSalvage=true,sailFish=true,harbourBoard=true,sailContract=true,sailAbandon=true,sailRepair=true,sailCrew=true}}
 -- The Sundered Sky (§53: the eight-chapter main story); filled in by the Story block after Skysailing.
 local Story={verbs={storyTalk=true,storyInspect=true,storyPuzzle=true,storyBoss=true,storyLeave=true,storyLamp=true,storyWarp=true}}
+-- The Hollow Crypts (§60: barrow mounds, Warden chambers, the tunnel maze, the chest, repairs); filled in by the Hollow Crypts block after Story.
+local Crypts={verbs={cryptDig=true,cryptDoor=true,cryptChest=true,cryptLeave=true,cryptRepair=true,cryptTravel=true}}
 -- One-time coins for each newly reached skill level.
 local function levelCoins(p,skill,newLevel)
 	p.levelRewards=p.levelRewards or {}
@@ -4680,6 +4682,7 @@ local function snapshot(player,message)
 		runebinding=Runebinding.state and Runebinding.state(player,p), -- Runebinding (§49): carry, pouches, Rift points, the Glyph Rift round
 		skysailing=Skysailing.state and Skysailing.state(player,p), -- Skysailing (§51): ship, hull, charts, contract, the vessel you are aboard
 		story=Story.state and Story.state(player,p), -- The Sundered Sky (§53): chapters, current step, Quest Points, lamps, puzzle, cutscene, encounter
+		crypts=Crypts.state and Crypts.state(player,p), -- The Hollow Crypts (§60): run, Wardens credited, tunnel room / puzzle, worn pieces, the last chest
 		lairs=Lairs.state and Lairs.state(player,p), -- Lairs: Hunt › Bosses (kill counts, personal bests, uniques)
 		raids=Raids.state and Raids.state(player,p), -- Raids (§38): Raid Log (KC, PBs, uniques, points records, titles)
 		feats=Feats.state and Feats.state(player,p), -- Combat Feats (§45): Menu › Feats (points, tier, done, counters, claims, teleports)
@@ -4794,6 +4797,7 @@ local function migrate(profile)
 	if Runebinding.migrate then Runebinding.migrate(profile) end -- Runebinding (§49): p.runebinding, quest flags
 	if Skysailing.migrate then Skysailing.migrate(profile) end -- Skysailing (§51): p.skysailing (ship, hull, charts, contract, purse)
 	if Story.migrate then Story.migrate(profile) end -- The Sundered Sky (§53): p.story (chapter, step, base, marks, puzzle, lamps)
+	if Crypts.migrate then Crypts.migrate(profile) end -- The Hollow Crypts (§60): p.crypts (kill counts, chests, wear, the run)
 	Explore.migrate(profile) -- Exploration & Factions: p.motes, p.factions, p.perkStats.motes
 	if Lairs.migrate then Lairs.migrate(profile) end -- Lairs: kill counts, personal bests, uniques
 	if Raids.migrate then Raids.migrate(profile) end -- Raids (§38): p.raids Raid Log
@@ -4904,6 +4908,7 @@ local function forget(player)
 	if Beaconry.forget then Beaconry.forget(player) end -- Beaconry (§37): cooking job, kindle cooldown (fires keep burning)
 	if Runebinding.forget then Runebinding.forget(player) end -- Runebinding (§49): Rift membership, bind cadence (travel cooldowns outlive a rejoin)
 	if Story.forget then Story.forget(player) end -- §53: an encounter still open is torn down (no reward)
+	if Crypts.forget then Crypts.forget(player) end -- §60: a crypt chamber / tunnel still open is left (the run is kept)
 	if Skysailing.forget then Skysailing.forget(player) end -- Skysailing (§51): the vessel despawns, its crew are landed (launch cooldowns outlive a rejoin)
 	local set=userSessions[player.UserId]
 	if set then
@@ -6279,6 +6284,7 @@ do
 		for id,n in pairs(drops) do pickup(p,id,n) end
 		local rec=LR.record(Lairs.of(p),payload.boss,seconds,party,drops,os.time())
 		Logs.event(p,"kill",payload.boss) -- Commissions & Logs (and faction boards) see the kill
+		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.boss) end -- §60: worn crypt pieces degrade with use
 		-- §45 QC H1: solo / party tasks use the fight's participants (held-offline crewmates included), never the health-scaling party.
 		if Feats.record then Feats.record(player,p,{source="lair",id=payload.fight,boss=payload.boss,seconds=seconds,party=tonumber(payload.members),feat=payload.feat}) end
 		p.started=true
@@ -11185,6 +11191,8 @@ local function perform(player,verb,item,prompt)
 		return Beaconry.action(player,p,verb,item,prompt) -- Beaconry (§37): kindle, campfire cooking, beacons, weekly claim
 	elseif Runebinding.verbs[verb] then
 		return Runebinding.action(player,p,verb,item,prompt) -- Runebinding (§49): altars, waygates, pouches, combinations, the Glyph Rift
+	elseif Crypts.verbs[verb] then
+		return Crypts.action(player,p,verb,item,prompt) -- The Hollow Crypts (§60): travel, dig, doors / puzzles, the chest, leave, repairs
 	elseif Story.verbs[verb] then
 		return Story.action(player,p,verb,item,prompt) -- The Sundered Sky (§53): story talks, set pieces, puzzles, encounters, lamps, the Loomheart
 	elseif Skysailing.verbs[verb] then
@@ -11325,6 +11333,8 @@ local function perform(player,verb,item,prompt)
 		local allowed,missing=Progression.meetsRequirements(p,def.requires)
 		if not allowed then return def.name.." requires "..missing.."." end
 		if p.equipment[def.slot]==item then return def.name.." is already equipped." end
+		local spent=Crypts.equipBlock and Crypts.equipBlock(p,item) -- §60: a spent crypt piece waits for the Barrowsmith
+		if spent then return spent end
 		local locked=QoL.armourLock and QoL.armourLock(player,def.slot) -- §41 QC L1: armour waits out a fight
 		if locked then return locked end
 		if QoL.gearChanged and def.slot~="weapon" then QoL.gearChanged(p,def.slot) end -- §41 QC L7
@@ -15500,6 +15510,636 @@ do
 	end
 end
 -- <<< END Story <<<
+
+-- >>> BEGIN Hollow Crypts (Crypts team; docs/DEPTH-CONTRACT.md §60) >>>
+-- The Hollow Crypts (Data.Crypts = CR). Profile p.crypts (CR.migrate):
+-- {v, kc, pb, chests, deaths, log, wear, seq, run?}. Verbs:
+--   cryptTravel <Barrows|Reach>  prompt only, at the Barrowgate (Warden Reach)
+--                                or the Hollowmere return dais (travel guards,
+--                                busy states, FastTravelAt)
+--   cryptDig <warden>            prompt only, at the mound (Combat CR.COMBAT):
+--                                starts a run if none; the hidden Warden's mound
+--                                opens the tunnel, any other summons its Warden
+--                                into an instanced chamber after CR.WARMUP (a
+--                                crewmate may join by digging the same mound);
+--                                a Warden credited this run refuses the dig
+--   cryptDoor <dir>[:<option>]   inside the tunnel: walk through a door; a sealed
+--                                door answers with its rune puzzle, an option
+--                                solves it (wrong: CR.WRONG_DAMAGE, a new riddle)
+--   cryptChest                   prompt only, in the chest room: wakes the hidden
+--                                Warden, then (once it is credited) pays the chest
+--   cryptLeave                   leave the chamber / tunnel (the run is kept)
+--   cryptRepair [<piece>|all]    at the Barrowsmith: worn pieces -> pristine for
+--                                coins + Gravedust (CR.repairCost; a coin sink)
+-- Fights end on a win (credit settled per member: CR.credit), a death, CR.AWAY_SECONDS
+-- outside, a timeout, cryptLeave or a disconnect (Crypts.depart settles a win
+-- first); shutdown (Crypts.drain) settles wins and tears every instance down.
+-- Everything a run earns lives in the journal, so the lease saves it whole.
+------------------------------------------------------------------------------
+do
+	local CR=Data.Crypts
+	local whole=CR.whole
+	local function journal(p)
+		if type(p.crypts)~="table" or p.crypts.v~=CR.VERSION then p.crypts=CR.migrate(p.crypts) end
+		return p.crypts
+	end
+	Crypts.of=journal
+	function Crypts.migrate(p) p.crypts=CR.migrate(p.crypts) end
+	local function rootOf(player)
+		local character=player.Character
+		return character and character:FindFirstChild("HumanoidRootPart")
+	end
+	local function humanoidOf(player)
+		local character=player.Character
+		return character and character:FindFirstChildOfClass("Humanoid")
+	end
+	local function alive(player)
+		local humanoid=humanoidOf(player)
+		return humanoid~=nil and humanoid.Health>0
+	end
+	local function push(player,message)
+		if player and player.Parent and profiles[player] then update:FireClient(player,snapshot(player,message)) end
+	end
+	local function invoke(name,op,payload)
+		local fn=ServerStorage:FindFirstChild(name)
+		if not fn then return nil end
+		local okCall,r=pcall(fn.Invoke,fn,op,payload)
+		return if okCall then r else nil
+	end
+	local function host(op,payload) return invoke("IsleCryptHost",op,payload) end
+	local function combat(op,payload) return invoke("IsleCryptCombat",op,payload) end
+	-- Anchors: Warden Reach (Islands: the Barrowgate, the Barrowsmith) and the pocket isle (AetherIsles).
+	function Crypts.anchor(name)
+		local found
+		pcall(function()
+			local islands=workspace:FindFirstChild("Islands")
+			found=islands and islands:FindFirstChild("Anchor_"..name,true)
+			if not found then
+				local root=workspace:FindFirstChild("AetherIsles")
+				local isle=root and root:FindFirstChild(CR.ISLE.name)
+				found=isle and isle:FindFirstChild("Anchor_"..name,true)
+			end
+		end)
+		return found
+	end
+	-- Fails closed: a missing anchor refuses.
+	local function near(player,name,range)
+		local a=Crypts.anchor(name)
+		local root=rootOf(player)
+		if not a or not root then return false end
+		local okPos,at=pcall(function() return a.CFrame.Position end)
+		if not okPos then return false end
+		local d=root.Position-at
+		return Vector3.new(d.X,0,d.Z).Magnitude<=range and math.abs(d.Y)<=range
+	end
+	local function move(player,cf)
+		local character=player.Character
+		local root=rootOf(player)
+		if not character or not root then return false end
+		player:SetAttribute("FastTravelAt",os.clock()) -- server-driven movement (Aether Mote pickup checks)
+		pcall(function() character:PivotTo(cf) end)
+		pcall(function() root.AssemblyLinearVelocity=Vector3.zero end)
+		return true
+	end
+	local function toAnchor(player,name)
+		local a=Crypts.anchor(name)
+		if not a then return false end
+		return move(player,CFrame.new(a.CFrame.Position+Vector3.new(0,4,0)))
+	end
+
+	------------------------------------------------------------------------
+	-- Instances: chambers (a Warden fight) and tunnels (the maze + the chest).
+	------------------------------------------------------------------------
+	Crypts.fights={}   -- [id] = {id, kind, warden, members = {[uid] = Player}, runIds, host, center, spawn, lanterns, state, riseAt, seed, settled, awayAt, puzzle?, lockUntil?}
+	Crypts.at={}       -- [Player] = instance id
+	Crypts.reward={}   -- [Player] = the last chest (sent once in the snapshot)
+	Crypts.seq=0
+	local function count(t) local n=0 for _ in pairs(t) do n+=1 end return n end
+	local function setFlag(player,id)
+		pcall(function() player:SetAttribute(CR.FLAG,id or "") end)
+	end
+	local function hudOf(player)
+		local id=Crypts.at[player]
+		local f=id and Crypts.fights[id]
+		if not f then pcall(function() player:SetAttribute(CR.HUD,"") end) return end
+		local t={kind=f.kind,state=f.state,warden=f.warden}
+		pcall(function() player:SetAttribute(CR.HUD,CR.hudText(t)) end)
+	end
+	local function inside(player,f)
+		local root=rootOf(player)
+		return root~=nil and Vector3.new(root.Position.X-f.center.X,0,root.Position.Z-f.center.Z).Magnitude<=CR.ARENA_RANGE
+	end
+	local function heldElsewhere(player)
+		return CR.busy(function(k) return player:GetAttribute(k) end)~=nil
+	end
+	-- Back to the barrows (the return landing on Hollowmere), only when alive and free.
+	local function returnHome(player)
+		if not player.Parent or not alive(player) or heldElsewhere(player) then return false end
+		return toAnchor(player,"Waypoint_Hollowmere")
+	end
+	local function teardown(f)
+		Crypts.fights[f.id]=nil
+		combat("despawn",{fight=f.id})
+		host("close",{id=f.id})
+		for uid,player in pairs(f.members) do
+			f.members[uid]=nil
+			if Crypts.at[player]==f.id then Crypts.at[player]=nil end
+			setFlag(player,nil)
+			hudOf(player)
+		end
+	end
+	local ENDINGS={died="You fell in the crypts. Your run is kept: dig again when you are ready.",
+		left="You climb out of the crypt. Your run is kept.",
+		away="You strayed from the crypt and it sealed behind you. Your run is kept.",
+		timeout="The Warden sinks back into its grave: time ran out. Dig again to retry.",
+		error="The crypt could not hold. Dig again to retry."}
+	-- Removes one member (no credit). back = return them to the barrows.
+	local function removeMember(f,uid,reason)
+		local player=f.members[uid]
+		if not player then return nil end
+		f.members[uid]=nil
+		if Crypts.at[player]==f.id then Crypts.at[player]=nil end
+		setFlag(player,nil)
+		hudOf(player)
+		local p=profiles[player]
+		if reason=="died" and p then local s=journal(p); s.deaths=math.min(CR.MAX_KC,s.deaths+1) end
+		if reason=="left" or reason=="win" or reason=="chest" or ((reason=="timeout" or reason=="error") and inside(player,f)) then returnHome(player) end
+		if next(f.members)==nil then teardown(f) end
+		return ENDINGS[reason]
+	end
+	local function finishAll(f,reason)
+		local msgs={}
+		for uid,player in pairs(f.members) do msgs[player]=removeMember(f,uid,reason) end
+		if Crypts.fights[f.id] then teardown(f) end
+		for player,msg in pairs(msgs) do if msg then push(player,msg) end end
+	end
+	local function enter(player,f)
+		Crypts.at[player]=f.id
+		setFlag(player,f.id)
+		hudOf(player)
+		move(player,f.spawn)
+	end
+	-- The tunnel room re-dresses for the run's current cell.
+	local function redress(f,run)
+		local maze=CR.maze(run.seed)
+		local cell=run.tunnel.cell
+		host("room",{id=f.id,cell=cell,doors=CR.roomDoors(maze,cell,run.tunnel.solved),chest=cell==maze.chest})
+	end
+
+	------------------------------------------------------------------------
+	-- Credit and the per-player run.
+	------------------------------------------------------------------------
+	local REASON={alive="you were down",damage="you dealt no damage",share="your share was under "..math.floor(CR.MIN_SHARE*100).."%"}
+	local function creditMember(player,p,f,c,outcome)
+		local def=CR.Wardens[f.warden]
+		if type(c)~="table" or c.ok~=true then
+			return def.short.." falls, but you earned no credit ("..(REASON[type(c)=="table" and c.reason or "damage"] or "no credit")..")."
+		end
+		local s=journal(p)
+		local run=s.run
+		if not run or run.id~=f.runIds[player.UserId] then return def.short.." falls, but your run had already ended." end
+		if run.credited[f.warden] then return def.short.." already rested this run." end
+		run.credited[f.warden]=true
+		run.damage=math.min(CR.MAX_DAMAGE,run.damage+whole(c.damage))
+		local seconds=math.clamp(math.floor(tonumber(outcome.seconds) or def.duration),1,def.duration)
+		local pb=CR.recordKill(s,f.warden,seconds)
+		Logs.event(p,"kill",f.warden)
+		-- §45: solo / party tasks use the fight's participants.
+		if Feats.record then Feats.record(player,p,{source="crypt",id=f.id,boss=f.warden,seconds=seconds,party=tonumber(outcome.members),feat=c.feat}) end
+		Crypts.wear(player,p,CR.WEAR.boss)
+		p.started=true
+		local n=CR.creditedCount(run)
+		return def.short.." is laid to rest in "..CR.formatTime(seconds)..(if pb then " (personal best!)" else "").."   ·   Wardens this run "..n.."/"..#CR.Order
+			..(if f.kind=="tunnel" then "   ·   The chest is unsealed." elseif n==#CR.Order-1 then "   ·   One Warden still waits below: find the tunnel." else "")
+	end
+	-- Settles a won fight for every member still inside (once each).
+	local function settleWin(f,status)
+		local outcome=type(status.outcome)=="table" and status.outcome or {}
+		local credit=type(outcome.credit)=="table" and outcome.credit or {}
+		local msgs={}
+		for uid,player in pairs(f.members) do
+			if not f.settled[uid] then
+				f.settled[uid]=true
+				local p=profiles[player]
+				if p then msgs[player]=creditMember(player,p,f,credit[uid],outcome) end
+			end
+		end
+		return msgs
+	end
+	local function checkWin(f)
+		local status=combat("status",{fight=f.id})
+		if type(status)~="table" then return nil,nil end
+		if status.alive==false and status.result=="win" then return true,status end
+		return false,status
+	end
+	local function rise(f)
+		local list={}
+		for uid in pairs(f.members) do table.insert(list,uid) end
+		table.sort(list)
+		local r=combat("spawn",{fight=f.id,warden=f.warden,center=f.center,members=list,party=#list,seed=f.seed,lanterns=f.lanterns})
+		if type(r)~="table" or not r.ok then return false end
+		f.state="live"
+		return true
+	end
+
+	------------------------------------------------------------------------
+	-- The loop: one step per instance.
+	------------------------------------------------------------------------
+	function Crypts.step(f)
+		local now=os.clock()
+		if f.state=="live" then
+			local won,status=checkWin(f)
+			if won then
+				local msgs=settleWin(f,status)
+				if f.kind=="tunnel" then
+					f.state="tunnel"
+					f.status=nil
+					for _,player in pairs(f.members) do hudOf(player) end
+					for player,msg in pairs(msgs) do push(player,msg) end
+				else
+					for player,msg in pairs(msgs) do push(player,msg) end
+					finishAll(f,"win")
+				end
+				return
+			end
+			f.status=status
+			if status==nil then finishAll(f,"error") return end
+			if status.alive==false then finishAll(f,if status.result=="timeout" then "timeout" else "error") return end
+		end
+		for uid,player in pairs(f.members) do
+			if not player.Parent then
+				removeMember(f,uid,"left")
+			elseif not alive(player) then
+				local msg=removeMember(f,uid,"died")
+				if msg then push(player,msg) end
+			elseif not inside(player,f) then
+				f.awayAt[uid]=f.awayAt[uid] or now
+				if now-f.awayAt[uid]>=CR.AWAY_SECONDS then
+					local msg=removeMember(f,uid,"away")
+					if msg then push(player,msg) end
+				end
+			else
+				f.awayAt[uid]=nil
+			end
+		end
+		if not Crypts.fights[f.id] then return end
+		if f.state=="warmup" and now>=f.riseAt then
+			if rise(f) then
+				for _,player in pairs(f.members) do hudOf(player); push(player,CR.Wardens[f.warden].short.." rises from the grave!") end
+			else
+				finishAll(f,"error")
+			end
+		end
+	end
+	-- Disconnect: settle a kill that already happened, then leave (no penalty beyond the death rule).
+	function Crypts.depart(player)
+		local id=Crypts.at[player]
+		local f=id and Crypts.fights[id]
+		if not f then Crypts.at[player]=nil return end
+		if f.state=="live" then
+			local okW,won,status=pcall(checkWin,f)
+			if okW and won and not f.settled[player.UserId] then
+				f.settled[player.UserId]=true
+				local p=profiles[player]
+				local outcome=type(status.outcome)=="table" and status.outcome or {}
+				if p then pcall(creditMember,player,p,f,(outcome.credit or {})[player.UserId],outcome) end
+			end
+		end
+		removeMember(f,player.UserId,"left")
+	end
+	function Crypts.forget(player)
+		local id=Crypts.at[player]
+		local f=id and Crypts.fights[id]
+		if f then removeMember(f,player.UserId,"left") end
+		Crypts.at[player]=nil
+		Crypts.reward[player]=nil
+	end
+	function Crypts.drain()
+		local list={}
+		for _,f in pairs(Crypts.fights) do table.insert(list,f) end
+		for _,f in ipairs(list) do
+			if f.state=="live" then
+				local okW,won,status=pcall(checkWin,f)
+				if okW and won then pcall(settleWin,f,status) end
+			end
+			teardown(f)
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(CR.TICK)
+			local list={}
+			for _,f in pairs(Crypts.fights) do table.insert(list,f) end
+			for _,f in ipairs(list) do
+				if Crypts.fights[f.id] then
+					local okStep,err=pcall(Crypts.step,f)
+					if not okStep then warn("[Crypts] step failed: "..tostring(err)) end
+				end
+			end
+		end
+	end)
+
+	------------------------------------------------------------------------
+	-- Wear and repair.
+	------------------------------------------------------------------------
+	-- Wears every equipped crypt piece by `amount` charges: a pristine copy turns
+	-- into its worn twin first (untradeable); a spent piece is unequipped.
+	function Crypts.wear(player,p,amount)
+		local s=journal(p)
+		local spent={}
+		for _,slot in ipairs(CR.SLOTS) do
+			local id=p.equipment and p.equipment[slot]
+			local info=type(id)=="string" and CR.PieceOf[id]
+			if info and (p.items[id] or 0)>0 then
+				local worn=info.worn
+				if id==info.pristine then
+					p.items[id]-=1
+					if p.items[id]<=0 then p.items[id]=nil end
+					p.items[worn]=(p.items[worn] or 0)+1
+					p.equipment[slot]=worn
+					s.wear[worn]=s.wear[worn] or 0
+				end
+				s.wear[worn]=math.min(CR.MAX_WEAR,whole(s.wear[worn])+whole(amount))
+				if s.wear[worn]>=CR.MAX_WEAR then
+					p.equipment[slot]=nil
+					table.insert(spent,Data.Items[worn].name)
+				end
+			end
+		end
+		if #spent>0 then note(p,table.concat(spent,", ").." "..(if #spent>1 then "are" else "is").." spent. The Barrowsmith on Warden Reach can repair "..(if #spent>1 then "them" else "it")..".") end
+		return spent
+	end
+	function Crypts.equipBlock(p,id)
+		if CR.spent(journal(p).wear,id) then return Data.Items[id].name.." is spent. The Barrowsmith on Warden Reach can repair it." end
+		return nil
+	end
+	-- The repair quote for every worn piece held: {{id, count, wear, coins, dust}}, totals.
+	function Crypts.quote(p,only)
+		local s=journal(p)
+		local rows,coins,dust={},0,0
+		for _,pristine in ipairs(CR.Pieces) do
+			local worn=CR.PieceOf[pristine].worn
+			local n=whole(p.items[worn])
+			if n>0 and (only==nil or only==worn or only==pristine) then
+				local c,d=CR.repairCost(worn,s.wear[worn],n)
+				table.insert(rows,{id=worn,count=n,wear=whole(s.wear[worn]),coins=c,dust=d})
+				coins+=c; dust+=d
+			end
+		end
+		return rows,coins,dust
+	end
+	local function repair(player,p,item)
+		if not near(player,"NPC_"..CR.SMITH,CR.REPAIR_RANGE) then return "Find the Barrowsmith beside the Barrowgate on Warden Reach." end
+		local only=if type(item)=="string" and item~="" and item~="all" then item else nil
+		if only and not CR.PieceOf[only] then return "That is not a crypt piece." end
+		local rows,coins,dust=Crypts.quote(p,only)
+		if #rows==0 then return "Nothing of yours needs mending." end
+		if p.coins<coins then return "Repairs cost "..coins.." coins and "..dust.." Gravedust; your purse holds "..math.floor(p.coins).."." end
+		if (p.items.Gravedust or 0)<dust then return "Repairs need "..dust.." Gravedust; you carry "..whole(p.items.Gravedust).."." end
+		p.coins-=coins
+		p.items.Gravedust-=dust
+		if p.items.Gravedust<=0 then p.items.Gravedust=nil end
+		local s=journal(p)
+		for _,row in ipairs(rows) do
+			local pristine=CR.PieceOf[row.id].pristine
+			p.items[row.id]=nil
+			p.items[pristine]=(p.items[pristine] or 0)+row.count
+			s.wear[row.id]=nil
+			for slot,eq in pairs(p.equipment) do if eq==row.id then p.equipment[slot]=pristine end end
+		end
+		p.bankRevision=(p.bankRevision or 0)+1
+		return "The Barrowsmith mends "..#rows.." piece"..(if #rows>1 then "s" else "").." for "..coins.." coins and "..dust.." Gravedust. Pristine again (and tradeable)."
+	end
+
+	------------------------------------------------------------------------
+	-- Verbs.
+	------------------------------------------------------------------------
+	local function startRun(player,s)
+		local now=os.time()
+		local msg
+		if s.run and CR.expired(s.run,now) then s.run=nil; msg="Your last crypt run crumbled to dust." end
+		if not s.run then
+			s.seq+=1
+			s.run=CR.newRun(CR.seedOf(player.UserId,s.seq,math.floor(os.clock()*1000)),now,s.seq)
+		end
+		return s.run,msg
+	end
+	local function nextSeed(run)
+		Crypts.seq+=1
+		return (whole(run.seed)*31+Crypts.seq*7919+math.floor(os.clock()*1000))%2147483646+1
+	end
+	local function enterTunnel(player,p,s)
+		local run=s.run
+		local maze=CR.maze(run.seed)
+		if run.tunnel.cell<1 then run.tunnel.cell=maze.entry end
+		local r=host("open",{uid=player.UserId,warden=run.hidden,kind="tunnel"})
+		if type(r)~="table" or not r.ok then return if type(r)=="table" and r.reason=="capacity" then "The tunnels are crowded; try again shortly." else "The ground will not give." end
+		local f={id=r.id,kind="tunnel",warden=run.hidden,members={[player.UserId]=player},runIds={[player.UserId]=run.id},host=player.UserId,
+			center=r.center,spawn=r.spawn,lanterns=r.lanterns,state="tunnel",seed=nextSeed(run),settled={},awayAt={}}
+		Crypts.fights[f.id]=f
+		redress(f,run)
+		enter(player,f)
+		local def=CR.Wardens[run.hidden]
+		return "The mound gives way beneath your spade: a tunnel! "..def.short.."'s barrow hides the way to the chest."
+	end
+	local function dig(player,p,item,prompt)
+		if not prompt then return "Dig at the mound itself." end
+		local def=CR.warden(item)
+		if not def then return "There is no barrow by that name." end
+		if level(p.xp.Combat)<CR.COMBAT then return "The barrows only open for Combat "..CR.COMBAT.."." end
+		if Crypts.at[player] then return "You are already inside the crypts." end
+		local busy=CR.busy(function(k) return player:GetAttribute(k) end) or Data.Story.travelBlock(player)
+		if busy then return busy end
+		if not near(player,"Mound_"..item,CR.DIG_RANGE) then return "Stand at "..def.short.."'s mound to dig." end
+		local s=journal(p)
+		local run,crumbled=startRun(player,s)
+		local outcome=CR.digOutcome(run,item)
+		if outcome=="tunnel" then return enterTunnel(player,p,s) end
+		if outcome~="fight" then return outcome end
+		-- A crewmate digging the same mound during the warmup joins the fight (duo).
+		local coop=player:GetAttribute("CoopId")
+		if type(coop)=="string" and coop~="" then
+			for _,f in pairs(Crypts.fights) do
+				if f.kind=="chamber" and f.warden==item and f.state=="warmup" and count(f.members)<CR.MAX_PARTY then
+					local hostPlayer=f.members[f.host]
+					if hostPlayer and hostPlayer:GetAttribute("CoopId")==coop then
+						f.members[player.UserId]=player
+						f.runIds[player.UserId]=run.id
+						run.attempts[item]=math.min(999,whole(run.attempts[item])+1)
+						enter(player,f)
+						return "You join "..tostring(hostPlayer.Name or "your crewmate").." in "..def.short.."'s crypt."
+					end
+				end
+			end
+		end
+		local r=host("open",{uid=player.UserId,warden=item,kind="chamber"})
+		if type(r)~="table" or not r.ok then return if type(r)=="table" and r.reason=="capacity" then "The crypts are crowded; try again shortly." else "The mound will not open." end
+		local f={id=r.id,kind="chamber",warden=item,members={[player.UserId]=player},runIds={[player.UserId]=run.id},host=player.UserId,
+			center=r.center,spawn=r.spawn,lanterns=r.lanterns,state="warmup",riseAt=os.clock()+CR.WARMUP,seed=nextSeed(run),settled={},awayAt={}}
+		Crypts.fights[f.id]=f
+		run.attempts[item]=math.min(999,whole(run.attempts[item])+1)
+		enter(player,f)
+		return (if crumbled then crumbled.."   ·   " else "").."Your spade bites into "..def.short.."'s mound... the barrow opens. "..def.name.." stirs!"
+	end
+	local function myTunnel(player,p)
+		local id=Crypts.at[player]
+		local f=id and Crypts.fights[id]
+		if not f or f.kind~="tunnel" then return nil,"You are not in the tunnels." end
+		local run=journal(p).run
+		if not run or run.id~=f.runIds[player.UserId] then return nil,"Your run has ended." end
+		return f,run
+	end
+	local function door(player,p,item)
+		local f,run=myTunnel(player,p)
+		if not f then return run end
+		if f.state~="tunnel" then return "Not while a Warden stands before you." end
+		if not inside(player,f) then return "Step back into the room first." end
+		local dir,opt=CR.parseDoor(item)
+		if not dir then return "Choose a door." end
+		local maze=CR.maze(run.seed)
+		local cell=run.tunnel.cell
+		local nb=CR.neighbour(cell,dir)
+		if not nb or not maze.open[cell][dir] then return "A solid wall." end
+		local key=CR.doorKey(cell,nb)
+		if maze.seals[key] and not run.tunnel.solved[key] then
+			local tries=whole(run.tunnel.tries[key])
+			local pz=CR.puzzle(run.seed,key,tries)
+			if not opt then
+				f.puzzle={dir=dir,key=key,tries=tries}
+				return "The door is sealed: "..pz.prompt
+			end
+			if f.lockUntil and os.clock()<f.lockUntil then return "The seal is still crackling. Wait a moment." end
+			if opt~=pz.answer then
+				run.tunnel.tries[key]=math.min(999,tries+1)
+				f.lockUntil=os.clock()+CR.WRONG_LOCK
+				f.puzzle={dir=dir,key=key,tries=tries+1}
+				local humanoid=humanoidOf(player)
+				if humanoid then humanoid.Health=math.max(1,humanoid.Health-humanoid.MaxHealth*CR.WRONG_DAMAGE) end
+				return "Wrong rune! The seal lashes out, and its riddle shifts."
+			end
+			run.tunnel.solved[key]=true
+		end
+		f.puzzle=nil
+		run.tunnel.cell=nb
+		redress(f,run)
+		move(player,f.spawn)
+		if nb==maze.chest then return "You reach the heart of the barrows. The chest waits." end
+		return "You pass through the "..({N="north",E="east",S="south",W="west"})[dir].." door."
+	end
+	local function chest(player,p,prompt)
+		if not prompt then return "Open the chest itself." end
+		local f,run=myTunnel(player,p)
+		if not f then return run end
+		local maze=CR.maze(run.seed)
+		if run.tunnel.cell~=maze.chest then return "The chest is not in this room." end
+		local def=CR.Wardens[run.hidden]
+		if not run.credited[run.hidden] then
+			if f.state~="tunnel" then return "Defeat "..def.short.." first." end
+			f.state="warmup"
+			f.riseAt=os.clock()+2
+			hudOf(player)
+			return "The chest is bound by "..def.name.."! The Warden rises from the shadows."
+		end
+		if f.state~="tunnel" then return "Not yet." end
+		local s=journal(p)
+		local res=CR.rollChest(run,roll)
+		for id,n in pairs(res.items) do pickup(p,id,n) end
+		local credited=CR.creditedCount(run)
+		s.chests=math.min(CR.MAX_KC,s.chests+1)
+		table.insert(s.log,1,{t=os.time(),rolls=res.rolls,credited=credited,unique=res.unique})
+		while #s.log>CR.KEEP_LOG do table.remove(s.log) end
+		local reward={items=res.items,rolls=res.rolls,credited=credited,damage=run.damage,unique=res.unique,points=CR.points(credited,run.damage),seconds=math.max(0,os.time()-run.started)}
+		s.run=nil -- the run is spent with the chest (same synchronous step: one save holds both)
+		Crypts.reward[player]=reward
+		p.started=true
+		removeMember(f,player.UserId,"chest")
+		local parts={}
+		for id,n in pairs(res.items) do if id~=res.unique then table.insert(parts,n.."× "..Data.Items[id].name) end end
+		table.sort(parts)
+		return "The barrow chest opens ("..res.rolls.." roll"..(if res.rolls==1 then "" else "s")..", "..credited.."/"..#CR.Order.." Wardens): "..table.concat(parts,", ")
+			..(if res.unique then "   ·   RARE DROP! "..Data.Items[res.unique].name else "")
+	end
+	local function leave(player,p)
+		local id=Crypts.at[player]
+		local f=id and Crypts.fights[id]
+		if not f then return "You are not inside the crypts." end
+		return removeMember(f,player.UserId,"left")
+	end
+	local function travel(player,p,item,prompt)
+		if not prompt then return "Use the gate itself." end
+		if Crypts.at[player] then return "Leave the crypt first." end
+		local block=Data.Story.travelBlock(player,true) or CR.busy(function(k) return player:GetAttribute(k) end)
+		if block then return block end
+		if item=="Barrows" then
+			if not near(player,"Waypoint_Barrowgate",CR.TRAVEL_RANGE) then return "Stand on the Barrowgate." end
+			if not toAnchor(player,"Waypoint_Hollowmere") then return "The Barrowgate is dark." end
+			return "The Barrowgate carries you to "..CR.ISLE.name.."."
+		elseif item=="Reach" then
+			if not near(player,"Waypoint_Hollowmere",CR.TRAVEL_RANGE) then return "Stand on the return dais." end
+			if not toAnchor(player,"Waypoint_Barrowgate") then return "The return dais is dark." end
+			return "Back to Warden Reach."
+		end
+		return "Unknown destination."
+	end
+	function Crypts.action(player,p,verb,item,prompt)
+		if verb=="cryptDig" then return dig(player,p,item,prompt)
+		elseif verb=="cryptDoor" then return door(player,p,item)
+		elseif verb=="cryptChest" then return chest(player,p,prompt)
+		elseif verb=="cryptLeave" then return leave(player,p) or ""
+		elseif verb=="cryptRepair" then return repair(player,p,item)
+		elseif verb=="cryptTravel" then return travel(player,p,item,prompt) end
+		return "Unknown action."
+	end
+
+	------------------------------------------------------------------------
+	-- Snapshot: crypts = {combat, kc, pb, chests, deaths, log, run?, here?, worn, reward?}.
+	-- The hidden Warden is named only once its tunnel has been found.
+	------------------------------------------------------------------------
+	function Crypts.state(player,p)
+		local s=journal(p)
+		local now=os.time()
+		-- The fight is polled by the snapshot too (like §53 encounters), not only by the CR.TICK loop.
+		local polled=Crypts.at[player] and Crypts.fights[Crypts.at[player]]
+		if polled then pcall(Crypts.step,polled) end
+		local out={combat=CR.COMBAT,kc=s.kc,pb=s.pb,chests=s.chests,deaths=s.deaths,log=s.log,worn={}}
+		local run=s.run
+		if run and CR.expired(run,now) then run=nil end
+		if run then
+			local credited={}
+			for _,id in ipairs(CR.Order) do if run.credited[id] then table.insert(credited,id) end end
+			local n=#credited
+			out.run={id=run.id,started=run.started,elapsed=math.max(0,now-run.started),expiresIn=math.max(0,CR.RUN_TTL-(now-run.started)),credited=credited,
+				count=n,damage=run.damage,points=CR.points(n,run.damage),rolls=CR.rolls(n,run.damage),found=run.tunnel.cell>0,
+				hidden=if run.tunnel.cell>0 then run.hidden else nil}
+		end
+		local id=Crypts.at[player]
+		local f=id and Crypts.fights[id]
+		if f then
+			local here={id=f.id,kind=f.kind,warden=f.warden,state=f.state,members=count(f.members),riseIn=if f.state=="warmup" then math.max(0,math.ceil((f.riseAt or 0)-os.clock())) else nil}
+			local st=f.status
+			if type(st)=="table" and st.alive then here.hp,here.maxHp,here.phase,here.style,here.alert=st.hp,st.maxHp,st.phaseName,st.style,st.alert end
+			if f.kind=="tunnel" and run then
+				local maze=CR.maze(run.seed)
+				here.cell,here.grid,here.chest=run.tunnel.cell,CR.GRID,run.tunnel.cell==maze.chest
+				here.doors=CR.roomDoors(maze,run.tunnel.cell,run.tunnel.solved)
+				here.steps=CR.pathLength(maze,run.tunnel.cell)
+				if f.puzzle and not run.tunnel.solved[f.puzzle.key] then
+					local pub=CR.publicPuzzle(CR.puzzle(run.seed,f.puzzle.key,f.puzzle.tries))
+					pub.dir=f.puzzle.dir
+					here.puzzle=pub
+				end
+			end
+			out.here=here
+		end
+		for _,row in ipairs((Crypts.quote(p))) do
+			out.worn[row.id]={count=row.count,wear=row.wear,condition=CR.conditionText(row.wear),coins=row.coins,dust=row.dust,spent=row.wear>=CR.MAX_WEAR}
+		end
+		local reward=Crypts.reward[player]
+		if reward then out.reward=reward; Crypts.reward[player]=nil end
+		return out
+	end
+end
+-- <<< END Hollow Crypts <<<
 ------------------------------------------------------------------------------
 prompts.PromptTriggered:Connect(function(prompt,player)
 	local verb=prompt:GetAttribute("IsleAction")
@@ -15533,6 +16173,7 @@ local function close(player)
 	pcall(function() local mgLeave=ServerStorage:FindFirstChild("IsleMinigameLeave"); if mgLeave then mgLeave:Invoke(player) end end)
 	Held.forget(player) -- Held items: drop the auto-return timer before the final save
 	if Story.depart then pcall(Story.depart,player) end -- §53: settle an encounter kill before the final save
+	if Crypts.depart then pcall(Crypts.depart,player) end -- §60: settle a Warden kill before the final save
 	if Skysailing.depart then pcall(Skysailing.depart,player) end -- Skysailing (§51): land the crew, save the hull before the final save
 	for _=1,3 do if persist(player,true) then break end; task.wait(1) end
 	forget(player)
@@ -15585,6 +16226,7 @@ game:BindToClose(function()
 	if Runebinding.drain then pcall(Runebinding.drain) end -- §49 QC L3: a running Glyph Rift round settles as a loss for present members
 	if Skysailing.drain then pcall(Skysailing.drain) end -- §51: every ship docks (crews landed, hulls saved) before the journals save
 	if Story.drain then pcall(Story.drain) end -- §53: settle won encounters and tear the arenas down before the journals save
+	if Crypts.drain then pcall(Crypts.drain) end -- §60: settle won Warden fights and tear the crypts down before the journals save
 	local pending=0
 	for player in pairs(profiles) do
 		pending+=1
@@ -16100,6 +16742,7 @@ bridge.OnInvoke=function(op,player,payload)
 		-- Events hook: Hollow Night event-only drops (Data.eventKillDrops).
 		for item,n in pairs(Data.eventKillDrops(monsterId,Data.eventState(workspace,os.time()),roll)) do drops[item]=(drops[item] or 0)+n; pickup(p,item,n) end
 		p.bestiary[monsterId]=(p.bestiary[monsterId] or 0)+1
+		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.kill) end -- §60: worn crypt pieces degrade with use
 		Trails.event(p,"kill",monsterId) -- Treasure Trails: scroll drops + trail tasks
 		Logs.event(p,"kill",monsterId) -- Commissions & Logs: kill commissions
 		local quest=p.slayerQuest

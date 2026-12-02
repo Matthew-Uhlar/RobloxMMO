@@ -597,6 +597,10 @@ Core.GESTURES = {
 	plant = {fx = "dust", stopOnMove = true,
 		loop = {key(0, REST), key(0.2, P.DIG_A, "quadOut"), key(0.32, P.DIG_B, "quadIn"), key(0.44, P.DIG_A, "quadOut"), key(0.56, P.DIG_B, "quadIn"),
 			key(0.8, P.SEED, "quadInOut"), key(1.0, P.PAT, "quadIn", "impact"), key(1.12, P.SEED, "quadOut"), key(1.22, P.PAT, "quadIn"), key(1.5, REST, "quadInOut")}},
+	-- §60 Barrow mounds: two spade strikes into the turf, a heave, a look down the hole.
+	dig = {fx = "dust", stopOnMove = true,
+		loop = {key(0, REST), key(0.18, P.DIG_A, "quadOut"), key(0.3, P.DIG_B, "quadIn", "impact"), key(0.46, P.DIG_A, "quadOut"), key(0.58, P.DIG_B, "quadIn", "impact"),
+			key(0.82, P.STOOP, "quadInOut"), key(1.05, P.STOOP_GRAB, "quadIn"), key(1.35, REST, "quadInOut")}},
 	water = {tool = "Can", fx = "water",
 		loop = {key(0, REST), key(0.2, P.WATER_HOLD, "quadOut"), key(0.38, P.WATER_TIP, "sineInOut", "impact"), key(0.7, P.WATER_SWAY, "sineInOut", "impact"),
 			key(1.0, P.WATER_TIP, "sineInOut"), key(1.15, P.WATER_HOLD, "quadOut"), key(1.4, REST, "quadInOut")}},
@@ -799,7 +803,9 @@ Core.ACTION_GESTURE = {fight = "attack", worker = "hammer", workerBuild = "hamme
 	-- §51 Skysailing: the slip hammers, docks and gangways board, harbour boards read.
 	shipwright = "hammer", sailLaunch = "board", sailBoard = "board", harbourBoard = "read",
 	-- §53 The Sundered Sky: set pieces are surveyed; mirrors, gates / the Loomheart / arena exits attuned.
-	storyInspect = "survey", storyPuzzle = "attune", storyBoss = "attune", storyLeave = "attune", storyWarp = "attune"}
+	storyInspect = "survey", storyPuzzle = "attune", storyBoss = "attune", storyLeave = "attune", storyWarp = "attune",
+	-- §60 The Hollow Crypts: mounds are dug (spade strikes), gates / exits attuned, doors unsealed, the chest opened.
+	cryptDig = "dig", cryptTravel = "attune", cryptLeave = "attune", cryptDoor = "open", cryptChest = "open"}
 -- Per-item refinements (the garden's composter lid, its visiting traders).
 Core.ITEM_GESTURE = {gardenOpen = {composter = "open", visitor = "talk", ledger = "read"}}
 -- Garden plots do whatever the plot needs (plant, water, harvest, treat): the
