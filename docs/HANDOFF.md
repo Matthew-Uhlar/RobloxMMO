@@ -46,7 +46,7 @@ export PATH=$HOME/.cargo/bin:$PATH   # Lune 0.11.1, Rojo 7.7.1 (cargo install ..
 - Every suite must print `SUITE-END <file>`. Lune exits 0 on a coroutine that yields forever, so the build fails if any suite is missing its sentinel.
 - `build.ps1` mirrors the suite list. **Add every new suite to both files.**
 - **Generated art:** after editing `art/*-shapes.cjs`, run `node art/generate-props.cjs && node art/generate-import.cjs`. On merge conflicts in `art/import/*.glb` or `manifest.json`, regenerate instead of hand-merging.
-- **Static world part budget:** 4000; 3,996 used as of §58 (world harness 3,968 incl. a home and a crew haven, plus 28 for the four Sky Colosseum arenas). Detailed shapes are forged on the client as EditableMeshes (`forge.client.lua`), so a `meshSlot` proxy costs one server part.
+- **Static world part budget:** 4000; 3,395 used as of §59 (world harness 3,367 incl. a home and a crew haven, plus 28 for the four Sky Colosseum arenas). §59 folds decorative primitives into client-local dressing (`Dress.mark` / `Dress.fold`, `shared/WorldDress.lua`, `dress.client.lua`); mark new non-colliding decor the same way. Asserted ≤ 3,500 in verify-world / verify-duels. Detailed shapes are forged on the client as EditableMeshes (`forge.client.lua`), so a `meshSlot` proxy costs one server part.
 
 ## 4. How the work is organised
 
@@ -258,3 +258,12 @@ Colosseum team. Opt-in PvP duels with **no stakes**: no items, coins or XP move 
 - **Ladder:** seasonal Elo (provisional K, no decay, 56-day seasons with a reset). Pair cap 3 per hour, 20 s minimum, new accounts and low Combat duel friendly only. Throttled OrderedDataStore board; cosmetic titles and banner colours only. Menu › **Colosseum**.
 - Tests: `verify-duels.luau`. Needs Studio: the arena look and lighting, the HUD on phones, PvP balance feel, a nameplate title.
 - **§58 QC fix round (2026-12-02):** all findings fixed (H1 safe return with home / Hub fallback and a 5 s no-penalty window, M1 quits are the quitter's loss, M2 floor ceiling and airborne limit, M3 no free heal, M4 spawned throttled board writer, M5 Target panel, M6 normalized walk / weapon speeds, M7 season pair cap 6, Combat 40, 5 distinct opponents for a reward, M8 arenas cut to 7 parts per slot, L1-L9). **Static part budget:** world harness 3968 + Colosseum 28 = 3996 / 4000 (asserted in verify-duels); there is almost no headroom left, so the next static feature must free parts first. See contract §58 "QC fix round".
+
+## Update: §59 Part headroom and duel titles (2026-12-02)
+
+Engineering / art team (contract §59; not yet QC-reviewed or published).
+
+- **Static parts 3,996 → 3,395 / 4,000** (601 freed, no gameplay change): decorative, non-colliding primitives (tier cliff rocks, shore ledges, perch keels, lamp feet, tree crowns, outcrop third rocks, grove pine tiers, stall awnings / tops, flowers, pond stones, horizon spires, cave crags, storm clouds, inlays) fold into one `IsleDress` attribute per Model and `dress.client.lua` rebuilds them client-locally. Colliders, walkable surfaces, prompt / node / light / anchor hosts stay; owner hosts keep their mesh box (`ShapeOwnBox`). Tests: `verify-dressing.luau`, verify-mesh (owner meshes and the phone tour on the client view).
+- **Duel titles:** worn §58 titles show as a Skyforge chip above the Renown line on player heads (`titles.client.lua`, rules `shared/DuelTitles.lua`) and on Menu › Colosseum ladder rows; Menu › Settings › "Others' duel titles" hides everyone else's. Tests: `verify-titles.luau`.
+- Needs Studio: dressing pop-in / hiding, minimap canopy dots, phone readability of the chip and its stand-down near townsfolk and signs.
+- **§59 QC fix round (2026-12-02):** all findings fixed (M1 Builder Sans by family path, M2 chip fits the longest title, L1-L10: runtime additions fold, validate-before-destroy, box unions, paired builds, re-watch, incremental appends, terrain waits for dressing, story-ray check, prayer count, strict + length cap). See contract §59 "QC fix round".

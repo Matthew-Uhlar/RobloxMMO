@@ -76,6 +76,170 @@ local function ghost(p)
 	if not p.CanCollide then p.CanQuery=false end
 	return p
 end
+-------------------------------------------------------------------------------
+-- §59 Folded dressing. The static world shares a 4,000-part budget, so purely
+-- decorative primitives (non-colliding, no prompt / light / attachment / tag,
+-- never looked up by name, never in a gather-node model) are marked with
+-- Dress.mark() where they are built and folded once their area is built: each
+-- becomes one record of its parent Model's "IsleDress" attribute and the server
+-- part is destroyed. dress.client.lua (StarterPlayerScripts.IsleWorldDress)
+-- rebuilds them client-locally with shared/WorldDress.lua (the wire format and
+-- the decoder live there; this encoder must match it, verify-dressing.luau
+-- round-trips every record against an unfolded build). A ShapeOwnsModel host
+-- first records the slot box its siblings gave it (ShapeOwnBox / ShapeOwnOffset
+-- in its upright frame), so its forged mesh keeps its exact size and seat.
+-- Test hook: the harness global __IsleKeepDressing leaves every part in place.
+-------------------------------------------------------------------------------
+local Dress={ATTR="IsleDress",MARK="IsleDressPart",OWN_LIMIT=40,folded=0}
+Dress.ALLOWED={IsleDressPart=true,Shape=true,Tint=true,ShapeFit=true,ShapeScale=true,ShapeOwnsModel=true}
+Dress.SHORT={Shape="s",Tint="t",ShapeFit="f",ShapeScale="k",ShapeOwnsModel="o"}
+function Dress.mark(p)
+	p:SetAttribute(Dress.MARK,true)
+	return p
+end
+function Dress.num(x,places)
+	local s=string.format("%."..(places or 4).."f",x)
+	if string.find(s,".",1,true) then s=string.gsub(string.gsub(s,"0+$",""),"%.$","") end
+	if s=="-0" then s="0" end
+	return s
+end
+function Dress.hex(c)
+	local function b(v) return math.clamp(math.floor(v*255+.5),0,255) end
+	return string.format("%02X%02X%02X",b(c.R),b(c.G),b(c.B))
+end
+-- QC L2: why a marked part may not fold (nil = it may).
+function Dress.problem(p)
+	if not (p.ClassName=="Part" and p.Anchored and not p.CanCollide) then return "only anchored non-colliding Parts fold" end
+	if #p:GetChildren()~=0 then return "a folded part has no children" end
+	if p.Reflectance~=0 or string.find(p.Name,"[,;=|]") then return "unfoldable look or name" end
+	local okTags,tagged=pcall(function() return #Tags:GetTags(p)>0 end)
+	if okTags and tagged then return "a tagged part never folds" end
+	if not ({Block=true,Cylinder=true,Ball=true})[p.Shape.Name] then return "block, cylinder or ball only" end
+	for key in pairs(p:GetAttributes()) do
+		if not Dress.ALLOWED[key] then return "attribute "..key.." never folds" end
+	end
+	return nil
+end
+function Dress.record(p)
+	local shape=({Block="B",Cylinder="C",Ball="S"})[p.Shape.Name]
+	local flags=(if p.CastShadow then "" else "n")..(if p.CanQuery then "" else "q")
+	local rx,ry,rz=p.CFrame:ToEulerAnglesXYZ()
+	local pos,size=p.CFrame.Position,p.Size
+	local out={p.Name,shape,p.Material.Name,Dress.hex(p.Color),Dress.num(p.Transparency,3),if flags=="" then "-" else flags,
+		Dress.num(size.X),Dress.num(size.Y),Dress.num(size.Z),Dress.num(pos.X,3),Dress.num(pos.Y,3),Dress.num(pos.Z,3),
+		Dress.num(rx,5),Dress.num(ry,5),Dress.num(rz,5)}
+	local keys={}
+	for key in pairs(p:GetAttributes()) do
+		if Dress.SHORT[key] then table.insert(keys,key) end
+	end
+	table.sort(keys)
+	for _,key in ipairs(keys) do
+		local v=p:GetAttribute(key)
+		local text=if typeof(v)=="Color3" then Dress.hex(v) elseif type(v)=="boolean" then (if v then "1" else "0") elseif type(v)=="number" then Dress.num(v,4) else tostring(v)
+		table.insert(out,Dress.SHORT[key].."="..text)
+	end
+	return table.concat(out,",")
+end
+-- The slot box a ShapeOwnsModel host gets from its visible siblings (the
+-- forge's slotBox, mirrored): centre offset and size in the upright host frame.
+function Dress.ownBox(host,siblings)
+	local frame,size=host.CFrame,host.Size
+	if host.Shape==Enum.PartType.Cylinder then
+		frame=frame*CFrame.Angles(0,0,-math.pi/2)
+		size=V(size.Y,size.X,size.Z)
+	end
+	local lo,hi={-size.X/2,-size.Y/2,-size.Z/2},{size.X/2,size.Y/2,size.Z/2}
+	for _,other in ipairs(siblings) do
+		local rel=frame:ToObjectSpace(other.CFrame)
+		local h=other.Size/2
+		local r,u,l=rel.RightVector,rel.UpVector,rel.LookVector
+		local reach={math.abs(r.X)*h.X+math.abs(u.X)*h.Y+math.abs(l.X)*h.Z,math.abs(r.Y)*h.X+math.abs(u.Y)*h.Y+math.abs(l.Y)*h.Z,
+			math.abs(r.Z)*h.X+math.abs(u.Z)*h.Y+math.abs(l.Z)*h.Z}
+		local q={rel.Position.X,rel.Position.Y,rel.Position.Z}
+		for i=1,3 do lo[i]=math.min(lo[i],q[i]-reach[i]); hi[i]=math.max(hi[i],q[i]+reach[i]) end
+	end
+	return V((lo[1]+hi[1])/2,(lo[2]+hi[2])/2,(lo[3]+hi[3])/2),V(hi[1]-lo[1],hi[2]-lo[2],hi[3]-lo[3])
+end
+-- Fold every marked part under `root` (idempotent; records append).
+-- QC L2: every marked part of a Model is checked before any is destroyed; a
+-- Model with a part that may not fold keeps all of its parts. The static
+-- world build is strict (an error names the part); live home / crew paths
+-- (`lenient`) warn and skip that Model instead. QC L3: a host that already
+-- carries ShapeOwnBox (an earlier fold) keeps the union of its old box and
+-- the box of its current siblings. QC L10: an IsleDress value stays under
+-- Dress.MAX_CHARS characters.
+Dress.MAX_CHARS=50000 -- = AetherWorldDress.MAX_CHARS (asserted)
+function Dress.fold(root,lenient)
+	if not root then return 0 end
+	local byModel,order={},{}
+	for _,p in ipairs(root:GetDescendants()) do
+		if p:IsA("BasePart") and p:GetAttribute(Dress.MARK)==true then
+			local m=p.Parent
+			if not byModel[m] then byModel[m]={}; table.insert(order,m) end
+			table.insert(byModel[m],p)
+		end
+	end
+	if __IsleKeepDressing then
+		for _,m in ipairs(order) do for _,p in ipairs(byModel[m]) do p:SetAttribute(Dress.MARK,nil) end end
+		return 0
+	end
+	local n=0
+	for _,m in ipairs(order) do
+		local marked=byModel[m]
+		local children=m:GetChildren()
+		local hosts,problem={},nil
+		for _,c in ipairs(children) do
+			if c:IsA("BasePart") and c:GetAttribute("GatherNode")~=nil then problem="never fold inside a gather-node model" end
+			if c:IsA("BasePart") and c:GetAttribute("ShapeOwnsModel")==true and c:GetAttribute("ShapeBox")==nil then
+				-- The forge ignores ownership in a big Model; folding could change that.
+				if #children>Dress.OWN_LIMIT then problem=problem or "owner Model over the forge's OWN_LIMIT" else table.insert(hosts,c) end
+			end
+		end
+		if not m:IsA("Model") then problem=problem or "dressing folds into Models only" end
+		for _,p in ipairs(marked) do
+			local why=Dress.problem(p)
+			if why and not problem then problem=why.." ("..p:GetFullName()..")" end
+		end
+		local records={}
+		if not problem then
+			for _,p in ipairs(marked) do table.insert(records,Dress.record(p)) end
+			local existing=m:GetAttribute(Dress.ATTR)
+			local text=(if type(existing)=="string" and existing~="" then existing else "1")..";"..table.concat(records,";")
+			if #text>=Dress.MAX_CHARS then problem="IsleDress over "..Dress.MAX_CHARS.." characters ("..m:GetFullName()..")" else records.text=text end
+		end
+		if problem then
+			local strict=not lenient and not string.find(problem,"OWN_LIMIT",1,true)
+			assert(not strict,"§59: "..problem)
+			if lenient then warn("[§59 dressing] kept on the server: "..problem) end
+			for _,p in ipairs(marked) do p:SetAttribute(Dress.MARK,nil) end
+		else
+			for _,host in ipairs(hosts) do
+				local siblings={}
+				for _,c in ipairs(children) do
+					if c~=host and c:IsA("BasePart") and c:GetAttribute("Shape")==nil and c.Transparency<1 and c.Material~=Enum.Material.Neon then table.insert(siblings,c) end
+				end
+				local centre,size=Dress.ownBox(host,siblings)
+				local oldSize,oldCentre=host:GetAttribute("ShapeOwnBox"),host:GetAttribute("ShapeOwnOffset")
+				if typeof(oldSize)=="Vector3" then
+					oldCentre=if typeof(oldCentre)=="Vector3" then oldCentre else V()
+					local lo,hi=(centre-size/2):Min(oldCentre-oldSize/2),(centre+size/2):Max(oldCentre+oldSize/2)
+					centre,size=(lo+hi)/2,hi-lo
+				end
+				host:SetAttribute("ShapeOwnBox",size)
+				host:SetAttribute("ShapeOwnOffset",centre)
+			end
+			for _,p in ipairs(marked) do
+				p:SetAttribute(Dress.MARK,nil)
+				p:Destroy()
+				n+=1
+			end
+			m:SetAttribute(Dress.ATTR,records.text)
+		end
+	end
+	Dress.folded+=n
+	return n
+end
+if __IsleDressHarness then __IsleDressHarness(Dress) end -- verify-dressing.luau only
 local INTERACT_HOLD=.36 -- §42: nothing gathers by holding a prompt (the 1 s gather hold is retired)
 local function prompt(p, verb, item, action, id, owner)
 	assert(action~="gather","§42: gathering nodes are struck, never prompted (Node.gather)")
@@ -1001,7 +1165,7 @@ local function island(name,pos,r,opts)
 			if not angleNear(a,clear,0) then
 				local radial=V(math.cos(a),0,math.sin(a))
 				local w=6+hash(i,5)*6
-				part(m,"Shore ledge",V(w,1.2,w*.7),CFrame.new(pos+radial*(r+w*.18)-V(0,1.25,0))*CFrame.Angles(0,-a+hash(i,9),0),opts.ledge or lighten(stone,.15),ST,false)
+				Dress.mark(part(m,"Shore ledge",V(w,1.2,w*.7),CFrame.new(pos+radial*(r+w*.18)-V(0,1.25,0))*CFrame.Angles(0,-a+hash(i,9),0),opts.ledge or lighten(stone,.15),ST,false))
 			end
 		end
 		local stones=math.clamp(math.floor(r/9),3,12)
@@ -1040,7 +1204,7 @@ local function tier(parent,name,base,r,h,opts)
 			local rh=h*.7+hash(i,h)*h*.35
 			local size=V(4+hash(i,3)*4,rh,3)
 			local spot=base+radial*(r+.4)+V(0,(h-.8)-rh/2,0)
-			local slab=part(m,"Cliff rock",size,CFrame.new(spot)*CFrame.Angles(0,-a+math.pi/2,0)*CFrame.Angles(-.14,0,.06*(i%2*2-1)),i%2==0 and (opts.cliff or rock) or lighten(opts.cliff or rock,.12),ST,false)
+			local slab=Dress.mark(part(m,"Cliff rock",size,CFrame.new(spot)*CFrame.Angles(0,-a+math.pi/2,0)*CFrame.Angles(-.14,0,.06*(i%2*2-1)),i%2==0 and (opts.cliff or rock) or lighten(opts.cliff or rock,.12),ST,false))
 			if i%3==1 then meshSlot(slab,"CliffRock") end
 		end
 	end
@@ -1068,7 +1232,7 @@ local function pond(parent,c,r,opts)
 	for i=1,opts.stones or 5 do
 		local a=i*2*math.pi/(opts.stones or 5)+hash(i,r)
 		local s=1+hash(i,4)*1.2
-		local stone=part(m,"Pond stone",V(1.8*s,1*s,1.5*s),CFrame.new(c+V(math.cos(a)*(r+1),.3*s,math.sin(a)*(r+1)))*CFrame.Angles(0,a,.1),lighten(rock,.2),ST,false)
+		local stone=Dress.mark(part(m,"Pond stone",V(1.8*s,1*s,1.5*s),CFrame.new(c+V(math.cos(a)*(r+1),.3*s,math.sin(a)*(r+1)))*CFrame.Angles(0,a,.1),lighten(rock,.2),ST,false))
 		if i==1 then meshSlot(stone,"Rock") end
 	end
 	return m,water
@@ -1078,7 +1242,7 @@ local function outcrop(parent,c,s,seed)
 	seed=seed or 0
 	local main=part(m,"Outcrop rock",V(4.5,3.6,4)*s,CFrame.new(c+V(0,1.2*s,0))*CFrame.Angles(.1,seed,.15),rock,ST,true)
 	part(m,"Outcrop rock",V(3,2.4,2.8)*s,CFrame.new(c+V(2.6*s,.7*s,1.4*s))*CFrame.Angles(-.12,seed+1.3,.1),shale,ST,true)
-	part(m,"Outcrop rock",V(2.2,1.6,2)*s,CFrame.new(c+V(-2.2*s,.5*s,1.8*s))*CFrame.Angles(.2,seed+2.1,-.1),darken(rock,.15),ST,false)
+	Dress.mark(part(m,"Outcrop rock",V(2.2,1.6,2)*s,CFrame.new(c+V(-2.2*s,.5*s,1.8*s))*CFrame.Angles(.2,seed+2.1,-.1),darken(rock,.15),ST,false))
 	meshSlot(main,"RockOutcrop",nil,true)
 	return m
 end
@@ -1091,18 +1255,18 @@ local function decorTree(parent,c,s,kind,tint)
 	if kind=="Pine" then
 		shapeName="PineTree"
 		local col=tint or C("4E7A4A")
-		part(m,"Pine boughs",V(5.4,4.2,5.4)*s,CFrame.new(c+V(0,5.8*s,0))*CFrame.Angles(0,.4,0),darken(col,.1),LEAF,false)
-		part(m,"Pine crown",V(3.2,3.6,3.2)*s,CFrame.new(c+V(0,8.8*s,0))*CFrame.Angles(0,1.2,0),col,LEAF,false)
+		Dress.mark(part(m,"Pine boughs",V(5.4,4.2,5.4)*s,CFrame.new(c+V(0,5.8*s,0))*CFrame.Angles(0,.4,0),darken(col,.1),LEAF,false))
+		Dress.mark(part(m,"Pine crown",V(3.2,3.6,3.2)*s,CFrame.new(c+V(0,8.8*s,0))*CFrame.Angles(0,1.2,0),col,LEAF,false))
 	elseif kind=="Palm" then
 		shapeName="PalmTree"
 		trunk.CFrame=CFrame.new(c+V(.6*s,3*s,0))*CFrame.Angles(0,0,math.pi/2+.18)
-		disk(m,"Palm fronds",c+V(1.2*s,6.3*s,0),3.6*s,.5*s,tint or C("6FA05A"),LEAF,false)
+		Dress.mark(disk(m,"Palm fronds",c+V(1.2*s,6.3*s,0),3.6*s,.5*s,tint or C("6FA05A"),LEAF,false))
 	elseif kind=="Dead" then
 		shapeName="DeadTree"
 		trunk.Color=C("5B5048")
-		beam(m,"Bare bough",c+V(0,4.5*s,0),c+V(2.4*s,7*s,.6*s),.45*s,C("5B5048"),WO)
+		Dress.mark(beam(m,"Bare bough",c+V(0,4.5*s,0),c+V(2.4*s,7*s,.6*s),.45*s,C("5B5048"),WO))
 	else
-		ball(m,"Canopy",c+V(0,7.2*s,0),6.8*s,tint or CANOPY[math.floor(hash(c.X,c.Z)*#CANOPY)+1],LEAF)
+		Dress.mark(ball(m,"Canopy",c+V(0,7.2*s,0),6.8*s,tint or CANOPY[math.floor(hash(c.X,c.Z)*#CANOPY)+1],LEAF))
 	end
 	meshSlot(trunk,shapeName,tint,true,"Uniform")
 	return m
@@ -1113,11 +1277,11 @@ local function bush(parent,c,s,color)
 	return b
 end
 local function flowers(parent,c,r,color,lift)
-	return disk(parent,"Wildflowers",c+V(0,(lift or .07)-.03,0),r,.06,color or rose,Enum.Material.Fabric,false)
+	return Dress.mark(disk(parent,"Wildflowers",c+V(0,(lift or .07)-.03,0),r,.06,color or rose,Enum.Material.Fabric,false))
 end
 local function lamp(parent,pos)
 	local m=group("Lamp post",parent)
-	block(m,"Lamp foot",pos+V(0,.3,0),V(1.4,.6,1.4),ink,ST,false)
+	Dress.mark(block(m,"Lamp foot",pos+V(0,.3,0),V(1.4,.6,1.4),ink,ST,false))
 	local mast=block(m,"Bronze mast",pos+V(0,2.1,0),V(.25,3.7,.25),brass,MT,false)
 	meshSlot(mast,"Lamp",nil,true,"Uniform")
 	local lantern=sculpture(m,"Aether lantern",pos+V(0,4,0),"Lantern",0.7)
@@ -1189,13 +1353,13 @@ local function marketStall(parent,pos,toward,name,verb,action,item,accent,kicker
 	local m=group(name,parent)
 	local cf=facing(pos,toward)
 	for _, x in ipairs({-3.2,3.2}) do
-		for _, z in ipairs({-2,2}) do part(m,"Awning stay",V(.3,5.8,.3),at(cf,x,2.9,z),brass,MT,false) end
+		for _, z in ipairs({-2,2}) do Dress.mark(part(m,"Awning stay",V(.3,5.8,.3),at(cf,x,2.9,z),brass,MT,false)) end
 	end
 	for i=-2,2 do
-		part(m,"Striped canvas",V(1.5,.35,5.4),at(cf,i*1.5,5.7,0)*CFrame.Angles(.09,0,0),i%2==0 and accent or cream,Enum.Material.Fabric,false)
+		Dress.mark(part(m,"Striped canvas",V(1.5,.35,5.4),at(cf,i*1.5,5.7,0)*CFrame.Angles(.09,0,0),i%2==0 and accent or cream,Enum.Material.Fabric,false))
 	end
 	local counter=part(m,"Counter",V(6.5,2.8,2),at(cf,0,1.4,0),navy,WO,true)
-	part(m,"Counter top",V(7,.25,2.5),at(cf,0,2.92,0),brass,WO,false)
+	Dress.mark(part(m,"Counter top",V(7,.25,2.5),at(cf,0,2.92,0),brass,WO,false))
 	meshSlot(counter,"MarketStall",accent,true)
 	-- Shop sign (§28) floating over the awning's front edge, clear above the
 	-- canvas (QC M4: the camera-facing quad never dips into the awning).
@@ -1394,7 +1558,7 @@ disk(plaza,"Compass court",V(0,.02,0),23.5,.26,navy,ST,true)
 for i=1,8 do
 	local a=i*math.pi/4
 	local d=V(math.cos(a),0,math.sin(a))
-	beam(plaza,"Compass inlay",d*5+V(0,.2,0),d*(i%2==0 and 21 or 14)+V(0,.2,0),.3,brass,MT)
+	Dress.mark(beam(plaza,"Compass inlay",d*5+V(0,.2,0),d*(i%2==0 and 21 or 14)+V(0,.2,0),.3,brass,MT))
 end
 local monument=group("Compass Monument",plaza)
 disk(monument,"Monument plinth",V(0,1.2,0),4.2,2.4,C("8F97A3"),ST,true)
@@ -1667,8 +1831,8 @@ for i=1,8 do
 	local a=i*math.pi/4+.3
 	local pos=V(math.cos(a)*760,-30+(i%3)*24,math.sin(a)*700)
 	local landmark=group("Drifting spire")
-	gem(landmark,"Distant basalt",pos,V(22+i%3*6,58,26),rock,a)
-	gem(landmark,"Distant shard",pos+V(8,18,4),V(10,44,10),teal,a+.7)
+	Dress.mark(gem(landmark,"Distant basalt",pos,V(22+i%3*6,58,26),rock,a))
+	Dress.mark(gem(landmark,"Distant shard",pos+V(8,18,4),V(10,44,10),teal,a+.7))
 end
 
 local slots,homes={},{}
@@ -2030,6 +2194,7 @@ local function settle(player)
 		home.level=now
 		HomeKit.shell(home,now)
 		HomeKit.edge(home,now,player.UserId)
+		Dress.fold(m,true) -- §59: the rebuilt edge's dressing
 		m:SetAttribute("HomesteadLevel",now)
 		refreshSurvey()
 		if home.refreshPlacements then home.refreshPlacements() end
@@ -2195,6 +2360,7 @@ local function settle(player)
 			block(addition,"Lookout bench",center+V(0,.9,48),V(5,.4,1.7),navy,WO,true)
 			block(addition,"Bench back",center+V(0,1.6,48.9),V(5,1.8,.3),brass,WO,false)
 		end
+		Dress.fold(addition,true) -- §59 QC L1: a later addition's lamp feet fold too
 	end
 	for _,choice in ipairs(additions) do
 		local plan=hidden(m,choice.key.." plans",plans.Position+choice.offset+V(0,1,0))
@@ -2207,6 +2373,7 @@ local function settle(player)
 	if homeTerrace.attach then homeTerrace.attach(player,homes[player]) end
 	if homePlacement.attach then homePlacement.attach(player,homes[player]) end
 	if homeTerrace.garden then homeTerrace.garden(player,homes[player]) end -- Verdant Garden islet (Garden section)
+	Dress.fold(m,true) -- §59 (placements are never marked: their part counts are the §27 budget)
 end
 Players.PlayerAdded:Connect(settle)
 Players.PlayerRemoving:Connect(function(player)
@@ -2276,6 +2443,7 @@ local function makeShared(groupKey,groupId,isPreview)
 	supply("Ore",V(0,1,-14*K),shale)
 	supply("Herb",V(12*K,1,-5*K),teal)
 	for _,offset in ipairs({V(-6,0,12),V(6,0,12)}) do lamp(model,center+offset*K) end
+	Dress.fold(model,true) -- §59
 	return home
 end
 local function sharedDecorate(home,player)
@@ -2321,6 +2489,7 @@ local function sharedDecorate(home,player)
 		block(post,"Shared worker roof",center+V(side*20*K,3.4,-14*K),V(5,.6,5),shale,WO,true)
 		lamp(post,center+V(side*20*K,0,-11*K))
 	end
+	Dress.fold(home.model,true) -- §59: lamps of new additions
 end
 local function detachShared(player)
 	local old=sharedPlayers[player]
@@ -2435,14 +2604,15 @@ local function oreNode(parent,pos,id,region,scale)
 end
 
 -- Trees: one silhouette per log tier. The prompt sits on the root collar.
-local function pagodaPine(parent,pos,color,scale,name)
+local function pagodaPine(parent,pos,color,scale,name,decor)
 	local m=group(name or "Towering windpine",parent)
 	local s=scale or 1
 	local trunk=disk(m,"Pine trunk",pos+V(0,10*s,0),.9*s,20*s,darken(timber,.25),WO,true)
 	meshSlot(trunk,"WindpineTree",color,true,"Uniform")
 	local tiers={{9,2.2,8},{7.4,2,11.5},{5.6,1.8,14.8},{3.6,1.6,17.8},{1.6,2,20.2}}
 	for i,t in ipairs(tiers) do
-		part(m,"Needle tier",V(t[1],t[2],t[1])*s,CFrame.new(pos+V(0,t[3]*s,0))*CFrame.Angles(0,i%2*math.pi/4,0),i%2==0 and lighten(color,.12) or darken(color,.15),LEAF,false)
+		local needles=part(m,"Needle tier",V(t[1],t[2],t[1])*s,CFrame.new(pos+V(0,t[3]*s,0))*CFrame.Angles(0,i%2*math.pi/4,0),i%2==0 and lighten(color,.12) or darken(color,.15),LEAF,false)
+		if decor then Dress.mark(needles) end -- §59: decorative pines only (a log tree's tiers are its node visuals)
 	end
 	return m,trunk
 end
@@ -2814,7 +2984,7 @@ disk(terrace,"Guild seal",GT+V(0,.2,0),3,.3,brass,MT,false)
 for i=1,6 do
 	local a=i*math.pi/3
 	local d=V(math.cos(a),0,math.sin(a))
-	beam(terrace,"Seal inlay",GT+d*4+V(0,.2,0),GT+d*18+V(0,.2,0),.3,brass,MT)
+	Dress.mark(beam(terrace,"Seal inlay",GT+d*4+V(0,.2,0),GT+d*18+V(0,.2,0),.3,brass,MT))
 end
 sign(terrace,GT+V(12,0,-62),"Guild Terrace","COMPASS QUAY   /   GUILDS + SKYWAY",brass,0,11)
 for i,deg in ipairs({230,205,180,155}) do
@@ -2961,7 +3131,7 @@ do
 local grovewild=regionIsle("Windpine","Windpine Grove",WP,WP_R,{top=C("5F8A57"),stone=C("3F4B44"),stratum=C("5E6B5C"),vein=C("9BD18B")})
 for _,deg in ipairs({150,200,228,270,335,20}) do
 	local a=math.rad(deg)
-	pagodaPine(grovewild,WP+V(math.cos(a)*66,0,math.sin(a)*66),C("4E7A4A"),1.7+(deg%3)*.15)
+	pagodaPine(grovewild,WP+V(math.cos(a)*66,0,math.sin(a)*66),C("4E7A4A"),1.7+(deg%3)*.15,nil,true)
 end
 treeNode(grovewild,WP+V(0,0,-12),"AetherheartLog","Windpine")
 treeNode(grovewild,WP+V(-46,0,-28),"WindpineLog","Windpine")
@@ -3025,11 +3195,11 @@ disk(cave,"Cavern roof",GH+V(0,CAVE_H+1.6,0),CAVE_R+2.4,3.2,C("2B2F3D"),ST,true)
 for i=1,8 do
 	local a=i*.8
 	local p=GH+V(math.cos(a)*(12+i*4.5),CAVE_H+5+i%3*2.5,math.sin(a)*(12+i*4.5))
-	part(cave,"Roof crag",V(8+i%3*2,10+i%4*3,8),CFrame.new(p)*CFrame.Angles(.25*(i%2*2-1),a,.2),i%2==0 and C("2F3342") or C("424659"),ST,false)
+	Dress.mark(part(cave,"Roof crag",V(8+i%3*2,10+i%4*3,8),CFrame.new(p)*CFrame.Angles(.25*(i%2*2-1),a,.2),i%2==0 and C("2F3342") or C("424659"),ST,false))
 end
 for i=1,6 do
 	local a=i*1.05+.5
-	local s=part(cave,"Stalactite",V(1.8,7,1.8),CFrame.new(GH+V(math.cos(a)*28,CAVE_H-3.5,math.sin(a)*28)),C("424659"),ST,false)
+	local s=Dress.mark(part(cave,"Stalactite",V(1.8,7,1.8),CFrame.new(GH+V(math.cos(a)*28,CAVE_H-3.5,math.sin(a)*28)),C("424659"),ST,false))
 	if i%3==0 then
 		ball(cave,"Stalactite glow",GH+V(math.cos(a)*28,CAVE_H-7.3,math.sin(a)*28),1,void,NE)
 		meshSlot(s,"Stalactite")
@@ -3173,7 +3343,7 @@ end
 -- transparent spheres popped in sort order).
 for i=1,6 do
 	local a=i*2*math.pi/6
-	local cloud=ball(tempest,"Storm cloud",TS+V(math.cos(a)*52,48+(i%3)*6,math.sin(a)*52),24+(i%3)*4,C("596274"),SM)
+	local cloud=Dress.mark(ball(tempest,"Storm cloud",TS+V(math.cos(a)*52,48+(i%3)*6,math.sin(a)*52),24+(i%3)*4,C("596274"),SM))
 	cloud.Transparency,cloud.CastShadow=.2,false
 end
 oreNode(tempest,TS+V(-52,0,-8),"StarmetalOre","Tempest")
@@ -4048,7 +4218,7 @@ local function buildSkillContent()
 	local function perch(m,top,style,k)
 		local p=disk(m,"Agility perch",top-V(0,.6,0),PERCH_R,1.2,style.perch,style.mat,true)
 		meshSlot(p,"AgilityPerch",style.perch)
-		local keel=part(m,"Perch keel",V(5.4,6,5),CFrame.new(top-V(0,4.4,0))*CFrame.Angles(.12,k*1.7,.1),style.rock,ST,false)
+		local keel=Dress.mark(part(m,"Perch keel",V(5.4,6,5),CFrame.new(top-V(0,4.4,0))*CFrame.Angles(.12,k*1.7,.1),style.rock,ST,false))
 		meshSlot(keel,"CliffRock")
 		for i=0,3 do
 			local d=V(math.cos(i*HALF),0,math.sin(i*HALF))
@@ -4595,12 +4765,12 @@ do
 	local function stall(m,cf,tint)
 		local counter=part(m,"Counter",V(6.5,2.8,2),at(cf,0,1.4,0),navy,WO,true)
 		meshSlot(counter,"MarketStall",tint,true)
-		part(m,"Counter top",V(7,.25,2.5),at(cf,0,2.92,0),brass,WO,false)
-		for _,x in ipairs({-3.2,3.2}) do part(m,"Awning post",V(.3,5.8,.3),at(cf,x,2.9,-1.6),brass,MT,false) end
-		part(m,"Awning",V(7.2,.35,4.4),at(cf,0,5.8,-.4)*CFrame.Angles(.12,0,0),tint,Enum.Material.Fabric,false)
-		part(m,"Wares",V(4.6,.6,1.2),at(cf,0,3.35,.2),lighten(tint,.3),SM,false)
+		Dress.mark(part(m,"Counter top",V(7,.25,2.5),at(cf,0,2.92,0),brass,WO,false))
+		for _,x in ipairs({-3.2,3.2}) do Dress.mark(part(m,"Awning post",V(.3,5.8,.3),at(cf,x,2.9,-1.6),brass,MT,false)) end
+		Dress.mark(part(m,"Awning",V(7.2,.35,4.4),at(cf,0,5.8,-.4)*CFrame.Angles(.12,0,0),tint,Enum.Material.Fabric,false))
+		Dress.mark(part(m,"Wares",V(4.6,.6,1.2),at(cf,0,3.35,.2),lighten(tint,.3),SM,false))
 		part(m,"Guard coat",V(1.3,2.6,.9),at(cf,4.6,1.3,-1.4),C("3B4A5C"),Enum.Material.Fabric,true)
-		ball(m,"Guard head",at(cf,4.6,3.1,-1.4).Position,1.05,C("E8C9A6"),SM)
+		Dress.mark(ball(m,"Guard head",at(cf,4.6,3.1,-1.4).Position,1.05,C("E8C9A6"),SM))
 		return counter
 	end
 	local function figure(m,cf,tint)
@@ -6691,3 +6861,6 @@ end
 -- <<< END Skysailing <<<
 -- §28 QC M4: static signs step clear of walls once the world is built.
 Signs.settle(islandsFolder)
+-- §59: fold the static world's dressing (after the sign settle, which reads awnings and stalls).
+Dress.fold(world)
+Dress.fold(islandsFolder)

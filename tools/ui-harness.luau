@@ -513,6 +513,7 @@ function H.runAtlas(size, options)
 	module("AetherArt", Catalog)
 	module("AetherData", Data)
 	if options.lighting then module("AetherLighting", options.lighting) end -- §35 Settings › Graphics quality reads L.Tiers
+	module("AetherDuelTitles", luau.load(fs.readFile("shared/DuelTitles.lua"))()) -- §59 ladder titles (pure)
 	local action = new("RemoteFunction", { Name = "IsleAction" })
 	action.OnInvoke = function(verb, item)
 		table.insert(sent, { verb, item })
@@ -563,7 +564,7 @@ function H.runAtlas(size, options)
 	local atlas = gui:FindFirstChild("Atlas")
 	return {
 		gui = gui, atlas = atlas, scroll = atlas:FindFirstChildOfClass("ScrollingFrame"), tabs = atlas:FindFirstChild("Tabs"),
-		sent = sent, warnings = warnings, player = player, playerGui = playerGui, update = update, replicated = replicated,
+		sent = sent, warnings = warnings, player = player, playerGui = playerGui, update = update, replicated = replicated, players = players,
 		setSnapshot = function(value) current = value end,
 		delays = delays,
 		-- Runs (and clears) every recorded task.delay callback of at most `upTo` seconds.

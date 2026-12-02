@@ -808,7 +808,11 @@ do
 	roblox.implementProperty("ProximityPrompt", "Triggered", function() return sig() end)
 	local players = {PlayerAdded = sig(), PlayerRemoving = sig(), GetPlayers = function() return {} end}
 	local dataModule = {Name = "AetherData"}
-	local function buildWorld()
+	-- §59: the tour sees what a client sees: folded dressing rebuilt locally
+	-- (shared/WorldDress.lua, ReplicatedStorage.AetherWorldDress), so the local
+	-- Perch keels / Cliff rocks with their own Shape are forged and checked too.
+	local Dress = luau.load(fs.readFile("shared/WorldDress.lua"), {environment = {Instance = Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = Color3, Enum = roblox.Enum}, injectGlobals = true})()
+	local function buildWorld(keepDressing)
 		local wsp = Instance.new("Workspace")
 		local env = {
 			game = {GetService = function(_, name)
@@ -824,8 +828,12 @@ do
 			NumberSequence = roblox.NumberSequence, ColorSequence = roblox.ColorSequence,
 			task = {spawn = function() end, wait = function() end, defer = function() end, delay = function() end},
 			require = function() return Data end,
+			__IsleKeepDressing = keepDressing == true or nil,
 		}
 		luau.load(fs.readFile("world.server.lua"):gsub("plans%.Position", "plans.CFrame.Position"), {environment = env, injectGlobals = true})()
+		for _, m in wsp:GetDescendants() do
+			if m:IsA("Model") and m:GetAttribute(Dress.ATTR) ~= nil then Dress.build(m, Dress.decode(m:GetAttribute(Dress.ATTR))) end
+		end
 		return wsp
 	end
 	-- Tour: Compass Quay first, then every static region island (IslandCenter of each Islands model).
@@ -892,6 +900,49 @@ do
 		return run
 	end
 	local desk, phone = tour("desktop"), tour("phone")
+	-- §59: every ShapeOwnsModel host whose decorative siblings were folded
+	-- forges the same mesh (size and frame) as with every sibling on the server.
+	do
+		local function hostsOf(wsp)
+			local list = {}
+			for _, p in wsp:GetDescendants() do
+				if p:IsA("BasePart") and p:GetAttribute("ShapeOwnsModel") == true and p:GetAttribute("IsleDressLocal") == nil then
+					local c = p.CFrame.Position
+					list[p:GetFullName() .. string.format("|%.2f,%.2f,%.2f", c.X, c.Y, c.Z)] = p
+				end
+			end
+			return list
+		end
+		local function forgeAll(keep)
+			local wsp = buildWorld(keep)
+			local run = loadForge(function(root)
+				for _, child in wsp:GetChildren() do if child:IsA("Folder") then child.Parent = root end end
+			end)
+			local keepAlive = run.root:GetDescendants()
+			-- describe() reads live siblings: drop the clones the initial step placed
+			-- (a clone is never a sibling when the forge lays a host out).
+			for _, d in keepAlive do if d:IsA("MeshPart") and d:GetAttribute("ShapeOf") ~= nil then d.Parent = nil end end
+			return run, hostsOf(run.root), keepAlive
+		end
+		local a, ha, ka = forgeAll(false)
+		local b, hb, kb = forgeAll(true)
+		local compared, owners = 0, 0
+		for k, p in ha do
+			if p:GetAttribute("ShapeOwnBox") ~= nil then
+				owners += 1
+				local q = hb[k]
+				check(q ~= nil, "unfolded twin of " .. k)
+				local da, db = a.forge.describe(p), b.forge.describe(q)
+				if da and db then
+					compared += 1
+					check(nearV(da.size, db.size, 2e-3) and nearV(da.cframe.Position, db.cframe.Position, 2e-3) and nearV(da.cframe.UpVector, db.cframe.UpVector, 1e-4),
+						"§59 folded owner forges the same mesh: " .. p:GetFullName())
+				end
+			end
+		end
+		check(owners >= 150 and compared == owners, "§59 owner meshes compared (" .. compared .. " of " .. owners .. ")")
+		local _ = {ka, kb}
+	end
 	-- §40 building kit: every building and interior host maps its mesh 1:1 onto
 	-- its declared ShapeBox (fit box = mesh bounds), standing on the host's
 	-- ground; houses forge nearer on phones and interiors only up close.

@@ -10395,6 +10395,27 @@ function Pages.duelResolve()
 		if got and current=="Menu" and sectionOf and sectionOf.Menu=="Colosseum" then render() end
 	end)
 end
+-- §59: a ladder row's worn title (players in this server: their DuelTitle
+-- attribute), drawn by the shared AetherDuelTitles rules (others' titles
+-- hidden when Settings › "Others' duel titles" is off).
+function Pages.duelTitles()
+	if Pages.duelTitleRules==nil then
+		local object=ReplicatedStorage:FindFirstChild("AetherDuelTitles")
+		local ok,rules=false,nil
+		if object then ok,rules=pcall(require,object) end
+		Pages.duelTitleRules=ok and type(rules)=="table" and rules or false
+	end
+	return Pages.duelTitleRules or nil
+end
+function Pages.duelTitleText(uid)
+	local DT=Pages.duelTitles()
+	if not DT then return "" end
+	local okHere,who=pcall(function() return Players:GetPlayerByUserId(num(uid,0)) end)
+	if not okHere or not who then return "" end
+	local spec=DT.spec(Data and Data.Duel,who:GetAttribute(DT.ATTR_TITLE))
+	if not spec or not DT.visible(who==player,player:GetAttribute(DT.SETTING)) then return "" end
+	return "  ·  "..DT.richText(spec)
+end
 function Pages.drawColosseum()
 	local d=tbl(state.duel)
 	local DU=Data and Data.Duel
@@ -10449,7 +10470,7 @@ function Pages.drawColosseum()
 	local rows={}
 	for _,r in ipairs(tbl(board and board.rows)) do
 		if type(r)=="table" and #rows<(DU and DU.BOARD.SIZE or 50) then
-			table.insert(rows,"#"..fmt(num(r.rank,0)).."  "..escape(Pages.duelName(r.uid)).."  ·  "..fmt(num(r.rating,0)))
+			table.insert(rows,"#"..fmt(num(r.rank,0)).."  "..escape(Pages.duelName(r.uid)).."  ·  "..fmt(num(r.rating,0))..Pages.duelTitleText(r.uid))
 		end
 	end
 	Pages.duelResolve()
@@ -10485,6 +10506,7 @@ local SETTINGS={
 	{attr="IsleSettingFlashing",title="Flashing effects",detail="Lightning flashes and bolts during storms. Always off while Reduced motion is on.",default=true}, -- §50 QC L6
 	{attr="IsleSettingTrades",title="Trade requests",detail="Let nearby players ask you to trade (/trade <name> or right-click a player). Both players must turn this on.",default=false}, -- §57
 	{attr="IsleSettingDuels",title="Duel challenges",detail="Let nearby players challenge you to a Sky Colosseum duel (/duel <name> or right-click a player). No stakes: nothing is ever won or lost but ladder points. Both players must turn this on.",default=false}, -- §58
+	{attr="IsleSettingDuelTitles",title="Others' duel titles",detail="Show other players' earned Sky Colosseum titles on their nameplates and in the Colosseum ladder. Your own title always shows.",default=true}, -- §59
 }
 -- The live value of a setting (the HUD's Pin button and closing the satchel
 -- change IsleSettingPinSatchel too, so a toggle never acts on a stale card).

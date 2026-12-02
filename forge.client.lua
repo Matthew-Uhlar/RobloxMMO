@@ -22,6 +22,9 @@
 --                           instead of the host's own; the host (a post, pole or plinth) stays
 --                           the visible fallback and is hidden locally once the mesh exists
 --   ShapeBoxOffset (Vector3) centre of the declared box in the host's local frame (default 0)
+--   ShapeOwnBox / ShapeOwnOffset (Vector3) §59: a ShapeOwnsModel host's precomputed slot box
+--                           (size / centre in its upright frame), written by world.server.lua
+--                           when it folds decorative siblings into client-local dressing
 -- Resource slots (CropBed, OreVein) whose host is a gather node (GatherNode, §42) use
 -- the catalog's shape for that resource (Catalog.resourceShape), so each crop patch
 -- and ore node shows its own crop or ore. Shapes with an `along` axis (ropes, lines)
@@ -818,6 +821,15 @@ local function slotBox(part, siblings)
 		local offset = part:GetAttribute("ShapeBoxOffset")
 		return part.CFrame * CFrame.new(if typeof(offset) == "Vector3" then offset else Vector3.new()), declared
 	end
+	-- §59: a ShapeOwnsModel host whose decorative siblings were folded into
+	-- client-local dressing carries the slot box they gave it (ShapeOwnBox /
+	-- ShapeOwnOffset, in this upright frame), so the mesh never depends on
+	-- whether dress.client.lua has rebuilt them yet.
+	local own = part:GetAttribute("ShapeOwnBox")
+	if part:GetAttribute("ShapeOwnsModel") == true and typeof(own) == "Vector3" and own.X > 0 and own.Y > 0 and own.Z > 0 then
+		local offset = part:GetAttribute("ShapeOwnOffset")
+		return frame * CFrame.new(if typeof(offset) == "Vector3" then offset else Vector3.new()), own
+	end
 	if not siblings or #siblings == 0 then return frame, size end
 	local lo, hi = -size / 2, size / 2
 	for _, other in ipairs(siblings) do
@@ -1101,7 +1113,7 @@ local function consider(part)
 	pcall(function()
 		part.AttributeChanged:Connect(function(name)
 			if name ~= "Shape" and name ~= "ShapeScale" and name ~= "ShapeFit" and name ~= "Tint" and name ~= "ShapeOwnsModel"
-				and name ~= "ShapeBox" and name ~= "ShapeBoxOffset" then return end
+				and name ~= "ShapeBox" and name ~= "ShapeBoxOffset" and name ~= "ShapeOwnBox" and name ~= "ShapeOwnOffset" then return end
 			release(part)
 			final[part], backoff[part], rangeCache[part] = nil, nil, nil
 			if type(part:GetAttribute("Shape")) ~= "string" then registry[part] = nil end
