@@ -1334,6 +1334,11 @@ local function createLogic(env)
 		local dist = (pos - vpos).Magnitude - C.PVP_RADIUS
 		local result = {pvp = true, victim = victim, style = style, from = pos, crit = false}
 		local raw = 0
+		-- §58 QC M6 / L3: a normalized duel uses the template's weapon speed and reach
+		-- (Data.Duel.NORMAL_WEAPON) and spends no arrows or glyphs (the server
+		-- recomputes the raw hit from the template anyway).
+		local norm = check.normalized == true
+		local NW = Data.Duel and Data.Duel.NORMAL_WEAPON or {}
 		if style == "melee" then
 			if loadout.style ~= "melee" then return nil, "style" end
 			if dist > C.ATTACK_RANGE then return nil, "range" end
@@ -1344,16 +1349,21 @@ local function createLogic(env)
 			if onCooldown(player) then return nil, "cooldown" end
 			local bow = loadout.style == "ranged" and Data.Items[loadout.weapon]
 			if not bow or type(bow.ranged) ~= "table" then return nil, "weapon" end
-			if dist > math.min(maxRange, bow.ranged.range or maxRange) then return nil, "range" end
+			local NR = NW.ranged or {}
+			if dist > math.min(maxRange, (if norm then NR.range else nil) or bow.ranged.range or maxRange) then return nil, "range" end
 			local arrow = loadout.ammo and Data.Items[loadout.ammo]
-			if not arrow or type(arrow.ammo) ~= "table" or (tonumber(loadout.ammoCount) or 0) < 1 then return nil, "ammo" end
-			if arrow.ammo.tier > (bow.ranged.maxAmmoTier or 0) then return nil, "ammoTier" end
-			local paid = env.bridge("consume", player, {items = {[loadout.ammo] = 1}})
-			if type(paid) ~= "table" or paid.ok ~= true then loadout.ammoCount = 0 return nil, "ammo" end
-			local left = type(paid.remaining) == "table" and tonumber(paid.remaining[loadout.ammo])
-			loadout.ammoCount = left or math.max(0, loadout.ammoCount - 1)
-			result.ammoLeft, result.color = loadout.ammoCount, arrow.color
-			scheduleNext(player, Progression.weaponCooldown(bow.ranged.speed, stats.attackSpeed))
+			if norm then
+				result.color = arrow and arrow.color or nil
+			else
+				if not arrow or type(arrow.ammo) ~= "table" or (tonumber(loadout.ammoCount) or 0) < 1 then return nil, "ammo" end
+				if arrow.ammo.tier > (bow.ranged.maxAmmoTier or 0) then return nil, "ammoTier" end
+				local paid = env.bridge("consume", player, {items = {[loadout.ammo] = 1}})
+				if type(paid) ~= "table" or paid.ok ~= true then loadout.ammoCount = 0 return nil, "ammo" end
+				local left = type(paid.remaining) == "table" and tonumber(paid.remaining[loadout.ammo])
+				loadout.ammoCount = left or math.max(0, loadout.ammoCount - 1)
+				result.ammoLeft, result.color = loadout.ammoCount, arrow.color
+			end
+			scheduleNext(player, Progression.weaponCooldown((if norm then NR.speed else nil) or bow.ranged.speed, stats.attackSpeed))
 			local level = loadout.levels and loadout.levels.Ranged or 1
 			local chance = Progression.hitChance(stats.rangedAccuracy, level, tonumber(check.level) or 1, tonumber(check.defense) or 0)
 			if env.rng() < chance then raw, result.crit = Progression.rangedDamage(stats, bow, arrow, level, env.rng) end
@@ -1364,7 +1374,8 @@ local function createLogic(env)
 			if spell.kind ~= "damage" then return nil, "pvp" end
 			local allowed, why = Progression.spellAllowed(loadout, spell)
 			if not allowed then return nil, why end
-			if dist > math.min(maxRange, spell.range or maxRange) then return nil, "range" end
+			local NM = NW.magic or {}
+			if dist > math.min(maxRange, (if norm then NM.range else nil) or spell.range or maxRange) then return nil, "range" end
 			if onCooldown(player) then return nil, "cooldown" end
 			local now = env.now()
 			local ready = spellReady[player] and spellReady[player][spell.id]
@@ -1373,7 +1384,7 @@ local function createLogic(env)
 			local m = L.manaOf(player, stats)
 			local manaCost = L.spellManaCost(spell, 0) -- no mastery thrift in PvP
 			if m.current < manaCost then return nil, "mana" end
-			local costs = Progression.glyphCost(spell, weapon)
+			local costs = if norm then {} else Progression.glyphCost(spell, weapon)
 			local supplies = type(loadout.supplies) == "table" and loadout.supplies or {}
 			local RB = Data.Runebinding
 			if RB and RB.payPlan and next(costs) then costs = RB.payPlan(costs, supplies) or costs end
@@ -1392,7 +1403,7 @@ local function createLogic(env)
 				end
 			end
 			m.current -= manaCost
-			scheduleNext(player, Progression.weaponCooldown(weapon and weapon.magic and weapon.magic.speed or 1.2, stats.attackSpeed))
+			scheduleNext(player, Progression.weaponCooldown((if norm then NM.speed else nil) or (weapon and weapon.magic and weapon.magic.speed) or 1.2, stats.attackSpeed))
 			if spell.cooldown then
 				spellReady[player] = spellReady[player] or {}
 				spellReady[player][spell.id] = now + spell.cooldown

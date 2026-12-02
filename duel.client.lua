@@ -198,10 +198,14 @@ end
 local function render()
 	local d = S.duel
 	if not d then return end
-	local incoming = tbl(d.incoming)[1]
+	-- QC L9: challenges queue: the soonest-expiring first, with a count of the rest.
+	local list = tbl(d.incoming)
+	table.sort(list, function(x, y) return num(x.expiresIn, 0) < num(y.expiresIn, 0) end)
+	local incoming = list[1]
 	if incoming and not d.setup and not d.fight then
 		cardFrom = incoming.uid
 		cardText.Text = tostring(incoming.name) .. " challenges you to a duel. No stakes (" .. remaining(incoming.expiresIn) .. "s)."
+			.. (if #list > 1 then "  +" .. (#list - 1) .. " more" else "")
 		card.Visible = remaining(incoming.expiresIn) > 0
 	else
 		cardFrom = nil
@@ -239,15 +243,18 @@ end)
 local function findPlayer(text)
 	text = string.lower(tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):gsub("^@", ""))
 	if text == "" then return nil end
-	local exact, partial
+	-- QC L9: an exact account name wins, then an exact display name, then a
+	-- prefix only when exactly one player matches (never a guess between two).
+	local byName, byDisplay, prefix, prefixes = nil, nil, nil, 0
 	for _, other in ipairs(Players:GetPlayers()) do
 		if other ~= player then
 			local n, d = string.lower(other.Name), string.lower(other.DisplayName)
-			if n == text or d == text then exact = other end
-			if not partial and (string.sub(n, 1, #text) == text or string.sub(d, 1, #text) == text) then partial = other end
+			if n == text then byName = other end
+			if d == text and not byDisplay then byDisplay = other end
+			if string.sub(n, 1, #text) == text or string.sub(d, 1, #text) == text then prefix = other; prefixes += 1 end
 		end
 	end
-	return exact or partial
+	return byName or byDisplay or (if prefixes == 1 then prefix else nil)
 end
 local function ask(target)
 	if not target or target == player then return end
@@ -318,7 +325,14 @@ Input.TouchLongPress:Connect(function(positions, state, processed)
 	local inset = game:GetService("GuiService"):GetGuiInset()
 	offerMenu(Vector2.new(positions[1].X, positions[1].Y + inset.Y))
 end)
-local camera = workspace.CurrentCamera
-if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale) end
-rescale()
+-- QC L9: follow camera replacements, not just the first camera's viewport.
+local cameraConn = nil
+local function watchCamera()
+	if cameraConn then cameraConn:Disconnect(); cameraConn = nil end
+	local camera = workspace.CurrentCamera
+	if camera then cameraConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale) end
+	rescale()
+end
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+watchCamera()
 send("snapshot", nil)

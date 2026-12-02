@@ -140,9 +140,34 @@ do -- seasons, the record, rewards
 	eq(DU.seasonAt(DU.SEASON_EPOCH + DU.SEASON_DAYS * 86400), 2, "season 2")
 	eq(DU.seasonEnds(1), DU.SEASON_EPOCH + DU.SEASON_DAYS * 86400, "season end")
 	eq(DU.boardName(3), "IsleColosseum_S3", "board per season")
-	eq(DU.tierFor(2000, DU.REWARD_MIN_GAMES - 1), nil, "too few games: no reward")
-	eq(DU.tierFor(1650, DU.REWARD_MIN_GAMES).id, "Gilded", "tier by rating")
-	eq(DU.tierFor(900, 9).id, "Initiate", "everyone who plays earns the initiate title")
+	eq(DU.tierFor(2000, DU.REWARD_MIN_GAMES - 1, 9), nil, "too few games: no reward")
+	eq(DU.tierFor(1650, DU.REWARD_MIN_GAMES, DU.REWARD_MIN_OPPONENTS).id, "Gilded", "tier by rating")
+	eq(DU.tierFor(900, 9, 5).id, "Initiate", "everyone who plays enough opponents earns the initiate title")
+	-- QC M7 (lead): a reward needs DU.REWARD_MIN_OPPONENTS distinct opponents.
+	eq(DU.tierFor(1900, 40, DU.REWARD_MIN_OPPONENTS - 1), nil, "too few distinct opponents: no reward")
+	eq(DU.tierFor(1900, 40, {["1"] = 9, ["2"] = 9, ["3"] = 9, ["4"] = 9, ["5"] = 1}).id, "Storm", "opponents counted from the vs table")
+	ok(DU.REWARD_MIN_OPPONENTS >= 5 and DU.SEASON_PAIR_CAP <= 8 and DU.MIN_COMBAT == 40, "lead numbers (M7)")
+	do -- QC M7: the per-season cap against one opponent
+		local r = DU.fresh(1)
+		for i = 1, DU.SEASON_PAIR_CAP do
+			ok(DU.seasonPairOk(r, 55), "season pair " .. i .. " allowed")
+			DU.apply(r, 1200, 1, true, i * 4000, 55, "Foe", "defeat") -- hours apart: the hourly cap never bites
+		end
+		ok(not DU.seasonPairOk(r, 55) and DU.seasonPairOk(r, 56), "capped against that opponent only")
+		eq(r.vs["55"], DU.SEASON_PAIR_CAP, "counted in vs")
+		DU.apply(r, 1200, 1, false, 99999, 55, "Foe", "defeat")
+		eq(r.vs["55"], DU.SEASON_PAIR_CAP, "friendly results are not counted")
+		local nextS = DU.migrate(r, 2, 100000)
+		ok(next(nextS.vs) == nil, "the season cap resets with the season")
+		local junkVs = DU.migrate({season = 1, vs = {["7"] = 3, x = 2, ["8"] = -1, ["9"] = 1.5}}, 1, 0)
+		ok(junkVs.vs["7"] == 3 and junkVs.vs.x == nil and junkVs.vs["8"] == nil and junkVs.vs["9"] == nil, "vs sanitised")
+	end
+	do -- QC M2: the floor bound has a ceiling
+		local c = DU.slotCenter(1)
+		ok(DU.onFloor(1, {x = c.x, y = c.y + DU.FLOOR_TOP + DU.FLOOR_CEILING - 1, z = c.z}), "a jump stays on the floor")
+		ok(not DU.onFloor(1, {x = c.x, y = c.y + DU.FLOOR_TOP + DU.FLOOR_CEILING + 1, z = c.z}), "flying above the ceiling is off the floor")
+		ok(DU.FLOOR_CEILING <= 14 and DU.AIR_LIMIT <= 3, "tight vertical bounds")
+	end
 	local STAT_KEYS = {}
 	for key in pairs(P.computeStats({xp = {}, items = {}, equipment = {}, accessoryBag = {}, pets = {}, buffs = {}, enchants = {}, collection = {}, perkStats = {}}, 0)) do STAT_KEYS[key] = true end
 	for _, t in ipairs(DU.TIERS) do
@@ -161,13 +186,16 @@ do -- seasons, the record, rewards
 	local clean = DU.migrate(junk, 1, 1500)
 	ok(clean.rating == DU.START and clean.games == 0 and clean.wins == 0 and clean.pairs["12"] and not clean.pairs.bad and not clean.pairs["99"], "junk cleaned")
 	ok(#clean.rewards == 0 and clean.title == nil and #clean.recent == 0, "unknown rewards, unowned titles and bad history dropped")
-	local played = {v = 1, season = 1, rating = 1620, games = 12, wins = 9, losses = 3, draws = 0, peak = 1650, pairs = {}, rewards = {}, recent = {{t = 1, vs = "A", r = "W", d = 10, ranked = true}}}
+	local played = {v = 1, season = 1, rating = 1620, games = 12, wins = 9, losses = 3, draws = 0, peak = 1650, pairs = {}, rewards = {},
+		vs = {["1"] = 3, ["2"] = 3, ["3"] = 2, ["4"] = 2, ["5"] = 2}, recent = {{t = 1, vs = "A", r = "W", d = 10, ranked = true}}}
 	local nextSeason, granted = DU.migrate(played, 2, 5000)
 	ok(granted and granted.id == "Gilded", "season rollover grants the final tier")
 	ok(nextSeason.season == 2 and nextSeason.rating == DU.START and nextSeason.games == 0 and nextSeason.peak == DU.START, "per-season reset")
 	ok(#nextSeason.rewards == 1 and nextSeason.rewards[1].s == 1 and #nextSeason.recent == 1, "rewards and history carry over")
 	local again, twice = DU.migrate(nextSeason, 2, 5001)
 	ok(twice == nil and #again.rewards == 1, "granted once")
+	local narrow, noReward = DU.migrate({v = 1, season = 1, rating = 1700, games = 20, vs = {["1"] = 10, ["2"] = 10}}, 2, 0)
+	ok(noReward == nil and #narrow.rewards == 0, "QC M7: twenty games against two opponents earn no reward")
 	local skipped, none = DU.migrate({v = 1, season = 1, rating = 1700, games = 2}, 3, 0)
 	ok(none == nil and skipped.season == 3 and #skipped.rewards == 0, "too few games: no reward, still reset")
 	eq(DU.migrate(nil, 4, 0).season, 4, "a fresh record")
@@ -217,12 +245,13 @@ function db:UpdateAsync(key, op)
 end
 -- OrderedDataStore double: counts writes and reads.
 local boards = {}
-local boardOps = {writes = 0, reads = 0, fail = false}
+local boardOps = {writes = 0, reads = 0, fail = false, hold = false, held = {}}
 local function ordered(name)
 	boards[name] = boards[name] or {}
 	local store = {}
 	function store:SetAsync(key, value)
 		if boardOps.fail then error("ordered store down") end
+		if boardOps.hold then table.insert(boardOps.held, coroutine.running()); coroutine.yield() end
 		boardOps.writes += 1
 		boards[name][key] = value
 	end
@@ -267,6 +296,32 @@ local function settle(S)
 	end
 end
 local current
+-- QC H1 ground double: workspace.Islands with one ground part under the
+-- archipelago (|x| < 3000, -1000 < z < 3000), except where `world.holes` says
+-- there is no ground; `world.temporary` marks the ground model temporary; the
+-- Hub anchor Anchor_Spawn sits at (0, 20, 500).
+local world = {holes = {}, temporary = false}
+local islandsFolder = {Name = "Islands", anchors = {}}
+function islandsFolder:FindFirstChild(name) return self.anchors[name] end
+function islandsFolder:GetChildren() return {} end
+function islandsFolder:GetDescendants() return {} end
+islandsFolder.anchors.Anchor_Spawn = {Name = "Anchor_Spawn", Parent = islandsFolder, CFrame = CFrame.new(0, 20, 500)}
+local groundModel = {Name = "Meadow", Parent = islandsFolder}
+function groundModel:GetAttribute(k) return if k == "Temporary" and world.temporary then true else nil end
+local groundPart = {Name = "Turf", Parent = groundModel}
+function groundPart:GetAttribute() return nil end
+function groundPart:IsDescendantOf(f) return f == islandsFolder and self.Parent ~= nil end
+-- Home islands (x < -1000) are a separate, permanent model.
+local homeModel = {Name = "Home", Parent = islandsFolder}
+function homeModel:GetAttribute() return nil end
+local homePart = {Name = "HomeTurf", Parent = homeModel}
+function homePart:GetAttribute() return nil end
+function homePart:IsDescendantOf(f) return f == islandsFolder end
+local function groundAt(x, z)
+	for _, h in ipairs(world.holes) do if math.abs(x - h.x) < 5 and math.abs(z - h.z) < 5 then return nil end end
+	if math.abs(x) < 3000 and z > -1000 and z < 3000 then return 7, (if x < -1000 then homePart else groundPart) end
+	return nil
+end
 local function boot()
 	local S = {co = {}, yieldOf = {}, objects = {}, closers = {}, online = {}, deferred = {}}
 	current = S
@@ -283,8 +338,12 @@ local function boot()
 	local ws = {attrs = {}}
 	function ws:GetAttribute(key) return self.attrs[key] end
 	function ws:SetAttribute(key, value) self.attrs[key] = value end
-	function ws:FindFirstChild() return nil end
-	function ws:Raycast() return nil end
+	function ws:FindFirstChild(name) return if name == "Islands" then islandsFolder else nil end
+	function ws:Raycast(origin, dir)
+		local y, part = groundAt(origin.X, origin.Z)
+		if not y or origin.Y < y or origin.Y + dir.Y > y then return nil end
+		return {Instance = part, Position = Vector3.new(origin.X, y, origin.Z)}
+	end
 	local rollSeq, rollAt = {0.13, 0.71, 0.42, 0.88, 0.05, 0.57, 0.29, 0.94}, 0
 	local env = {
 		game = {GetService = function(_, name) return services[name] end, BindToClose = function(_, f) table.insert(S.closers, f) end},
@@ -295,6 +354,7 @@ local function boot()
 			return o
 		end},
 		os = {clock = function() return clock end, time = function() return math.floor(utc) end},
+		__IsleDuelTest = true, -- QC L8: the debug hook exists only in Studio or under this harness
 		require = function(target) return assert(modules[target], "unexpected require") end,
 		Random = {new = function() return {NextNumber = function() rollAt = rollAt % #rollSeq + 1 return rollSeq[rollAt] end, NextInteger = function(_, lo) return lo end} end},
 		task = {
@@ -346,7 +406,7 @@ local function tick()
 end
 local function player(id, opts)
 	opts = opts or {}
-	local humanoid = {Health = 100, MaxHealth = 100, WalkSpeed = 16, Sit = false, SeatPart = nil, Died = signal(), HealthChanged = signal()}
+	local humanoid = {Health = 100, MaxHealth = 100, WalkSpeed = 16, Sit = false, SeatPart = nil, FloorMaterial = "Enum.Material.Plastic", Died = signal(), HealthChanged = signal()}
 	function humanoid:TakeDamage(n) self.Health -= n; self.HealthChanged:Fire(self.Health) end
 	local root = {Position = Vector3.new(id, 10, 0), Anchored = false, AssemblyLinearVelocity = Vector3.new(5, 5, 5)}
 	local p = {UserId = id, Name = "Duellist" .. id, DisplayName = "Duellist" .. id, AccountAge = opts.age or 400, Parent = true, CharacterAdded = signal(),
@@ -383,14 +443,14 @@ local function msg(p, verb, item) local r = cmd(p, verb, item); return type(r) =
 local function state(p) return cmd(p, "state").duel end
 local function bridge(op, p, payload) return S.bridge.OnInvoke(op, p, payload) end
 local function uid(p) return tostring(p.UserId) end
-local COMBAT20 = P.xpForLevel(20)
+local COMBAT50 = P.xpForLevel(50)
 local function duellist(id, extra, opts)
 	return join(id, function(pr)
 		pr.accountMode = "standard"
 		pr.settings = {[DU.SETTING] = true, [Data.Trade.SETTING] = true}
 		pr.items = {Tonic = 5, Ore = 10}
 		pr.coins = 1000
-		pr.xp.Combat = COMBAT20
+		pr.xp.Combat = COMBAT50
 		pr.equipment = {}; pr.accessoryBag = {}; pr.duel = nil
 		if extra then extra(pr) end
 	end, opts)
@@ -566,6 +626,7 @@ eq(state(A).setup, nil, "the rules screen closed")
 B.humanoid.SeatPart = nil
 advance(DU.CANCEL_COOLDOWN + 1)
 setup(A, B)
+A.humanoid.Health = 60 -- QC M3: the entry health fraction comes back on exit (no free full heal)
 local startMsg = rules(A, B)
 ok(has(startMsg, "To the Sky Colosseum"), "both accepted: to the arena (" .. tostring(startMsg) .. ")")
 local f = fightOf(A)
@@ -660,12 +721,16 @@ eq(fightOf(A), nil, "the fight is over")
 ok((A.root.Position - originA).Magnitude < 1e-3 and (B.root.Position - originB).Magnitude < 1e-3, "both returned to where they stood")
 ok((C.root.Position - spectatorOrigin).Magnitude < 1e-3, "the spectator returned too")
 ok(A.attrs[DU.FLAG] == "" and B.attrs[DU.FLAG] == "" and C.attrs[DU.FLAG] == "" and A.attrs.DuelFoe == nil, "flags cleared")
-eq(B.humanoid.Health, B.humanoid.MaxHealth, "full heal on exit")
+eq(A.humanoid.Health, 60, "QC M3: A's entry health fraction restored (no free full heal)")
+ok(B.humanoid.Health > 3, "B's entry health restored, not the mid-fight mirror")
+eq(S.debug.OnInvoke("lastReturn"), "origin", "QC H1: archipelago ground under the origin: home to it")
 ok(has(A.last.message, "Defeat by") and has(A.last.message, "you forfeited") and has(B.last.message, "Victory over"), "result messages")
 local rA, rB = state(A), state(B)
-ok(rA.rating < DU.START and rB.rating > DU.START and rA.losses == 1 and rB.wins == 1, "ladder moved (ranked)")
-eq(rA.rating - DU.START, -(rB.rating - DU.START), "zero-sum")
-eq(rB.rating - DU.START, 24, "provisional K: +24 at even ratings")
+-- QC M1 / M7: a forfeit is always the quitter's ranked loss; the winner gains
+-- nothing from a quit by an opponent with fewer than DU.PROVISIONAL ranked games.
+ok(rA.rating == DU.START - 24 and rA.losses == 1 and rA.games == 1, "the forfeit is A's ranked loss (provisional K 48: -24)")
+ok(rB.rating == DU.START and rB.games == 0 and rB.recent[1].r == "W" and rB.recent[1].ranked == false, "no gain for a quit by a provisional opponent")
+ok(has(B.last.message, "provisional opponent"), "the result says why")
 local xpA2, coinsA2, itemsA2 = snapshotXp(201)
 local xpB2, coinsB2 = snapshotXp(202)
 for k, v in pairs(xpA) do eq(xpA2[k], v, "no XP from duels: " .. k) end
@@ -696,18 +761,14 @@ end
 local ratingA0, ratingB0 = state(A).rating, state(B).rating
 fightTo(B, A, nil, {wait = DU.MIN_FIGHT})
 ok(has(B.last.message, "Victory") and state(B).rating > ratingB0 and state(A).rating < ratingA0, "a defeat at 0 health ends the fight")
-local quick = state(B).rating
+local quick, quickA = state(B).rating, state(A).rating
 fightTo(B, A, nil, {wait = 1})
-eq(state(B).rating, quick, "a fight under the minimum duration moves no points")
-ok(has(B.last.message, "no ladder points"), "the result says why")
-local r3 = state(B).rating
-fightTo(B, A, nil, {wait = DU.MIN_FIGHT})
-ok(state(B).rating > r3, "third ranked result vs the same opponent")
+ok(state(B).rating > quick and state(A).rating < quickA, "QC M1: a damage defeat counts whatever the duration")
 local capped = state(B).rating
+eq(#prof(201).duel.pairs[uid(B)], 3, "A has three ranked results against B this hour")
 fightTo(B, A, nil, {wait = DU.MIN_FIGHT})
 eq(state(B).rating, capped, "the pair cap: no points past " .. DU.PAIR_CAP .. " ranked duels an hour")
 ok(has(B.last.message, "pair limit"), "the result names the pair limit")
-eq(state(B).games, 3, "three ranked games counted")
 advance(DU.PAIR_WINDOW)
 fightTo(B, A, nil, {wait = DU.MIN_FIGHT})
 ok(state(B).rating > capped, "the window rolls: ranked again")
@@ -783,23 +844,67 @@ ok(B.attrs[DU.FLAG] == "", "the fallen fighter's flag is cleared (respawn takes 
 B.humanoid.Health = 100
 eq(B.pivots, pivots, "a dead character is never teleported")
 
--- B9. Disconnect = forfeit, settled on the leaver's saved journal.
-advance(DU.CANCEL_COOLDOWN + DU.PAIR_WINDOW)
-place(A, 0); place(B, 10)
-setup(A, B)
-rules(A, B)
-goLive()
+-- B9. Disconnect = forfeit, settled on the leaver's saved journal (QC M1 / M7).
+-- Established duellists (12 ranked games this season, no shared history).
+local function veteran(id)
+	return duellist(id, function(pr)
+		pr.duel = {v = DU.VERSION, season = 1, rating = 1300, games = 12, wins = 6, losses = 6, draws = 0, peak = 1300, pairs = {}, vs = {}, rewards = {}, recent = {}}
+	end)
+end
+local X, Y = veteran(511), veteran(512)
+local xOrigin9 = Vector3.new(0, 10, 0)
+local function startPair(a, b, list)
+	advance(DU.CANCEL_COOLDOWN + 1)
+	place(a, 0); place(b, 10)
+	setup(a, b)
+	assert(has(rules(a, b, list), "To the Sky Colosseum"))
+	goLive()
+end
+startPair(X, Y)
 advance(DU.MIN_FIGHT)
-local before9 = prof(202).duel.rating
-local winsA = state(A).wins
-leave(B)
-eq(fightOf(A), nil, "the fight ends when a fighter leaves")
-ok(has(A.last.message, "Victory") and has(A.last.message, "they left"), "disconnect = forfeit")
-eq(state(A).wins, winsA + 1, "the stayer is credited")
-ok(prof(202).duel.rating < before9 and prof(202).duel.recent[1].how == "disconnect", "the loss is on the leaver's saved journal")
-ok((A.root.Position - originA).Magnitude < 1e-3, "the stayer goes home")
-B = duellist(202)
-ok(B.attrs[DU.FLAG] == nil or B.attrs[DU.FLAG] == "", "a rejoin starts outside the Colosseum")
+local before9 = prof(512).duel.rating
+local winsX = state(X).wins
+leave(Y)
+eq(fightOf(X), nil, "the fight ends when a fighter leaves")
+ok(has(X.last.message, "Victory") and has(X.last.message, "they left"), "disconnect = forfeit")
+eq(state(X).wins, winsX + 1, "the stayer is credited (an established opponent, past the minimum time)")
+ok(prof(512).duel.rating < before9 and prof(512).duel.recent[1].how == "disconnect", "the loss is on the leaver's saved journal")
+ok((X.root.Position - xOrigin9).Magnitude < 1e-3, "the stayer goes home")
+Y = join(512)
+ok(Y.attrs[DU.FLAG] == nil or Y.attrs[DU.FLAG] == "", "a rejoin starts outside the Colosseum")
+-- A quit straight after the countdown: still the quitter's loss; no gain for the winner.
+startPair(X, Y)
+local rx, ry = state(X).rating, state(Y).rating
+msg(Y, "duelForfeit")
+ok(state(Y).rating < ry, "QC M1: an instant forfeit is still the quitter's ranked loss")
+eq(state(X).rating, rx, "QC M1: but too short (and too few blows) for the winner to gain")
+ok(has(X.last.message, "too short"), "the result says why")
+-- ...unless the winner landed DU.MIN_HITS blows.
+startPair(X, Y)
+for _ = 1, DU.MIN_HITS do assert(hit(X, Y, "melee", 1).ok) end
+rx, ry = state(X).rating, state(Y).rating
+msg(Y, "duelForfeit")
+ok(state(X).rating > rx and state(Y).rating < ry, "QC M1: " .. DU.MIN_HITS .. " landed blows earn the quit win")
+-- A reset (the character dies) is a quit too (a fresh hour: the hourly pair cap is spent).
+advance(DU.PAIR_WINDOW)
+startPair(X, Y)
+rx, ry = state(X).rating, state(Y).rating
+Y.humanoid.Health = 0
+run(function() Y.humanoid.Died:Fire() end)
+ok(state(Y).rating < ry and state(X).rating == rx, "QC M1: a reset is the quitter's loss, no instant gain")
+Y.humanoid.Health = 100
+-- QC M7: the per-season cap against one opponent.
+for _ = 1, 10 do
+	advance(DU.PAIR_WINDOW)
+	startPair(X, Y)
+	local guard = 0
+	while fightOf(Y) and guard < 400 do guard += 1; assert(hit(X, Y, "melee", 1e6).ok) end
+end
+renew()
+local vx, vy = prof(511).duel.vs[uid(Y)] or 0, prof(512).duel.vs[uid(X)] or 0
+ok(math.max(vx, vy) == DU.SEASON_PAIR_CAP and vx <= DU.SEASON_PAIR_CAP and vy <= DU.SEASON_PAIR_CAP,
+	"QC M7: at most " .. DU.SEASON_PAIR_CAP .. " ranked results against one opponent a season (" .. vx .. " / " .. vy .. ")")
+ok(has(X.last.message, "season limit"), "the result names the season limit")
 
 -- B10. Arena slots: every slot in use refuses the next pair.
 advance(DU.CANCEL_COOLDOWN + DU.PAIR_WINDOW)
@@ -885,7 +990,7 @@ local flushes = 1
 while S.debug.OnInvoke("stats").dirty > 0 and flushes < 10 do S.debug.OnInvoke("flush"); flushes += 1 end
 eq(flushes, 3, "the burst drains over three flushes")
 -- Season rollover: the final tier becomes a cosmetic title; the rating resets.
-A = join(201, function(pr) pr.duel.rating = 1650; pr.duel.games = 12 end)
+A = join(201, function(pr) pr.duel.rating = 1650; pr.duel.games = 12; pr.duel.vs = {["1"] = 2, ["2"] = 2, ["3"] = 2, ["4"] = 3, ["5"] = 3} end)
 advance(DU.SEASON_DAYS * 86400)
 local rolled = state(A)
 ok(rolled.season == 2 and rolled.rating == DU.START and rolled.games == 0, "a new season resets the ladder")
@@ -900,6 +1005,177 @@ local statsAfter = bridge("stats", A).stats
 for k, v in pairs(statsBefore) do if type(v) == "number" then eq(statsAfter[k], v, "titles give no stats: " .. k) end end
 renew()
 eq(prof(201).duel.season, 2, "the new season is saved")
+
+-- B12. QC fix round regressions (one block per finding).
+do
+	local P1, P2 = veteran(601), veteran(602)
+	local function begin(list)
+		advance(DU.CANCEL_COOLDOWN + DU.PAIR_WINDOW)
+		place(P1, 0); place(P2, 10)
+		setup(P1, P2)
+		assert(has(rules(P1, P2, list), "To the Sky Colosseum"))
+		goLive()
+	end
+	local function close() msg(P1, "duelForfeit") end
+	-- H1: a destroyed host island: the origin has no archipelago ground any more.
+	begin()
+	groundPart.Parent = nil
+	close()
+	groundPart.Parent = groundModel
+	ok((P1.root.Position - Vector3.new(0, 23, 500)).Magnitude < 1e-3 and (P2.root.Position - Vector3.new(0, 23, 500)).Magnitude < 1e-3,
+		"H1: a vanished island sends both to the Hub spawn anchor (no home known)")
+	eq(S.debug.OnInvoke("lastReturn"), "hub", "H1: hub fallback")
+	-- H1: a no-ground origin (a hole / the void): the player's own home landing.
+	P1.RespawnLocation = {Parent = true, Position = Vector3.new(800, 30, 900), Size = Vector3.new(6, 1, 6)}
+	world.holes = {{x = 0, z = 0}}
+	begin()
+	close()
+	world.holes = {}
+	ok((P1.root.Position - Vector3.new(800, 33.5, 900)).Magnitude < 1e-3, "H1: no ground under the origin: home landing (RespawnLocation)")
+	ok((P2.root.Position - Vector3.new(10, 10, 0)).Magnitude < 1e-3, "H1: P2 still had ground: back to its own origin")
+	P1.RespawnLocation = nil
+	-- H1: IslandCenter when there is no spawn part; a temporary model is never ground.
+	P1.attrs.IslandCenter = Vector3.new(-1200, 7, 2400)
+	world.temporary = true
+	begin()
+	close()
+	world.temporary = false
+	ok((P1.root.Position - Vector3.new(-1200, 10, 2400)).Magnitude < 1e-3, "H1: a temporary / crew-haven model is not ground: the island centre's ground")
+	-- H1: a spectator whose origin vanished goes home too.
+	local W1 = duellist(603)
+	begin()
+	place(W1, 40)
+	ok(has(msg(W1, "duelSpectate", uid(P1)), "Watching"), "spectator in")
+	world.holes = {{x = 40, z = 0}}
+	close()
+	world.holes = {}
+	ok((W1.root.Position - Vector3.new(0, 23, 500)).Magnitude < 1e-3, "H1: the spectator goes to the Hub too")
+	-- H1: a death within DU.RETURN_GRACE of the return costs no purse coins.
+	begin()
+	close()
+	renew()
+	local purse = prof(601).coins
+	P1.humanoid.Health = 0
+	run(function() P1.humanoid.Died:Fire() end)
+	renew()
+	eq(prof(601).coins, purse, "H1: no purse penalty right after the return")
+	P1.humanoid.Health = 100
+	advance(DU.RETURN_GRACE + 1)
+	P1.humanoid.Health = 0
+	run(function() P1.humanoid.Died:Fire() end)
+	renew()
+	ok(prof(601).coins < purse, "the normal penalty returns after the grace")
+	P1.humanoid.Health = 100
+	-- M2: blows from above the ceiling are refused and the fighter is pulled down.
+	begin()
+	local sp = DU.spawnFor(1, 1)
+	P1.root.Position = Vector3.new(sp.x, sp.y + DU.FLOOR_CEILING + 3, sp.z)
+	eq(hit(P1, P2).reason, "arena", "M2: no blows from above the ceiling")
+	tick()
+	ok(math.abs(P1.root.Position.Y - (sp.y + 3)) < 1e-3, "M2: pulled back to the mark")
+	-- M2: airborne for more than DU.AIR_LIMIT s.
+	P1.humanoid.FloorMaterial = "Enum.Material.Air"
+	ok(hit(P1, P2, "melee", 1).ok, "a jump: a blow in the air is fine")
+	advance(DU.AIR_LIMIT + 1)
+	eq(hit(P1, P2, "melee", 1).reason, "arena", "M2: airborne too long: refused")
+	P1.humanoid.FloorMaterial = "Enum.Material.Plastic"
+	ok(hit(P1, P2, "melee", 1).ok, "landed again")
+	-- L7: fighters' stats never carry prayer effects (protection is applied by the duel).
+	ok(bridge("stats", P1).prayer == nil, "L7: no PvP prayer offence / defence / mana")
+	-- L2: no gathering from inside the arena.
+	local strike = run(S.remote.OnServerInvoke, P1, "strike", {Name = "node"})
+	ok(strike.done and strike.r[1].ok == false and strike.r[1].reason == "busy", "L2: strike refused inside the Colosseum")
+	-- L5: a hit the duel mirrors never leaves the loser 'in combat' afterwards.
+	P2.humanoid:TakeDamage(1) -- a real hurt during the fight
+	close()
+	advance(1)
+	ok(not has(msg(P2, "duelRequest", uid(P1)), "in combat"), "L5: hurt is cleared when the duel ends")
+	msg(P2, "duelCancel")
+	-- M6: normalized walk speed is held while live, the entry speed restored after.
+	local Q = duellist(604, function(pr) pr.buffs = {SpeedTest = {expires = utc + 1e6, stats = {speed = 50}}} end)
+	advance(DU.CANCEL_COOLDOWN + DU.PAIR_WINDOW)
+	place(Q, 0); place(P2, 10)
+	setup(Q, P2)
+	local fast = Q.humanoid.WalkSpeed
+	ok(fast > P.walkSpeed(DU.TEMPLATE.speed), "Q walks faster than the template (" .. fast .. ")")
+	assert(has(rules(Q, P2, {"normalized=1"}), "To the Sky Colosseum"))
+	goLive()
+	eq(Q.humanoid.WalkSpeed, P.walkSpeed(DU.TEMPLATE.speed), "M6: template walk speed")
+	Q.humanoid.WalkSpeed = 40
+	cmd(Q, "state")
+	eq(Q.humanoid.WalkSpeed, P.walkSpeed(DU.TEMPLATE.speed), "M6: applyStats keeps the template speed")
+	eq(bridge("duelCheck", Q, {victim = P2.UserId, style = "melee"}).normalized, true, "M6: duelCheck tells combat it is normalized")
+	msg(Q, "duelForfeit")
+	eq(Q.humanoid.WalkSpeed, fast, "M6: the entry speed restored")
+	-- M3: a spectator's health fraction is restored too.
+	begin()
+	place(W1, 40)
+	W1.humanoid.Health = 45
+	ok(has(msg(W1, "duelSpectate", uid(P1)), "Watching"), "spectator in")
+	W1.humanoid.Health = 100
+	ok(has(msg(W1, "duelLeave"), "leave the stands"), "spectator out")
+	eq(W1.humanoid.Health, 45, "M3: no free heal from the stands")
+	close()
+	-- L6: a missing root refuses the start before anything changes.
+	advance(DU.CANCEL_COOLDOWN + DU.PAIR_WINDOW)
+	place(P1, 0); place(P2, 10)
+	setup(P1, P2)
+	advance(DU.ACCEPT_DELAY)
+	msg(P1, "duelReady", tostring(state(P1).setup.rev))
+	local saved = P2.Character.FindFirstChild
+	P2.Character.FindFirstChild = function() return nil end
+	local m6 = msg(P2, "duelReady", tostring(state(P1).setup.rev))
+	P2.Character.FindFirstChild = saved
+	ok(not has(m6, "To the Sky Colosseum") and fightOf(P1) == nil and (P1.attrs[DU.FLAG] or "") == "", "L6: no fight, no attributes, no teleport")
+	msg(P1, "duelCancel")
+	-- M4 / L4: one writer at a time; a newer entry is never overwritten by an older one.
+	boardOps.hold = true
+	S.debug.OnInvoke("dirty", {uid = 70001, rating = 1111, seq = 1})
+	eq(S.debug.OnInvoke("flush"), 1, "M4: the flush takes a snapshot")
+	eq(S.debug.OnInvoke("flushing"), true, "M4: in flight")
+	S.debug.OnInvoke("dirty", {uid = 70001, rating = 1222, seq = 2})
+	eq(S.debug.OnInvoke("flush"), 0, "M4: a second flush waits for the writer")
+	boardOps.hold = false
+	for _, co in ipairs(boardOps.held) do assert(coroutine.resume(co)) end
+	boardOps.held = {}
+	settle(S)
+	eq(S.debug.OnInvoke("flushing"), false, "M4: the writer finished")
+	local still = S.debug.OnInvoke("isDirty", 70001)
+	ok(still and still.rating == 1222, "L4: the newer entry is still queued")
+	S.debug.OnInvoke("dirty", {uid = 70002, rating = 1500, seq = 9})
+	boardOps.hold = true
+	S.debug.OnInvoke("flush", nil)
+	S.debug.OnInvoke("dirty", {uid = 70002, rating = 1600, seq = 10})
+	boardOps.hold = false
+	for _, co in ipairs(boardOps.held) do assert(coroutine.resume(co)) end
+	boardOps.held = {}
+	settle(S)
+	-- M4: the shutdown drain spawns its flush and never waits on the store.
+	boardOps.hold = true
+	local drained = run(function() for _, f2 in ipairs(S.closers) do f2() end end)
+	ok(#boardOps.held >= 1, "M4: the drain started a write")
+	boardOps.hold = false
+	for _, co in ipairs(boardOps.held) do pcall(coroutine.resume, co) end
+	boardOps.held = {}
+	ok(drained ~= nil, "M4: BindToClose returned")
+	-- L4: write times are pruned after the gap.
+	advance(DU.BOARD.PLAYER_GAP + 1)
+	tick()
+	eq(S.debug.OnInvoke("wroteAt"), 0, "L4: write times pruned")
+end
+do -- L4: a leaver's board entry is written at once (fresh server)
+	S = boot()
+	local L1, L2 = veteran(611), veteran(612)
+	advance(DU.CANCEL_COOLDOWN + 1)
+	place(L1, 0); place(L2, 10)
+	setup(L1, L2)
+	assert(has(rules(L1, L2), "To the Sky Colosseum"))
+	goLive()
+	advance(DU.MIN_FIGHT)
+	local w0 = boardOps.writes
+	leave(L2)
+	ok(boardOps.writes >= w0 + 1 and boards[DU.boardName(DU.seasonAt(utc))][uid(L2)] == prof(612).duel.rating, "L4: the leaver's rating is on the board before they go")
+end
 print("PASS: " .. (checks - partB) .. " duel server assertions.")
 
 ------------------------------------------------------------------------------
@@ -969,6 +1245,25 @@ do
 		ok(r == nil and why == "pvp", "heal spells are never PvP")
 	end
 	ok(type(Combat.C.PVP_RADIUS) == "number", "PvP body radius")
+	-- QC M6 / L3: a normalized duel spends no arrows and uses the template reach / speed.
+	local bowId
+	for id, def in pairs(Data.Items) do if type(def) == "table" and type(def.ranged) == "table" and not bowId then bowId = id end end
+	if bowId then
+		loadout.style, loadout.weapon, loadout.ammo, loadout.ammoCount = "ranged", bowId, nil, 0
+		w.replies.check = {ok = true, defense = 0, level = 20, normalized = true}
+		w.consumed = 0
+		w.clock += 10
+		w.pos[foe] = Vector3.new(DU.NORMAL_WEAPON.ranged.range - 2, 0, 0)
+		local before = count("duelHit")
+		r, why = L.pvp(hero, "ranged", foe)
+		ok(r ~= nil and w.consumed == 0, "M6/L3: a normalized shot needs and spends no arrows (" .. tostring(why) .. ")")
+		ok(count("duelHit") >= before, "the shot was reported (or missed)")
+		w.clock += 10
+		w.pos[foe] = Vector3.new(DU.NORMAL_WEAPON.ranged.range + 6, 0, 0)
+		r, why = L.pvp(hero, "ranged", foe)
+		ok(r == nil and why == "range", "M6: the template reach applies")
+		w.replies.check = nil
+	end
 end
 do -- runtime wiring (static)
 	local src = fs.readFile("combat.server.lua")
@@ -985,6 +1280,12 @@ do -- runtime wiring (static)
 	ok(has(server, "if Duel.shielded and Duel.shielded(player) then return 0 end"), "the damage op shields fighters and spectators")
 	ok(has(server, "if Duel.depart then pcall(Duel.depart,player) end") and has(server, "if Duel.drain then pcall(Duel.drain) end"), "disconnect and shutdown hooks")
 	ok(has(server, "if Duel.locked then local why=Duel.locked(player,p,verb,item,prompt) if why then return why end end"), "the Colosseum lock in perform")
+	ok(has(server, "if (okStudio and studio) or __IsleDuelTest==true then") and has(server, 'debug.Name="IsleDuelDebug"'), "L8: the debug hook exists only in Studio or the harness")
+	ok(has(fs.readFile("coop.server.lua"), 'if verb~="state" and okDuel and type(duel)=="string" and duel~="" then return {busy=true,message="Not from inside the Colosseum."} end'), "L2: no homestead changes from the Colosseum")
+	ok(has(server, "if Duel.walkSpeed then walk=Duel.walkSpeed(player) or walk end"), "M6: applyStats honours the template speed")
+	local cc = fs.readFile("combat.client.lua")
+	ok(has(cc, "if shown ~= nil and (shown == duelFoe()"), "M5: the Target panel yields the top slot to the duel HUD")
+	for _, key in ipairs({"AgilityMove", "VentFlight"}) do ok(table.find(DU.BUSY_KEYS, key) ~= nil, "L1: busy key " .. key) end
 end
 do -- the arena (real instances)
 	local Arena
@@ -1001,7 +1302,7 @@ do -- the arena (real instances)
 	for i = 1, DU.SLOTS do
 		local m = root:FindFirstChild("Arena" .. i)
 		ok(m ~= nil and m:GetAttribute("ArenaSlot") == i, "arena " .. i)
-		local parts, shapes, pillars, banners, plates, lights = 0, {}, 0, 0, 0, 0
+		local parts, shapes, plates, lights = 0, {}, 0, 0
 		for _, o in m:GetDescendants() do
 			if o:IsA("BasePart") then
 				parts += 1
@@ -1011,8 +1312,6 @@ do -- the arena (real instances)
 					shapes[shape] = true
 					ok(has(catalog, "shapes." .. shape .. "=lazy("), shape .. " is a forged catalog shape")
 				end
-				if string.sub(o.Name, 1, 6) == "Pillar" then pillars += 1 end
-				if string.sub(o.Name, 1, 6) == "Banner" then banners += 1 end
 				if string.sub(o.Name, 1, 9) == "Promenade" then
 					plates += 1
 					ok(o.CanCollide and math.abs((o.CFrame.Position.Y + o.Size.Y / 2) - (DU.slotCenter(i).y + DU.GALLERY_Y)) < 1e-3, "promenade top at the gallery height")
@@ -1020,8 +1319,19 @@ do -- the arena (real instances)
 			elseif o:IsA("PointLight") then lights += 1 end
 		end
 		ok(parts <= DU.PART_BUDGET, "slot " .. i .. " within the part budget (" .. parts .. ")")
-		ok(shapes.ColosseumFloor and shapes.ColosseumStands and shapes.ColosseumPillar and shapes.Banner and shapes.IslandKeel, "every arena piece is forged")
-		eq(pillars, DU.PILLARS, "pillars"); eq(banners, DU.BANNERS, "banners"); eq(plates, DU.WALKWAY, "promenade plates"); eq(lights, DU.PILLARS, "a brazier light per pillar")
+		ok(shapes.ColosseumFloor and shapes.ColosseumStands and shapes.ColosseumPillars, "every arena piece is forged (floor, ring + keel, colonnade)")
+		eq(plates, DU.WALKWAY, "promenade plates"); eq(lights, DU.PILLARS, "a brazier light per pillar (attachments, not parts)")
+		for k = 1, DU.SPECTATE_MAX do
+			local g = DU.galleryFor(i, k)
+			local onPlate = false
+			for _, o in m:FindFirstChild("Stands"):GetChildren() do
+				if string.sub(o.Name, 1, 9) == "Promenade" then
+					local lp = o.CFrame:PointToObjectSpace(Vector3.new(g.x, g.y - 0.5, g.z))
+					if math.abs(lp.X) <= o.Size.X / 2 and math.abs(lp.Z) <= o.Size.Z / 2 then onPlate = true end
+				end
+			end
+			ok(onPlate, "seat " .. k .. " stands on a promenade plate")
+		end
 		local floor = m:FindFirstChild("Floor")
 		local c = DU.slotCenter(i)
 		ok(floor.CanCollide and floor.Shape == Enum.PartType.Cylinder and math.abs(floor.Size.Y / 2 - DU.FLOOR_RADIUS) < 1e-3, "collidable floor disc")
@@ -1029,7 +1339,18 @@ do -- the arena (real instances)
 		local ring = m:FindFirstChild("Stands"):FindFirstChild("Ring")
 		ok(ring:GetAttribute("ShapeOwnsModel") == true and ring.Transparency == 1 and not ring.CanCollide, "the ring mesh owns the stands model")
 	end
-	ok(has(fs.readFile("art/colosseum-shapes.cjs"), "n: 64") and has(fs.readFile("art/generate-props.cjs"), "colosseum-shapes.cjs"), "smooth lathes in the generator")
+	ok(has(fs.readFile("art/colosseum-shapes.cjs"), "n: 56") and has(fs.readFile("art/colosseum-shapes.cjs"), "n: 48") and has(fs.readFile("art/generate-props.cjs"), "colosseum-shapes.cjs"), "smooth lathes in the generator")
+	-- QC M8: the arenas share the 4000-part static budget with the whole world
+	-- (the world harness also builds a home and a crew haven).
+	local WH = require("./tools/world-harness")
+	local built = WH.build()
+	local static = 0
+	for _, d in built.world:GetDescendants() do if d:IsA("BasePart") then static += 1 end end
+	local arenaParts = 0
+	for _, d in root:GetDescendants() do if d:IsA("BasePart") then arenaParts += 1 end end
+	eq(arenaParts, DU.SLOTS * DU.PART_BUDGET, "arena parts")
+	ok(static + arenaParts <= 4000, "QC M8: static world + arenas within 4000 parts (" .. static .. " + " .. arenaParts .. " = " .. (static + arenaParts) .. ")")
+	print("Static world " .. static .. " + Colosseum " .. arenaParts .. " = " .. (static + arenaParts) .. " / 4000 parts.")
 end
 do -- Menu › Colosseum in the atlas
 	local UH = require("./tools/ui-harness")
@@ -1066,6 +1387,11 @@ do -- client and packaging
 	local client = fs.readFile("duel.client.lua")
 	ok(#luau.compile(client) > 0, "the duel client compiles")
 	ok(string.sub(client, 1, 9) == "--!strict", "the duel client is --!strict")
+	-- QC L9: camera replacements, queued challenges, exact names, batched lookups.
+	ok(has(client, 'workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)'), "L9: follows camera replacements")
+	ok(has(client, '" more" else ""') and has(client, "table.sort(list"), "L9: queued challenges")
+	ok(has(client, "return byName or byDisplay or (if prefixes == 1 then prefix else nil)"), "L9: exact names first, unique prefixes only")
+	ok(has(fs.readFile("ui.client.lua"), "function Pages.duelResolve()"), "L9: batched name lookups")
 	for _, part in ipairs({"DuelChallenge", "DuelRules", "DuelHud", "ForfeitButton", "LeaveStands", "/duel", "duelReady", "duelRule", "DuelWithButton", "No stakes"}) do
 		ok(has(client, part), "client: " .. part)
 	end

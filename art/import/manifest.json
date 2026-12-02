@@ -2,9 +2,9 @@
   "format": 1,
   "metersPerStud": 0.28,
   "axes": "Right-handed +Y up; source X/Z and local origin preserved (no rotation/reflection).",
-  "glbSha256": "cc94257816bb71f22fe282e0b456cd2daed3eb46f0199a59fc54115781da8b2a",
+  "glbSha256": "ae435c12f1bbead830dcd4662f08cd1c31749e89e613fc8d192d71e89068a73e",
   "materials": 57,
-  "triangles": 498505,
+  "triangles": 499035,
   "models": [
     {
       "name": "AetherCrystal",
@@ -1250,48 +1250,46 @@
       }
     },
     {
-      "name": "ColosseumPillar",
-      "source": "ColosseumPillar.obj",
-      "sourceSha256": "60c0248552b9bef982ba5316939bd69a234e983cc7b7f9830637a5cfcdedea89",
+      "name": "ColosseumPillars",
+      "source": "ColosseumPillars.obj",
+      "sourceSha256": "fd9f0f00ba6cc2afd08f5ae9865a44639cd23ba4d04b16d11faa49e48ad61683",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 778,
-      "triangles": 1374,
+      "vertices": 1168,
+      "triangles": 2256,
       "boundsStuds": {
         "min": [
-          -1.5,
-          0,
-          -1.5
+          -49.542,
+          3,
+          -49.542
         ],
         "max": [
-          1.5,
-          21.9,
-          1.5
+          49.542,
+          25,
+          49.542
         ]
       },
       "trianglesByMaterial": {
-        "Shade11": 96,
-        "Shade15": 32,
-        "Shade16": 48,
-        "Shade19": 96,
-        "Shade20": 214,
-        "Shade23": 624,
-        "Shade24": 168,
-        "Shade33": 96
+        "Shade11": 464,
+        "Shade16": 96,
+        "Shade20": 272,
+        "Shade23": 656,
+        "Shade24": 384,
+        "Shade33": 384
       }
     },
     {
       "name": "ColosseumStands",
       "source": "ColosseumStands.obj",
-      "sourceSha256": "fce2c052da0fdd7f53b783a3ebad1242875647e0d99fe9c5480ff763af6ce669",
+      "sourceSha256": "0c3561fe748b05c426d4979ea700119767649479b694dcadbd379a59bf9b4316",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 1152,
-      "triangles": 2176,
+      "vertices": 914,
+      "triangles": 1824,
       "boundsStuds": {
         "min": [
           -74,
-          0,
+          -37,
           -74
         ],
         "max": [
@@ -1301,14 +1299,14 @@
         ]
       },
       "trianglesByMaterial": {
-        "Shade11": 128,
-        "Shade15": 256,
-        "Shade19": 512,
-        "Shade20": 128,
-        "Shade21": 128,
-        "Shade23": 512,
-        "Shade29": 128,
-        "Shade33": 384
+        "Shade11": 96,
+        "Shade15": 192,
+        "Shade19": 288,
+        "Shade20": 192,
+        "Shade21": 384,
+        "Shade23": 288,
+        "Shade29": 96,
+        "Shade33": 288
       }
     },
     {

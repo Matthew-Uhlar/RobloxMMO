@@ -31,33 +31,44 @@ module.exports = ({ world, C, PI }) => {
   });
 
   // -------------------------------------------------------------------------
-  // Spectator ring (148 x 19 x 148, open 100-stud well): three tiered benches
-  // stepping up from a tinted front wall, the promenade the spectators walk at
-  // y = 15 (DU.GALLERY_Y), a brass-capped parapet and a buttressed outer wall
-  // with a tinted frieze. One closed lathe (a solid ring).
+  // Spectator ring and keel (148 x 56 x 148): one closed lathe. From the pole
+  // under the floor it runs out beneath the duelling floor, up the tinted front
+  // wall, over three benches to the promenade the spectators walk at y = 15
+  // (DU.GALLERY_Y), the brass-capped parapet, down the outer wall and round a
+  // tapering rock keel to the bottom pole, so the whole arena floats.
   // -------------------------------------------------------------------------
-  world('ColosseumStands', { smooth: 30, tint: 'C15557', fit: [[-74, 0, -74], [74, 19, 74]], kind: 'statue', exactTint: true }, kit => {
+  world('ColosseumStands', { smooth: 30, tint: 'C15557', fit: [[-74, -37, -74], [74, 19, 74]], kind: 'statue', exactTint: true }, kit => {
     const profile = [
-      [50, 0], [50, 2.6], [50.4, 3], [54, 3], [54, 6], [58, 6], [58, 9], [62, 9], [62, 12], [62.6, 15], [70.6, 15],
-      [70.8, 18.2], [71.4, 19], [73.6, 19], [74, 18.2], [74, 2.4], [73, 0], [50, 0],
+      [0, -5], [40, -4.4], [50, -3.4], [50, 3], [54, 3], [54, 6], [58, 6], [58, 9], [62, 9], [62.6, 15], [70.6, 15],
+      [70.8, 18.2], [72.2, 19], [74, 18.2], [74, 2.4], [70, -4], [60, -12], [44, -23], [24, -32], [8, -36.2], [0, -37],
     ];
-    const shade = [TINT_DARK, C.BRASS, C.MARBLE, C.STONE_LIGHT, C.MARBLE, C.STONE_LIGHT, C.MARBLE, C.STONE_LIGHT, TINT, C.STONE_LIGHT,
-      C.STONE, C.BRASS, C.BRASS, C.BRASS, TINT_DARK, C.STONE_DARK, C.INK];
-    kit.lathe(profile, { n: 64, color: level => shade[Math.min(level, shade.length - 1)] });
+    const shade = [C.INK, C.STONE_DARK, TINT_DARK, C.MARBLE, C.STONE_LIGHT, C.MARBLE, C.STONE_LIGHT, C.MARBLE, TINT, C.STONE_LIGHT,
+      C.BRASS, C.BRASS, C.BRASS, TINT_DARK, C.STONE_DARK, C.STONE, C.STONE_DARK, C.STONE, C.STONE_DARK, C.INK];
+    kit.lathe(profile, { n: 48, color: level => shade[Math.min(level, shade.length - 1)] });
   });
 
   // -------------------------------------------------------------------------
-  // Brazier pillar (3 x 22 x 3): a stepped plinth, a fluted shaft with entasis
-  // and brass bands, a tinted capital ring and an iron fire bowl of glowing
-  // coals (colosseum.server.lua hangs the light above it).
+  // Brazier colonnade (108 x 22 x 108, slot-centred; the pillars stand on the
+  // first bench at r 52, y 3): eight fluted pillars, each one lathe (stepped
+  // plinth, shaft with entasis and brass bands, tinted capital, iron fire bowl,
+  // glowing coals), and a tinted swallowtail banner hung on every other pillar
+  // facing the floor. colosseum.server.lua hangs a light above each bowl.
   // -------------------------------------------------------------------------
-  world('ColosseumPillar', { smooth: 30, tint: 'FF8A3D', fit: [[-1.5, 0, -1.5], [1.5, 22, 1.5]], kind: 'statue' }, kit => {
-    kit.lathe([[1.5, 0], [1.5, .6], [1.36, .74], [1.36, 1.2], [1.16, 1.36], [1.02, 1.5]], { n: 24, capStart: true, color: l => l === 3 ? C.BRASS : C.STONE });
-    kit.lathe([[1.02, 1.5], [1.04, 6], [1.0, 11], [.92, 16.8], [.94, 17.2]], { n: 24, jitter: (l, i) => i % 2 ? .93 : 1, color: (l, i) => i % 2 ? C.MARBLE : C.STONE_LIGHT });
-    kit.lathe([[.94, 17.2], [1.1, 17.5], [1.3, 18.1], [1.36, 18.6], [1.2, 18.9], [1.0, 19.2]], { n: 24, color: l => l === 1 || l === 2 ? TINT : C.BRASS });
-    for (const y of [6.2, 12.4]) kit.ring(1.04, .16, .22, C.BRASS, 24, PI / 2, 0, PI * 2, y);
-    // Fire bowl: a flared iron basin, a brass lip and a mound of tinted coals.
-    kit.lathe([[.5, 19.2], [1.3, 20.2], [1.48, 21.2], [1.4, 21.4], [1.2, 20.9], [0, 20.7]], { n: 24, color: l => l === 2 ? C.BRASS : C.IRON });
-    kit.lathe([[1.1, 20.9], [.9, 21.4], [.5, 21.75], [0, 21.9]], { n: 16, color: l => l < 1 ? TINT_DARK : TINT_LIGHT });
+  world('ColosseumPillars', { smooth: 30, tint: 'C15557', fit: [[-54, 3, -54], [54, 25, 54]], kind: 'statue', exactTint: true }, kit => {
+    const profile = [[1.5, 3], [1.5, 3.6], [1.0, 4.4], [1.04, 9], [.92, 19.8], [1.1, 20.4], [1.3, 21.2], [.6, 22.2], [1.3, 23.2], [1.48, 24.2], [.8, 24.6], [0, 25]];
+    const shade = [C.STONE, C.BRASS, C.MARBLE, C.MARBLE, TINT, TINT, C.BRASS, C.IRON, C.IRON, C.BRASS, TINT_LIGHT];
+    for (let k = 0; k < 8; k++) {
+      const a = k * PI / 4 + PI / 8;
+      const x = Math.cos(a) * 52, z = Math.sin(a) * 52;
+      kit.group({ pos: [x, 0, z] }, () => kit.lathe(profile, { n: 12, capStart: true, color: level => shade[Math.max(0, Math.min(level, shade.length - 1))] }));
+      if (k % 2 === 0) {
+        // Banner on the pillar's inner face (towards the floor), with a brass rod.
+        kit.group({ pos: [Math.cos(a) * 50.6, 0, Math.sin(a) * 50.6], rot: [0, PI / 2 - a, 0] }, () => {
+          kit.box(0, 16.4, 0, 2.8, .14, .14, C.BRASS);
+          kit.prism([[-1.2, 16.3], [1.2, 16.3], [1.2, 10.6], [0, 11.6], [-1.2, 10.6]], .08, TINT);
+          kit.jewel(0, 14.2, .07, .5, .62, .04, C.BRASS);
+        });
+      }
+    }
   });
 };

@@ -4491,6 +4491,7 @@ local function applyStats(player,p,spawned,power)
 		end
 	end
 	local walk=Progression.walkSpeed(stats.speed)
+	if Duel.walkSpeed then walk=Duel.walkSpeed(player) or walk end -- §58 QC M6: a normalized duel walks at the template's speed
 	if Prayer.stunned(player) then walk=0 end -- Thieving: caught and stunned
 	if humanoid and humanoid.WalkSpeed~=walk then humanoid.WalkSpeed=walk end
 	-- Legacy small-number defense (0-7) used by the Warden and the Observatory.
@@ -10611,6 +10612,9 @@ do
 	function Strike.action(player,node)
 		-- QC L7: no journal, no state (a strike racing the leave never recreates it).
 		if not profiles[player] then return reply({ok=false,reason="sync"}) end
+		-- §58 QC L2: no gathering from inside the Sky Colosseum.
+		local okDuel,duel=pcall(function() return player:GetAttribute("DuelArena") end)
+		if okDuel and type(duel)=="string" and duel~="" then return reply({ok=false,reason="busy",message="Not from inside the Colosseum."}) end
 		local s=stateOf(player)
 		local now=os.clock()
 		s.tokens=math.min(BURST,s.tokens+(now-s.tokenAt)*RATE)
@@ -12464,6 +12468,68 @@ do
 			for _,k in ipairs(FIGHT_ATTRS) do player:SetAttribute(k,nil) end
 		end)
 	end
+	Duel.returnedAt={} -- [player] = os.clock() of the last return home (QC H1: no purse penalty right after)
+	Duel.entry={}      -- [player] = {frac, walk}: health fraction and walk speed at entry (QC M3 / M6)
+	-- QC H1: the stored origin counts only while archipelago ground (workspace.Islands;
+	-- never a ship, a temporary model or a crew haven) lies within DU.RETURN_PROBE below it.
+	local TEMP_ATTRS={"Temporary","VesselId","SailVessel","CrewHaven","Haven"}
+	local function solidGround(pos)
+		if typeof(pos)~="Vector3" then return nil end
+		local okI,islands=pcall(function() return workspace:FindFirstChild("Islands") end)
+		if not okI or not islands then return nil end
+		local params=nil
+		pcall(function()
+			params=RaycastParams.new()
+			params.FilterType=Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances={islands}
+		end)
+		local ok,hit=pcall(function() return workspace:Raycast(pos+Vector3.new(0,3,0),Vector3.new(0,-(DU.RETURN_PROBE+3),0),params) end)
+		if not ok or not hit or not hit.Instance then return nil end
+		local part=hit.Instance
+		local okD,inside=pcall(function() return part.Parent~=nil and part:IsDescendantOf(islands) end)
+		if not okD or not inside then return nil end
+		local node=part
+		while node and node~=islands do
+			for _,a in ipairs(TEMP_ATTRS) do
+				local okA,v=pcall(function() return node:GetAttribute(a) end)
+				if okA and v~=nil and v~=false and v~="" then return nil end
+			end
+			node=node.Parent
+		end
+		return hit.Position
+	end
+	-- Where a player goes when the stored origin is no longer safe: their own home
+	-- landing (RespawnLocation, else the island centre's ground), else the Hub
+	-- spawn anchor. nil: nothing safe was found (the caller respawns them).
+	local function fallbackHome(player)
+		local okS,spawn=pcall(function() return player.RespawnLocation end)
+		if okS and spawn then
+			local okP,at=pcall(function() return if spawn.Parent then spawn.Position+Vector3.new(0,spawn.Size.Y/2,0) else nil end)
+			if okP and at then return at,"home" end
+		end
+		local c=player:GetAttribute("IslandCenter")
+		if typeof(c)=="Vector3" then
+			local g=solidGround(c+Vector3.new(0,DU.RETURN_PROBE-4,0))
+			if g then return g,"home" end
+		end
+		local a=Trails.anchor and Trails.anchor("Spawn")
+		if a then
+			local okA,at=pcall(function() return a.CFrame.Position end)
+			if okA and at then return at,"hub" end
+		end
+		return nil,nil
+	end
+	function Duel.destination(player,origin)
+		local g=solidGround(origin)
+		if g then return origin,"origin" end
+		return fallbackHome(player)
+	end
+	-- QC L5: the duel's own health mirroring never counts as a hit (wardrobe, trade, duel gates).
+	local function setHealth(pl,h,value)
+		local before=QoL.hurtAt and QoL.hurtAt[pl]
+		pcall(function() h.Health=value end)
+		if QoL.hurtAt then QoL.hurtAt[pl]=before end
+	end
 	-- Mirrors the duel health onto the attributes (HUD) and the humanoid (bars).
 	local function mirror(d)
 		for _,pl in ipairs({d.a,d.b}) do
@@ -12474,21 +12540,46 @@ do
 				pl:SetAttribute("DuelLive",d.stage=="live")
 			end)
 			local h=humanoidOf(pl)
-			if h and h.Health>0 and d.max[pl]>0 then
-				pcall(function() h.Health=math.max(1,h.MaxHealth*d.hp[pl]/d.max[pl]) end)
-			end
+			if h and h.Health>0 and d.max[pl]>0 then setHealth(pl,h,math.max(1,h.MaxHealth*d.hp[pl]/d.max[pl])) end
 		end
 	end
-	-- Back to where they stood; a full heal on exit (never mid-fight).
+	-- Back to where they stood (QC H1: only onto archipelago ground, else home / the
+	-- Hub), with the health fraction and walk speed they had at entry (QC M3 / M6).
 	local function sendHome(player,origin)
 		clearAttrs(player)
+		local entry=Duel.entry[player]
+		Duel.entry[player]=nil
 		if not player.Parent then return false end
 		local h=humanoidOf(player)
 		if not h or h.Health<=0 then return false end -- a fallen character respawns at home on its own
-		local ok=land(player,origin)
-		pcall(function() h.Health=h.MaxHealth end)
+		Duel.returnedAt[player]=os.clock()
+		local at,kind=Duel.destination(player,origin)
+		local ok=false
+		if at then ok=land(player,at+Vector3.new(0,if kind=="origin" then 0 else 3,0))
+		else ok=pcall(function() player:LoadCharacter() end) end
+		local frac=entry and entry.frac or 1
+		setHealth(player,h,math.clamp(frac,0.01,1)*h.MaxHealth)
+		if entry and entry.walk then pcall(function() h.WalkSpeed=entry.walk end) end
+		if QoL.hurtAt then QoL.hurtAt[player]=nil end
 		if ok then Duel.stats.returns+=1 end
+		Duel.stats.lastReturn=kind or "respawn"
 		return ok
+	end
+	-- Entry state for the exit restore.
+	local function remember(player)
+		local h=humanoidOf(player)
+		local frac=1
+		if h then
+			local okF,f=pcall(function() return h.Health/math.max(1,h.MaxHealth) end)
+			if okF and f==f then frac=math.clamp(f,0,1) end
+		end
+		Duel.entry[player]={frac=frac,walk=h and h.WalkSpeed or nil}
+	end
+	-- QC M6: a normalized duel walks at the template's speed while it runs.
+	function Duel.walkSpeed(player)
+		local d=Duel.fights[player]
+		if d and d.stage~="done" and d.rules.normalized then return Progression.walkSpeed(DU.TEMPLATE.speed) end
+		return nil
 	end
 	------------------------------------------------------------------------
 	-- Rules screen.
@@ -12544,12 +12635,16 @@ do
 			if why then return "Cannot start: "..why end
 		end
 		if not near(s.a,s.b) then return "Cannot start: you walked too far apart." end
+		-- QC L6: both characters must be whole before anything changes.
+		for _,pl in ipairs({s.a,s.b}) do
+			if not rootOf(pl) or not humanoidOf(pl) then return "Cannot start: "..nameOf(pl).." is not ready." end
+		end
 		local slot=freeSlot()
 		if not slot then return "All "..DU.SLOTS.." arenas are in use. Accept again in a moment." end
 		Duel.seq+=1
 		local now=os.clock()
 		local d={id="D"..Duel.seq.."-"..os.time()%100000,a=s.a,b=s.b,slot=slot,rules=DU.cleanRules(s.rules),stage="countdown",
-			at=now,liveAt=now+DU.COUNTDOWN,hp={},max={},def={},origin={},dealt={},spectators={},warned={}}
+			at=now,liveAt=now+DU.COUNTDOWN,hp={},max={},def={},origin={},dealt={},hits={},air={},spectators={},warned={}}
 		d.endsAt=d.liveAt+DU.FIGHT_SECONDS
 		d.ranked=d.rules.ranked and s.eligible
 		for side,pl in ipairs({s.a,s.b}) do
@@ -12560,6 +12655,8 @@ do
 			d.def[pl]=if d.rules.normalized then DU.TEMPLATE.defense else stats.defense
 			d.origin[pl]=rootOf(pl).Position
 			d.dealt[pl]=0
+			d.hits[pl]=0
+			remember(pl)
 			d.side=d.side or {}
 			d.side[pl]=side
 			-- No-prayer duels start with every prayer off (and Duel.locked keeps them off).
@@ -12578,6 +12675,7 @@ do
 			pl:SetAttribute("DuelFoe",other(d,pl).UserId)
 			pl:SetAttribute("DuelSlot",slot)
 			land(pl,v3(DU.spawnFor(slot,side))+Vector3.new(0,3,0),centre)
+			if d.rules.normalized then local h=humanoidOf(pl); if h then pcall(function() h.WalkSpeed=Progression.walkSpeed(DU.TEMPLATE.speed) end) end end
 		end
 		mirror(d)
 		return nil,d
@@ -12594,28 +12692,48 @@ do
 		if how~="shutdown" and pa and pb then
 			local ra,rb=record(a,pa),record(b,pb)
 			local t=os.time()
-			local ranked=d.ranked
-			if ranked and elapsed<DU.MIN_FIGHT then ranked=false; note=" (under "..DU.MIN_FIGHT.." s: no ladder points)" end
-			if ranked and not (DU.pairOk(ra.pairs[tostring(b.UserId)],t) and DU.pairOk(rb.pairs[tostring(a.UserId)],t)) then
-				ranked=false; note=" (pair limit: "..DU.PAIR_CAP.." ranked duels per hour)"
+			-- QC M1 / M7 (lead): who the result counts for.
+			--   defeat (health to 0): both, whatever the time;
+			--   forfeit / disconnect / down (a quit): always the quitter's loss; the
+			--     winner gains only after DU.MIN_FIGHT s or DU.MIN_HITS landed blows,
+			--     and never against an opponent with < DU.PROVISIONAL ranked games;
+			--   timeout: both (a draw). Every case needs the hourly and the season
+			--   pair caps on both journals. Shutdown: nobody.
+			local base=d.ranked
+			if base and not (DU.pairOk(ra.pairs[tostring(b.UserId)],t) and DU.pairOk(rb.pairs[tostring(a.UserId)],t)) then
+				base=false; note=" (pair limit: "..DU.PAIR_CAP.." ranked duels per hour)"
 			end
+			if base and not (DU.seasonPairOk(ra,b.UserId) and DU.seasonPairOk(rb,a.UserId)) then
+				base=false; note=" (season limit: "..DU.SEASON_PAIR_CAP.." ranked duels against one opponent)"
+			end
+			local counts={[a]=base,[b]=base}
+			local quit=how=="forfeit" or how=="disconnect" or how=="down"
+			if base and quit and winner then
+				local loser=other(d,winner)
+				local loserRec=if loser==a then ra else rb
+				if not (elapsed>=DU.MIN_FIGHT or (d.hits[winner] or 0)>=DU.MIN_HITS) then
+					counts[winner]=false; note=" (too short for ladder points)"
+				elseif loserRec.games<DU.PROVISIONAL then
+					counts[winner]=false; note=" (no points for a quit by a provisional opponent)"
+				end
+			end
+			local ranked=counts[a] or counts[b]
 			local sa=if winner==a then 1 elseif winner==b then 0 else 0.5
 			local before={[a]=ra.rating,[b]=rb.rating}
 			local deltas={}
-			deltas[a]=DU.apply(ra,before[b],sa,ranked,t,b.UserId,nameOf(b),how)
-			deltas[b]=DU.apply(rb,before[a],1-sa,ranked,t,a.UserId,nameOf(a),how)
-			d.result={winner=winner,how=how,ranked=ranked,deltas=deltas,elapsed=elapsed}
-			if ranked then
-				local s=season()
-				Duel.dirty[a.UserId]={season=s,rating=ra.rating}
-				Duel.dirty[b.UserId]={season=s,rating=rb.rating}
-			end
+			deltas[a]=DU.apply(ra,before[b],sa,counts[a],t,b.UserId,nameOf(b),how)
+			deltas[b]=DU.apply(rb,before[a],1-sa,counts[b],t,a.UserId,nameOf(a),how)
+			d.result={winner=winner,how=how,ranked=ranked,counts=counts,deltas=deltas,elapsed=elapsed}
+			local s=season()
+			Duel.seq+=1
+			if counts[a] then Duel.dirty[a.UserId]={season=s,rating=ra.rating,seq=Duel.seq} end
+			if counts[b] then Duel.dirty[b.UserId]={season=s,rating=rb.rating,seq=Duel.seq} end
 			for _,pl in ipairs({a,b}) do
 				local foe=other(d,pl)
 				local head=if winner==pl then "Victory over " elseif winner==foe then "Defeat by " else "Draw with "
 				local why=if how=="forfeit" then (if winner==pl then " (forfeit)" else " (you forfeited)")
 					elseif how=="disconnect" then " (they left)" elseif how=="timeout" then " (time ran out)" elseif how=="down" then " (fell)" else ""
-				local points=if ranked then string.format("  ·  %+d ladder points",deltas[pl]) else "  ·  friendly"..note
+				local points=if counts[pl] then string.format("  ·  %+d ladder points",deltas[pl]) elseif d.ranked then "  ·  no ladder points"..note else "  ·  friendly"
 				d.result[pl]=head..nameOf(foe)..why..points.."."
 			end
 		elseif how=="shutdown" then
@@ -12653,7 +12771,16 @@ do
 		if not alive(player) or not alive(victim) then return {ok=false,reason="target"} end
 		local ra,rv=rootOf(player),rootOf(victim)
 		if not ra or not rv or not DU.onFloor(d.slot,ra.Position) or not DU.onFloor(d.slot,rv.Position) then return {ok=false,reason="arena"} end
-		if op=="duelCheck" then return {ok=true,defense=d.def[victim],level=level(profiles[victim] and profiles[victim].xp.Combat or 0)} end
+		-- QC M2: no blows from a fighter airborne for more than DU.AIR_LIMIT seconds.
+		local h=humanoidOf(player)
+		local okAir,inAir=pcall(function() return tostring(h.FloorMaterial)=="Enum.Material.Air" end)
+		if okAir and inAir then
+			d.air[player]=d.air[player] or os.clock()
+			if os.clock()-d.air[player]>DU.AIR_LIMIT then return {ok=false,reason="arena"} end
+		else
+			d.air[player]=nil
+		end
+		if op=="duelCheck" then return {ok=true,defense=d.def[victim],level=level(profiles[victim] and profiles[victim].xp.Combat or 0),normalized=d.rules.normalized==true} end
 		local raw
 		if d.rules.normalized then raw=DU.normalRaw(style,payload.crit==true)
 		else
@@ -12671,6 +12798,7 @@ do
 		amount=math.min(amount,d.hp[victim])
 		d.hp[victim]-=amount
 		d.dealt[player]+=amount
+		d.hits[player]+=1
 		mirror(d)
 		local ended=false
 		if d.hp[victim]<=0 then finish(d,player,"defeat"); ended=true end
@@ -12684,7 +12812,9 @@ do
 		if not d or type(reply)~="table" then return reply end
 		reply.stats=if d.rules.normalized then table.clone(DU.TEMPLATE) else table.clone(reply.stats)
 		reply.stats.lifesteal=0
-		if not d.rules.prayer then reply.prayer=nil end
+		-- QC L7: offence / defence / mana prayers never apply in PvP; protection is
+		-- applied by Duel.bridge itself (DU.PRAYER_PROTECT) when the prayer rule is on.
+		reply.prayer=nil
 		reply.mastery=nil
 		return reply
 	end
@@ -12701,8 +12831,12 @@ do
 			w.spectators[player]=nil
 			Duel.watching[player]=nil
 			clearAttrs(player)
+			Duel.entry[player]=nil
 			return true
 		end
+		-- QC H1: a death right after the return home (a bad landing) costs nothing either.
+		local back=Duel.returnedAt[player]
+		if back and os.clock()-back<=DU.RETURN_GRACE then return true end
 		return false
 	end
 	------------------------------------------------------------------------
@@ -12771,6 +12905,7 @@ do
 		if not allowed then return "Too many requests. Try again in "..wait.."s." end
 		local root=rootOf(player)
 		if not root then return "You cannot travel right now." end
+		remember(player)
 		d.spectators[player]={k=k,origin=root.Position}
 		Duel.watching[player]=d
 		player:SetAttribute(DU.FLAG,d.id..":spectator")
@@ -12794,23 +12929,40 @@ do
 		return if ok then store else nil
 	end
 	-- Writes at most DU.BOARD.PER_FLUSH entries, each player at most once per DU.BOARD.PLAYER_GAP.
-	function Duel.flushBoard()
+	-- QC M4 / L4: take a snapshot of at most DU.BOARD.PER_FLUSH entries (each player
+	-- at most once per DU.BOARD.PLAYER_GAP unless `only` / `force`), then write them in
+	-- one spawned writer while an in-flight guard stops a second flush. A write is
+	-- skipped when a newer entry for that player was queued meanwhile; a failed
+	-- write is requeued unless a newer one exists. Returns the number taken.
+	Duel.flushing=false
+	function Duel.flushBoard(force,only)
+		if Duel.flushing then return 0 end
 		Duel.flushedAt=os.clock()
 		local now=os.clock()
-		local n=0
+		local batch={}
 		for uid,entry in pairs(Duel.dirty) do
-			if n>=DU.BOARD.PER_FLUSH then break end
-			if now-(Duel.wroteAt[uid] or -math.huge)>=DU.BOARD.PLAYER_GAP then
-				Duel.dirty[uid]=nil
-				Duel.wroteAt[uid]=now
-				n+=1
-				local store=boardStore(entry.season)
-				local ok=store~=nil and pcall(function() store:SetAsync(tostring(uid),math.floor(entry.rating)) end)
-				Duel.stats.boardWrites+=1
-				if not ok and not Duel.dirty[uid] then Duel.dirty[uid]=entry end -- retried after the gap
+			if #batch>=DU.BOARD.PER_FLUSH then break end
+			if (only==nil or only==uid) and (force or now-(Duel.wroteAt[uid] or -math.huge)>=DU.BOARD.PLAYER_GAP) then
+				table.insert(batch,{uid=uid,entry=entry})
 			end
 		end
-		return n
+		if #batch==0 then return 0 end
+		for _,job in ipairs(batch) do Duel.dirty[job.uid]=nil; Duel.wroteAt[job.uid]=now end
+		Duel.flushing=true
+		task.spawn(function()
+			for _,job in ipairs(batch) do
+				local uid,entry=job.uid,job.entry
+				local newer=Duel.dirty[uid]
+				if not (newer and (newer.seq or 0)>(entry.seq or 0)) then
+					local store=boardStore(entry.season)
+					local ok=store~=nil and pcall(function() store:SetAsync(tostring(uid),math.floor(entry.rating)) end)
+					Duel.stats.boardWrites+=1
+					if not ok and not Duel.dirty[uid] then Duel.dirty[uid]=entry end -- retried after the gap
+				end
+			end
+			Duel.flushing=false
+		end)
+		return #batch
 	end
 	-- Reads the top DU.BOARD.SIZE at most once per DU.BOARD.CACHE seconds per server.
 	function Duel.refreshBoard()
@@ -12884,12 +13036,17 @@ do
 			end
 		end
 		if now-Duel.flushedAt>=DU.BOARD.FLUSH and next(Duel.dirty) then Duel.flushBoard() end
+		-- QC L4: write times past the gap and stale return marks are pruned.
+		for uid,at in pairs(Duel.wroteAt) do if now-at>=DU.BOARD.PLAYER_GAP then Duel.wroteAt[uid]=nil end end
+		for pl,at in pairs(Duel.returnedAt) do if now-at>DU.RETURN_GRACE then Duel.returnedAt[pl]=nil end end
 	end
 	-- Disconnect = forfeit (settled while the journal is still live, before the final save).
 	function Duel.depart(player)
 		Duel.closing[player]=true
 		local d=Duel.fights[player]
 		if d and d.stage~="done" then finish(d,other(d,player),"disconnect") end
+		-- QC L4: the leaver's board entry is written now (their journal is about to go).
+		if Duel.dirty[player.UserId] then pcall(Duel.flushBoard,true,player.UserId) end
 		unwatch(player)
 		local s=Duel.setups[player]
 		if s then endSetup(s,"Duel cancelled: "..nameOf(player).." left.",player) end
@@ -12919,7 +13076,9 @@ do
 		end
 		local seen={}
 		for _,s in pairs(Duel.setups) do if not seen[s] then seen[s]=true; endSetup(s,"Duel cancelled: the island is closing.",nil) end end
-		pcall(Duel.flushBoard)
+		-- QC M4 / L4: one spawned flush, ignoring the per-player gap; shutdown never waits on it.
+		Duel.flushing=false
+		pcall(Duel.flushBoard,true)
 	end
 	------------------------------------------------------------------------
 	-- Snapshot (snapshot.duel).
@@ -13122,30 +13281,48 @@ do
 		end
 		return "Unknown duel action."
 	end
-	-- Server-only inspection (verify-duels; never replicated).
-	local debug=Instance.new("BindableFunction")
-	debug.Name="IsleDuelDebug"
-	debug.OnInvoke=function(op,player)
-		if op=="stats" then
-			local fights,slots,watching=0,0,0
-			for _ in pairs(Duel.fights) do fights+=1 end
-			for _ in pairs(Duel.slots) do slots+=1 end
-			for _ in pairs(Duel.watching) do watching+=1 end
-			local dirty=0
-			for _ in pairs(Duel.dirty) do dirty+=1 end
-			return {fights=fights,slots=slots,watching=watching,dirty=dirty,boardWrites=Duel.stats.boardWrites,boardReads=Duel.stats.boardReads,returns=Duel.stats.returns}
-		elseif op=="fight" then
-			local d=Duel.fights[player]
-			return d and {id=d.id,slot=d.slot,stage=d.stage,hp=d.hp[player],max=d.max[player],liveAt=d.liveAt,endsAt=d.endsAt,ranked=d.ranked}
-		elseif op=="flush" then
-			return Duel.flushBoard()
-		elseif op=="markDirty" then
-			for i=1,math.clamp(tonumber(player) or 0,0,100) do Duel.dirty[900000+i]={season=season(),rating=DU.START+i} end
+	-- Server-only inspection (verify-duels; never replicated). QC L8: only in Studio or
+	-- under the test harness (__IsleDuelTest), never on a live server.
+	local okStudio,studio=pcall(function() return RunService:IsStudio() end)
+	if (okStudio and studio) or __IsleDuelTest==true then
+		local debug=Instance.new("BindableFunction")
+		debug.Name="IsleDuelDebug"
+		debug.OnInvoke=function(op,player)
+			if op=="stats" then
+				local fights,slots,watching=0,0,0
+				for _ in pairs(Duel.fights) do fights+=1 end
+				for _ in pairs(Duel.slots) do slots+=1 end
+				for _ in pairs(Duel.watching) do watching+=1 end
+				local dirty=0
+				for _ in pairs(Duel.dirty) do dirty+=1 end
+				return {fights=fights,slots=slots,watching=watching,dirty=dirty,boardWrites=Duel.stats.boardWrites,boardReads=Duel.stats.boardReads,returns=Duel.stats.returns}
+			elseif op=="fight" then
+				local d=Duel.fights[player]
+				return d and {id=d.id,slot=d.slot,stage=d.stage,hp=d.hp[player],max=d.max[player],liveAt=d.liveAt,endsAt=d.endsAt,ranked=d.ranked}
+			elseif op=="flush" then
+				return Duel.flushBoard()
+			elseif op=="markDirty" then
+				for i=1,math.clamp(tonumber(player) or 0,0,100) do Duel.dirty[900000+i]={season=season(),rating=DU.START+i,seq=0} end
+				return true
+			elseif op=="dirty" and type(player)=="table" then
+			Duel.dirty[player.uid]={season=season(),rating=player.rating,seq=player.seq}
 			return true
+		elseif op=="isDirty" then
+			local e=Duel.dirty[player]
+			return e and {rating=e.rating,seq=e.seq}
+		elseif op=="wroteAt" then
+				local n=0
+				for _ in pairs(Duel.wroteAt) do n+=1 end
+				return n
+			elseif op=="lastReturn" then
+				return Duel.stats.lastReturn
+			elseif op=="flushing" then
+				return Duel.flushing
+			end
+			return nil
 		end
-		return nil
+		debug.Parent=ServerStorage
 	end
-	debug.Parent=ServerStorage
 	task.spawn(function()
 		while task.wait(1) do pcall(Duel.tick) end
 	end)

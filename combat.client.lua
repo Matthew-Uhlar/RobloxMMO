@@ -1862,6 +1862,8 @@ RunService.RenderStepped:Connect(function()
 	local shown = if boss and liveMonster(boss) then boss else target
 	-- World Boss HUD owns the top-lane slot while it shows.
 	if WBH.visible then shown = nil end
+	-- §58 QC M5: the duel HUD (duel.client.lua) owns the top slot while the target is the duel opponent.
+	if shown ~= nil and (shown == duelFoe() or player:GetAttribute("DuelArena") ~= nil and player:GetAttribute("DuelArena") ~= "") then shown = nil end
 	if not shown then
 		panel.Visible = false
 		return

@@ -20020,11 +20020,17 @@ DU.EDIT_BURST, DU.EDIT_RATE = 10, 2         -- rule changes: burst 10, two more 
 DU.COMBAT_GRACE = 10          -- s after the last hit taken: "in combat"
 DU.ACCEPT_DELAY = 2           -- s after the last rule change before "Accept rules" counts
 DU.SETUP_IDLE = 120           -- s a rules screen may sit untouched
-DU.BUSY_KEYS = {"MinigameGame", "LairBoss", "RaidRun", "RaidLobby", "StoryFight", "SailVessel", "AgilityRun"} -- + DungeonInRun, DU.FLAG
+DU.BUSY_KEYS = {"MinigameGame", "LairBoss", "RaidRun", "RaidLobby", "StoryFight", "SailVessel", "AgilityRun", "AgilityMove", "VentFlight"} -- + DungeonInRun, DU.FLAG (QC L1: agility moves, vent flights)
 -- The fight.
 DU.COUNTDOWN = 5              -- s in the arena before the first blow counts
 DU.FIGHT_SECONDS = 180        -- a fight still running after this is a draw (timeout)
-DU.MIN_FIGHT = 20             -- s of live fighting before a result can move ladder points (alt farming)
+DU.MIN_FIGHT = 20             -- s of live fighting before a quit win can pay the winner (QC M1; a damage defeat always counts)
+DU.MIN_HITS = 5               -- ...or this many landed blows by the winner
+DU.FLOOR_CEILING = 12         -- QC M2: a fighter more than this above the floor surface is off the floor (blows refused, pulled back)
+DU.AIR_LIMIT = 2              -- QC M2: s airborne after which blows are refused
+DU.RETURN_PROBE = 12          -- QC H1: the stored origin needs archipelago ground within this many studs below it
+DU.RETURN_GRACE = 5           -- QC H1: s after a return during which a death costs no purse coins
+DU.NORMAL_WEAPON = {ranged = {speed = 1.1, range = 30}, magic = {speed = 1.2, range = 30}} -- QC M6: normalized weapon speed / reach
 DU.HIT_CAP = 0.25             -- one hit never removes more than this share of the victim's duel health
 DU.DEFENSE_CAP = 300          -- Defense counted in PvP (PvE gear stays untouched)
 DU.RAW_CAP = 100000           -- a reported raw hit is clamped here
@@ -20053,8 +20059,9 @@ DU.SPAWN_OFFSET = 16          -- the two marks, +-Z from the centre
 DU.STAND_INNER, DU.STAND_OUTER = 50, 74   -- the spectator ring (tiered stands)
 DU.GALLERY_RADIUS, DU.GALLERY_Y = 66, 15  -- the spectators' promenade (top tier)
 DU.SPECTATE_MAX = 16
-DU.PILLARS, DU.BANNERS, DU.WALKWAY = 8, 4, 16
-DU.PART_BUDGET = 34           -- static parts per arena slot (colosseum.server.lua)
+DU.PILLARS, DU.BANNERS, DU.WALKWAY = 8, 4, 4  -- pillars / banners are one forged colonnade; 4 promenade plates
+DU.PROMENADE_MID, DU.PROMENADE_LEN = 64.6, 30  -- plate centre radius and length (straight plates on the curved promenade)
+DU.PART_BUDGET = 7            -- QC M8: static parts per arena slot (floor, ring, 4 plates, colonnade)
 DU.SLOT_COLORS = {"C15557", "3E7CC9", "D9A441", "5BAA6B"}
 -- Ladder (seasonal Elo; no decay).
 DU.START = 1200
@@ -20065,12 +20072,14 @@ DU.FLOOR = 100
 DU.DECAY = false
 DU.PAIR_CAP = 3               -- ranked results per pair per DU.PAIR_WINDOW
 DU.PAIR_WINDOW = 3600
+DU.SEASON_PAIR_CAP = 6        -- QC M7 (lead): ranked results against any one opponent per season
 DU.MIN_ACCOUNT_DAYS = 7       -- newer Roblox accounts duel unranked only
-DU.MIN_COMBAT = 10            -- Combat level for ranked duels
+DU.MIN_COMBAT = 40            -- QC M7 (lead): Combat level for ranked duels
 DU.HISTORY = 10
 DU.SEASON_EPOCH = 1796083200  -- 2026-12-01 00:00 UTC (season 1 starts)
 DU.SEASON_DAYS = 56
 DU.REWARD_MIN_GAMES = 5
+DU.REWARD_MIN_OPPONENTS = 5   -- QC M7 (lead): a season reward needs this many distinct ranked opponents
 -- Cosmetic season rewards only: a title and a banner colour. No stats, ever.
 DU.TIERS = {
 	{id = "Storm", min = 1800, title = "Stormcrowned Champion", banner = "8FD3FF"},
@@ -20151,10 +20160,17 @@ function DU.spawnFor(i, side)
 	local c = DU.slotCenter(i)
 	return {x = c.x, y = c.y + DU.FLOOR_TOP, z = c.z + (if side == 1 then -DU.SPAWN_OFFSET else DU.SPAWN_OFFSET)}
 end
+-- Seat k: plates at 45° + 90° steps, DU.SPECTATE_MAX / DU.WALKWAY seats along each.
+function DU.plateAngle(p) return (p - 1) * math.pi / 2 + math.pi / 4 end
 function DU.galleryFor(i, k)
 	local c = DU.slotCenter(i)
-	local a = (k - 1) * 2 * math.pi / DU.SPECTATE_MAX + math.pi / DU.SPECTATE_MAX
-	return {x = c.x + math.cos(a) * DU.GALLERY_RADIUS, y = c.y + DU.GALLERY_Y, z = c.z + math.sin(a) * DU.GALLERY_RADIUS}
+	local per = math.max(1, DU.SPECTATE_MAX // DU.WALKWAY)
+	local p = (k - 1) % DU.WALKWAY + 1
+	local j = (k - 1) // DU.WALKWAY
+	local a = DU.plateAngle(p)
+	local t = (j - (per - 1) / 2) * (DU.PROMENADE_LEN - 6) / math.max(1, per - 1)
+	local rx, rz = math.cos(a), math.sin(a)
+	return {x = c.x + rx * DU.PROMENADE_MID - rz * t, y = c.y + DU.GALLERY_Y, z = c.z + rz * DU.PROMENADE_MID + rx * t}
 end
 local function pos3(pos)
 	if type(pos) == "table" then return {x = pos.x or pos.X, y = pos.y or pos.Y, z = pos.z or pos.Z} end
@@ -20164,7 +20180,7 @@ local function flat(c, p) local dx, dz = p.x - c.x, p.z - c.z return math.sqrt(d
 -- A fighter at pos (table or Vector3) is inside the duelling floor of slot i.
 function DU.onFloor(i, pos)
 	local c, p = DU.slotCenter(i), pos3(pos)
-	return flat(c, p) <= DU.BOUND_RADIUS and p.y >= c.y + DU.FLOOR_TOP - DU.FLOOR_DROP and p.y <= c.y + 60
+	return flat(c, p) <= DU.BOUND_RADIUS and p.y >= c.y + DU.FLOOR_TOP - DU.FLOOR_DROP and p.y <= c.y + DU.FLOOR_TOP + DU.FLOOR_CEILING
 end
 -- A spectator stays in the stands: never on (or under) the floor, never past the ring.
 function DU.inStands(i, pos)
@@ -20199,16 +20215,22 @@ function DU.seasonAt(t)
 end
 function DU.seasonEnds(season) return DU.SEASON_EPOCH + season * DU.SEASON_DAYS * 86400 end
 function DU.boardName(season) return DU.BOARD.PREFIX .. tostring(season) end
-function DU.tierFor(rating, games)
+-- opponents: distinct ranked opponents this season (a number or the rec.vs table).
+function DU.tierFor(rating, games, opponents)
 	if (tonumber(games) or 0) < DU.REWARD_MIN_GAMES then return nil end
+	local n = opponents
+	if type(n) == "table" then local c = 0 for _ in pairs(n) do c += 1 end n = c end
+	if (tonumber(n) or 0) < DU.REWARD_MIN_OPPONENTS then return nil end
 	for _, t in ipairs(DU.TIERS) do if rating >= t.min then return t end end
 	return nil
 end
 -- The journal record p.duel ------------------------------------------------------
 function DU.fresh(season)
 	return {v = DU.VERSION, season = season, rating = DU.START, games = 0, wins = 0, losses = 0, draws = 0, peak = DU.START,
-		pairs = {}, rewards = {}, title = nil, recent = {}}
+		pairs = {}, vs = {}, rewards = {}, title = nil, recent = {}}
 end
+-- QC M7: ranked results against this opponent this season stay under DU.SEASON_PAIR_CAP.
+function DU.seasonPairOk(rec, uid) return ((type(rec) == "table" and type(rec.vs) == "table" and rec.vs[tostring(uid)]) or 0) < DU.SEASON_PAIR_CAP end
 function DU.owns(rec, tierId)
 	for _, r in ipairs(type(rec) == "table" and type(rec.rewards) == "table" and rec.rewards or {}) do if r.tier == tierId then return true end end
 	return false
@@ -20235,6 +20257,14 @@ function DU.migrate(rec, season, now)
 			end
 		end
 	end
+	if type(rec.vs) == "table" then
+		local n = 0
+		for uid, c in pairs(rec.vs) do
+			local key = tostring(uid)
+			local k = DU.whole(c, 1, 1000)
+			if k and n < 200 and string.match(key, "^%d+$") and #key <= 16 then out.vs[key] = k; n += 1 end
+		end
+	end
 	if type(rec.rewards) == "table" then
 		local seen = {}
 		for _, r in ipairs(rec.rewards) do
@@ -20256,7 +20286,7 @@ function DU.migrate(rec, season, now)
 	end
 	local granted = nil
 	if out.season < season then
-		local tier = DU.tierFor(out.rating, out.games)
+		local tier = DU.tierFor(out.rating, out.games, out.vs)
 		if tier then
 			local have = false
 			for _, r in ipairs(out.rewards) do if r.s == out.season then have = true end end
@@ -20281,6 +20311,8 @@ function DU.apply(rec, opponentRating, score, ranked, now, opponentUid, opponent
 		if score == 1 then rec.wins += 1 elseif score == 0 then rec.losses += 1 else rec.draws += 1 end
 		rec.peak = math.max(rec.peak, rec.rating)
 		local key = tostring(opponentUid)
+		rec.vs = type(rec.vs) == "table" and rec.vs or {}
+		rec.vs[key] = (rec.vs[key] or 0) + 1
 		local list = DU.prunePair(rec.pairs[key], now)
 		table.insert(list, now)
 		rec.pairs[key] = list

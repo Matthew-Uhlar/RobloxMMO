@@ -5,16 +5,16 @@
 -- the Sky Colosseum block of server.server.lua, which reads the same geometry
 -- from Data.Duel (spawn marks, the floor bound, the spectator gallery).
 --
--- Each slot (Data.Duel.PART_BUDGET parts at most):
+-- Each slot (Data.Duel.PART_BUDGET = 7 parts; QC M8: the arenas share the 4000-part
+-- static world budget):
 --   * the duelling floor: an 80-stud collidable cylinder (the fallback) forged as
 --     ColosseumFloor (marble, tinted sigil and inlays, the fighters' marks)
---   * the keel: a floating rock hull under the floor (IslandKeel, no collision)
---   * the spectator ring: a Stands model whose invisible host is forged as
---     ColosseumStands (ShapeOwnsModel) over 16 collidable promenade plates at
+--   * the spectator ring and keel: a Stands model whose invisible host is forged
+--     as ColosseumStands (ShapeOwnsModel) over 4 collidable promenade plates at
 --     Data.Duel.GALLERY_Y (hidden locally once the ring mesh exists)
---   * 8 brazier pillars (ColosseumPillar) on the first tier, each with a warm
---     light at its fire bowl, and 4 banners (Banner) on the promenade in the
---     slot's colour
+--   * the colonnade: one invisible host forged as ColosseumPillars (8 brazier
+--     pillars on the first bench, 4 banners in the slot colour), with a warm
+--     light at every fire bowl (Attachments, not parts)
 -- Meshes are forged on each client by forge.client.lua (smooth, never low-poly);
 -- no part here is ever replicated per player.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -63,41 +63,29 @@ local function buildSlot(root, i)
 	floor.Shape = Enum.PartType.Cylinder
 	floor:SetAttribute("Shape", "ColosseumFloor")
 	floor:SetAttribute("Tint", tint)
-	-- Keel: the floating rock under the floor.
-	slot(model, "Keel", V(78, 44, 78), CFrame.new(centre + V(0, DU.FLOOR_TOP - 4 - 22, 0)), "IslandKeel", nil, "Uniform")
-	-- Spectator ring: one forged ring over the walkable promenade plates.
+	-- Spectator ring and keel: one forged ring over the walkable promenade plates.
 	local stands = Instance.new("Model")
 	stands.Name = "Stands"
 	stands.Parent = model
-	local host = slot(stands, "Ring", V(DU.STAND_OUTER * 2, 19, DU.STAND_OUTER * 2), CFrame.new(centre + V(0, 9.5, 0)), "ColosseumStands", tint)
+	local host = slot(stands, "Ring", V(DU.STAND_OUTER * 2, 56, DU.STAND_OUTER * 2), CFrame.new(centre + V(0, (19 - 37) / 2, 0)), "ColosseumStands", tint)
 	host:SetAttribute("ShapeOwnsModel", true)
-	local depth = 71 - 62.6
-	local mid = (71 + 62.6) / 2
-	local width = 2 * math.pi * 71 / DU.WALKWAY + 0.6
 	for k = 1, DU.WALKWAY do
-		local a = (k - 0.5) * 2 * math.pi / DU.WALKWAY
-		local at = centre + V(math.cos(a) * mid, DU.GALLERY_Y - 0.5, math.sin(a) * mid)
-		part(stands, "Promenade" .. k, V(depth, 1, width), CFrame.lookAt(at, V(centre.X, at.Y, centre.Z)) * CFrame.Angles(0, math.pi / 2, 0),
+		local a = DU.plateAngle(k)
+		local at = centre + V(math.cos(a) * DU.PROMENADE_MID, DU.GALLERY_Y - 0.5, math.sin(a) * DU.PROMENADE_MID)
+		part(stands, "Promenade" .. k, V(71 - 62.6 - 0.4, 1, DU.PROMENADE_LEN), CFrame.lookAt(at, V(centre.X, at.Y, centre.Z)) * CFrame.Angles(0, math.pi / 2, 0),
 			MARBLE, true, Enum.Material.Marble)
 	end
-	-- Brazier pillars on the first tier, between the floor and the benches.
+	-- Colonnade: eight brazier pillars and four banners in one forged mesh.
+	local colonnade = slot(model, "Colonnade", V(108, 22, 108), CFrame.new(centre + V(0, 14, 0)), "ColosseumPillars", tint)
 	for k = 1, DU.PILLARS do
 		local a = (k - 1) * 2 * math.pi / DU.PILLARS + math.pi / DU.PILLARS
-		local base = centre + V(math.cos(a) * 52, 3, math.sin(a) * 52)
-		local p = slot(model, "Pillar" .. k, V(3, 22, 3), CFrame.new(base + V(0, 11, 0)), "ColosseumPillar", nil, "Uniform")
 		local glow = Instance.new("Attachment")
-		glow.Name = "Brazier"
-		glow.Position = V(0, 10.6, 0)
-		glow.Parent = p
+		glow.Name = "Brazier" .. k
+		glow.Position = V(math.cos(a) * 52, 25.4 - 14, math.sin(a) * 52)
+		glow.Parent = colonnade
 		local light = Instance.new("PointLight")
 		light.Color, light.Brightness, light.Range, light.Shadows = Color3.fromRGB(255, 170, 90), 2.2, 22, false
 		light.Parent = glow
-	end
-	-- Banners on the promenade, facing the floor, in the slot's colour.
-	for k = 1, DU.BANNERS do
-		local a = (k - 1) * 2 * math.pi / DU.BANNERS
-		local at = centre + V(math.cos(a) * 70.2, DU.GALLERY_Y + 4.6, math.sin(a) * 70.2)
-		slot(model, "Banner" .. k, V(3.4, 4.8, 0.4), CFrame.lookAt(at, V(centre.X, at.Y, centre.Z)), "Banner", tint, "Uniform")
 	end
 	return model
 end

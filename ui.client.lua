@@ -10368,21 +10368,32 @@ end
 -- reward), cosmetic season titles to wear, recent results, the cached
 -- leaderboard (duelLadder; names resolved locally) and live duels to watch.
 Pages.duelNames=Pages.duelNames or {}
+Pages.duelWanted=Pages.duelWanted or {}
+-- QC L9: unknown names are batched: one resolver task per page draw, one redraw when done.
 function Pages.duelName(uid)
 	uid=num(uid,0)
 	local known=Pages.duelNames[uid]
 	if known then return known end
 	local okHere,here=pcall(function() return Players:GetPlayerByUserId(uid) end)
 	if okHere and here then return here.Name end
-	Pages.duelNames[uid]="#"..uid
+	Pages.duelWanted[uid]=true
+	return "#"..uid
+end
+function Pages.duelResolve()
+	if Pages.duelResolving or not next(Pages.duelWanted) then return end
+	local batch=Pages.duelWanted
+	Pages.duelWanted={}
+	Pages.duelResolving=true
 	task.spawn(function()
-		local ok,name=pcall(function() return Players:GetNameFromUserIdAsync(uid) end)
-		if ok and type(name)=="string" then
-			Pages.duelNames[uid]=name
-			if current=="Menu" and sectionOf and sectionOf.Menu=="Colosseum" then render() end
+		local got=false
+		for uid in pairs(batch) do
+			local ok,name=pcall(function() return Players:GetNameFromUserIdAsync(uid) end)
+			Pages.duelNames[uid]=if ok and type(name)=="string" then name else "#"..uid
+			got=true
 		end
+		Pages.duelResolving=nil
+		if got and current=="Menu" and sectionOf and sectionOf.Menu=="Colosseum" then render() end
 	end)
-	return Pages.duelNames[uid]
 end
 function Pages.drawColosseum()
 	local d=tbl(state.duel)
@@ -10441,6 +10452,7 @@ function Pages.drawColosseum()
 			table.insert(rows,"#"..fmt(num(r.rank,0)).."  "..escape(Pages.duelName(r.uid)).."  ·  "..fmt(num(r.rating,0)))
 		end
 	end
+	Pages.duelResolve()
 	card({name="DuelBoard",motif="Hunt",title="Season "..fmt(num(board and board.season or d.season,1)).." top duellists",
 		subtitle=board and ("Updated "..fmt(num(board.age,0)).."s ago") or "Loading…",lines=#rows>0 and rows or {"No ranked duels this season yet."},
 		actions={{caption="Refresh",name="DuelBoardRefresh",fn=function() send("duelLadder") end}}})
