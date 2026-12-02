@@ -108,7 +108,7 @@ do
 	eq(TR.cleanPending({id = "x"}), nil, "short id refused"); eq(TR.cleanPending({id = "abcdef", partner = "1"}), nil, "partner must be a number")
 	eq(TR.cleanPending({id = "bad id!", partner = 2}), nil, "id charset")
 	local rec = TR.cleanPending({id = "abc-12", partner = 2, give = {items = {Ore = 2}, coins = 1}, get = {coins = -1}, name = string.rep("n", 50)})
-	ok(rec and rec.give.items.Ore == 2 and rec.get.coins == 0 and #rec.name == 32, "pending sanitised")
+	ok(rec and rec.give.items.Ore == 2 and rec.get.coins == 0 and #rec.name == 48, "pending sanitised")
 	local list = {}
 	for i = 1, 60 do list = TR.pushLog(list, {id = "t" .. i, t = i, with = 2, name = "B", gave = {items = {}, coins = i}, got = {items = {}, coins = 0}}) end
 	eq(#list, TR.LOG_MAX, "log capped at 50"); eq(list[1].id, "t60", "newest first"); eq(list[50].id, "t11", "oldest dropped")
@@ -251,6 +251,7 @@ local function boot()
 	for _, co in ipairs(S.co) do if S.yieldOf[co] == 55 then S.saver = co end end
 	for _, co in ipairs(S.co) do if S.yieldOf[co] == 1 then S.ticks = S.ticks or {}; table.insert(S.ticks, co) end end
 	for _, o in ipairs(S.objects) do if o.OnServerInvoke then S.remote = o end end
+	for _, o in ipairs(S.objects) do if o.Name == "IsleTradeDebug" then S.debug = o end end
 	assert(S.saver and S.remote, "autosave loop and IsleAction found")
 	return S
 end
@@ -327,6 +328,7 @@ end
 local function saved(id) renew(); return prof(id) end
 local function tstate(p) return cmd(p, "state").trade end
 local function trader(id, items, coins, extra)
+	advance(TR.COMMIT_COOLDOWN) -- §57 QC M1: one commit per journal every TR.COMMIT_COOLDOWN seconds
 	return join(id, function(pr)
 		pr.accountMode = "standard"
 		pr.settings = {[TR.SETTING] = true}
@@ -676,7 +678,7 @@ local box7, co7 = send(B, "tradeConfirm", r7)
 ok(not box7.done and S.frozen[co7], "the commit is frozen at the decision")
 hook = nil
 local p101 = prof(101)
-eq(p101.items.Ore, 0, "escrow is durable: Ore out of A's journal")
+eq(p101.items.Ore, nil, "escrow is durable: Ore out of A's journal (QC L2: no zero-count stack)")
 ok(p101.tradePending ~= nil and prof(102).tradePending ~= nil, "both journals hold the prepared record")
 ok(has(msg(A, "tradeConfirm", r7), "already completing"), "double submit during the commit")
 ok(has(msg(B, "tradeConfirm", r7), "already completing"), "the confirmer's own double submit")
@@ -692,7 +694,7 @@ thaw(co7)
 ok(box7.done and has(box7.r[1].message, "Trade complete"), "the commit finishes")
 eq(trackedTotal(IDS, TRACK), before7, "no dupe, no loss")
 pa, pb = saved(101), saved(102)
-eq(pa.items.Ore, 0, "A gave all Ore"); eq(pb.items.Ore, 10, "B holds exactly 10 Ore"); eq(pa.items.Herb, 4, "A got Herb")
+eq(pa.items.Ore, nil, "A gave all Ore (QC L2: the emptied stack is removed)"); eq(pb.items.Ore, 10, "B holds exactly 10 Ore"); eq(pa.items.Herb, 4, "A got Herb")
 eq(pa.coins, 0, "A purse"); eq(pb.coins, 2000, "B purse")
 
 -- B8. A crash at every phase of the commit: both journals or neither.
@@ -946,6 +948,7 @@ A = join(101)
 eq(#saved(101).tradeLog, TR.LOG_MAX, "the capped log persists")
 
 -- B14. Snapshot hygiene: no partner journal data, no decision ids for the client to forge.
+advance(TR.COMMIT_COOLDOWN)
 openTrade(A, B)
 local snap = cmd(A, "state")
 local sess = snap.trade.session
@@ -961,6 +964,305 @@ local function leaksJournal(t, depth)
 end
 ok(not leaksJournal(snap.trade, 0), "the trade view never carries journal internals")
 msg(A, "tradeCancel")
+
+-- B15. §57 QC regressions (one per finding) and the report's test gaps.
+local function isTradeKey(key) return string.sub(key, 1, #TR.KEY_PREFIX) == TR.KEY_PREFIX end
+local function dbg(op, pl) return S.debug.OnInvoke(op, pl) end
+-- H1 (b)+(c): shutdown starts and A's release save hangs; no window can open after Trade.drain, nothing dupes.
+S = boot(); advance(200)
+A = trader(101, {Ore = 10}, 500)
+B = trader(102, {Herb = 8}, 300)
+local beforeH1 = trackedTotal(IDS, TRACK)
+do
+	hook = function(key, stage) if (key == "p101" or key == "p102") and stage == "before" then return "freeze" end return nil end
+	local S0 = S
+	local shut = run(function() for _, f in ipairs(S0.closers) do f() end end)
+	hook = nil
+	ok(not shut.done, "H1: shutdown is holding both release saves")
+	ok(has(msg(A, "tradeRequest", uid(B)), "closing"), "H1: no new window after Trade.drain (requester)")
+	ok(has(msg(B, "tradeRequest", uid(A)), "closing"), "H1: no new window after Trade.drain (target)")
+	ok(has(msg(B, "tradeAccept", uid(A)), "expired") or has(msg(B, "tradeAccept", uid(A)), "closing"), "H1: no accept either")
+	eq(dbg("stats").sessions, 0, "H1: no window exists")
+	for co, why in pairs(table.clone(S.frozen)) do thaw(co) end
+	settle(S)
+	ok(shut.done, "H1: shutdown finishes")
+	eq(data.p101.owner, "", "H1: A released"); eq(data.p102.owner, "", "H1: B released")
+	eq(trackedTotal(IDS, TRACK), beforeH1, "H1: nothing duplicated or lost")
+	eq(prof(101).items.Ore, 10, "H1: A keeps its Ore"); eq(prof(102).items.Ore, nil, "H1: B got no Ore")
+end
+S = boot(); advance(200)
+-- H1 (b): a leaving journal (close() began, its release save still running) cannot be traded with.
+A = trader(101, {Ore = 10}, 500)
+B = trader(102, {Herb = 8}, 300)
+do
+	hook = function(key, stage) if key == "p101" and stage == "before" then return "freeze" end return nil end
+	local leaving = run(function() S.Players.PlayerRemoving:Fire(A) end)
+	hook = nil
+	ok(not leaving.done, "H1: A's close is saving")
+	ok(has(msg(B, "tradeRequest", uid(A)), "is leaving"), "H1: a closing journal cannot be asked")
+	ok(has(msg(A, "tradeRequest", uid(B)), "closing"), "H1: a closing journal cannot ask")
+	for co in pairs(table.clone(S.frozen)) do thaw(co) end
+	settle(S)
+	ok(leaving.done, "H1: the close finishes")
+	S.online[101] = nil
+	-- H1 (a): a save of a journal that is gone is a failure in strict mode (the commit's prepare).
+	eq(dbg("strictSave", A), false, "H1: strict save of a missing journal fails")
+	eq(dbg("looseSave", A), true, "H1: the legacy save mode still reports success for a gone journal")
+	ok(dbg("strictSave", B) == true, "H1: strict save of a live journal succeeds")
+end
+-- H1 (a): a journal replaced mid-commit (a second same-server session is impossible, so the
+-- lease is stolen by another server while A's prepare save runs): the prepare fails, both abort.
+A = trader(101, {Ore = 10}, 500)
+B = trader(102, {Herb = 8}, 300)
+openTrade(A, B)
+msg(A, "tradeOffer", "Ore:6"); msg(B, "tradeOffer", "Herb:3")
+do
+	local r = confirmA(A, B)
+	hook = function(key, stage) if key == "p101" and stage == "before" then return "freeze" end return nil end
+	local box, co = send(B, "tradeConfirm", r)
+	hook = nil
+	local ownerA, expA = data.p101.owner, data.p101.expires
+	data.p101.owner = "another-server#1"; data.p101.expires = utc + 600
+	thaw(co)
+	ok(box.done and has(box.r[1].message, "could not be saved"), "H1: a lost lease during the prepare aborts")
+	eq(prof(102).items.Herb, 8, "H1: B untouched"); eq(prof(102).items.Ore, nil, "H1: B got nothing")
+	local rec = 0
+	for key, v in pairs(data) do if isTradeKey(key) and v.state == "commit" then rec += 1 end end
+	ok(A.kicked ~= nil, "H1: the stolen journal is kicked")
+	data.p101.owner, data.p101.expires = ownerA, utc + 180 -- the other server lets go; A's session releases normally
+	A = join(101)
+	eq(saved(101).items.Ore, 10, "H1: A's goods intact after the abort")
+end
+-- M1: per-UserId commit cooldown (kept across a rejoin) and the per-server commit bucket.
+A = trader(101, {Ore = 10}, 500)
+B = trader(102, {Herb = 8}, 300)
+openTrade(A, B)
+msg(A, "tradeOffer", "Ore:1")
+ok(has(finishTrade(A, B), "Trade complete"), "M1: a trade")
+ok(has(msg(A, "tradeRequest", uid(B)), "traded moments ago"), "M1: commit cooldown")
+A = join(101)
+ok(has(msg(A, "tradeRequest", uid(B)), "traded moments ago"), "M1: the cooldown survives a rejoin")
+ok(has(msg(B, "tradeRequest", uid(A)), "traded moments ago"), "M1: both journals wait")
+advance(TR.COMMIT_COOLDOWN)
+ok(has(msg(A, "tradeRequest", uid(B)), "sent"), "M1: allowed after the cooldown")
+msg(A, "tradeCancel")
+do
+	local burst, rate = TR.SERVER_COMMIT_BURST, TR.SERVER_COMMIT_RATE
+	TR.SERVER_COMMIT_BURST, TR.SERVER_COMMIT_RATE = 1, 0
+	local D = trader(109, {Fish = 4}, 10)
+	C = trader(103, {Fish = 5}, 50)
+	A = trader(101, {Ore = 10}, 500)
+	B = trader(102, {Herb = 8}, 300)
+	openTrade(A, B); msg(A, "tradeOffer", "Ore:1")
+	ok(has(finishTrade(A, B), "Trade complete"), "M1: the desk's last token")
+	openTrade(C, D); msg(C, "tradeOffer", "Fish:1")
+	local m = finishTrade(C, D)
+	ok(has(m, "trade desk is busy"), "M1: the per-server commit bucket refuses: " .. tostring(m))
+	ok(not tstate(D).session.confirmed.me, "M1: the refused confirm does not count")
+	eq(dbg("stats").desk < 1, true, "M1: the desk is empty")
+	TR.SERVER_COMMIT_BURST, TR.SERVER_COMMIT_RATE = burst, rate
+	advance(10)
+	ok(has(msg(D, "tradeConfirm", tostring(tstate(D).session.rev)), "Trade complete"), "M1: confirms once the desk refills")
+end
+-- M1: tradeAccept spends the request bucket.
+do
+	A = trader(101, {Ore = 10}, 500)
+	local acceptsLimited = false
+	local askers = {}
+	for i, id in ipairs({103, 109, 111, 112}) do askers[i] = trader(id, {Fish = 1}, 1) end
+	A = trader(101, {Ore = 10}, 500)
+	for i = 1, 12 do
+		local asker = askers[(i - 1) % #askers + 1]
+		msg(asker, "tradeRequest", uid(A))
+		local m = msg(A, "tradeAccept", uid(asker))
+		if has(m, "Too many trade requests") then acceptsLimited = true break end
+		msg(A, "tradeCancel")
+	end
+	ok(acceptsLimited, "M1: accepts are rate limited")
+	advance(60)
+end
+-- M1: the apply saves are skipped during shutdown (close() saves); the result is still one swap.
+do
+	A = trader(101, {Ore = 10}, 500)
+	B = trader(102, {Herb = 8}, 300)
+	openTrade(A, B); msg(A, "tradeOffer", "Ore:2"); msg(B, "tradeOffer", "Herb:2")
+	local r = confirmA(A, B)
+	local writes = {}
+	hook = function(key, stage)
+		if stage == "after" then writes[key] = (writes[key] or 0) + 1 end
+		if isTradeKey(key) and stage == "before" then return "freeze" end
+		return nil
+	end
+	local box, co = send(B, "tradeConfirm", r)
+	local S0 = S
+	local shut = run(function() for _, f in ipairs(S0.closers) do f() end end)
+	hook = function(key, stage) if stage == "after" then writes[key] = (writes[key] or 0) + 1 end return nil end
+	thaw(co)
+	settle(S)
+	hook = nil
+	ok(box.done and shut.done, "M1: commit then shutdown")
+	eq(writes.p101, 2, "M1: A saved twice (prepare + release; no apply save)")
+	eq(writes.p102, 2, "M1: B saved twice (prepare + release)")
+	eq(prof(101).items.Herb, 2, "M1: A received"); eq(prof(102).items.Ore, 2, "M1: B received")
+	ok(prof(101).tradePending == nil and prof(102).tradePending == nil, "M1: nothing pending")
+	S = boot(); advance(200)
+end
+-- Gap: the decision's acknowledgement is lost on ALL attempts: escrow, then the record (commit) settles both.
+A = trader(101, {Ore = 10}, 500)
+B = trader(102, {Herb = 8}, 300)
+openTrade(A, B); msg(A, "tradeOffer", "Ore:4"); msg(B, "tradeOffer", "Herb:3")
+do
+	local r = confirmA(A, B)
+	local before = trackedTotal(IDS, TRACK)
+	hook = function(key, stage) if isTradeKey(key) and stage == "after" then return "error" end return nil end
+	ok(has(msg(B, "tradeConfirm", r), "being finalised"), "lost acks: undecided, escrowed")
+	hook = nil
+	cmd(A, "tradeLog")
+	eq(prof(101).tradePending, nil, "lost acks: A settles from the record")
+	for _ = 1, 31 do advance(1); tick() end
+	eq(saved(102).tradePending, nil, "lost acks: B settles from the record")
+	eq(prof(101).items.Herb, 3, "lost acks: the commit stood (A)"); eq(prof(102).items.Ore, 4, "lost acks: the commit stood (B)")
+	eq(trackedTotal(IDS, TRACK), before, "lost acks: conserved")
+end
+-- Gap: a prepare's acknowledgement is lost (B's prepared journal IS durable): abort, then clean.
+A = trader(101, {Ore = 10}, 500)
+B = trader(102, {Herb = 8}, 300)
+openTrade(A, B); msg(A, "tradeOffer", "Ore:4"); msg(B, "tradeOffer", "Herb:3")
+do
+	local r = confirmA(A, B)
+	local once = 0
+	hook = function(key, stage, value)
+		if key == "p102" and stage == "after" and once == 0 and type(value) == "table" and value.profile.tradePending then once = 1 return "error" end
+		return nil
+	end
+	local m = msg(B, "tradeConfirm", r)
+	hook = nil
+	ok(has(m, "could not be saved"), "lost prepare ack: abort")
+	local aborted = false
+	for key, v in pairs(data) do if isTradeKey(key) and v.state == "abort" and v.at == math.floor(utc) then aborted = true end end
+	ok(aborted, "lost prepare ack: the abort is recorded first")
+	pa, pb = saved(101), saved(102)
+	ok(pa.tradePending == nil and pb.tradePending == nil, "lost prepare ack: nothing pending")
+	eq(pa.items.Ore, 10, "lost prepare ack: A intact"); eq(pb.items.Herb, 8, "lost prepare ack: B intact")
+end
+-- Gaps: a stuck resume (zombie) and a concurrent resolve; leaving waits for it; it applies once.
+do
+	local id = "zombie-1"
+	hook = function(key, stage) if key == TR.KEY_PREFIX .. id and stage == "before" then return "error" end return nil end
+	A = trader(101, {Ore = 5}, 500, function(pr)
+		pr.tradePending = {id = id, partner = 102, name = "Trader102", give = {items = {Ore = 5}, coins = 0}, get = {items = {Herb = 9}, coins = 0}, at = 0}
+	end)
+	ok(prof(101).tradePending ~= nil, "zombie: the store is down, still pending")
+	hook = function(key, stage) if key == TR.KEY_PREFIX .. id and stage == "before" then return "freeze" end return nil end
+	for _ = 1, 31 do advance(1); tick() end
+	hook = nil
+	local zombie
+	for co in pairs(S.frozen) do zombie = co end
+	ok(zombie ~= nil, "zombie: the 30 s loop's resume is stuck on the store")
+	ok(has(msg(A, "tradeRequest", uid(B)), "still being finalised"), "concurrent resolve: refused while one runs")
+	local leaving = run(function() S.Players.PlayerRemoving:Fire(A) end)
+	ok(not leaving.done, "zombie: leaving waits for the resolve")
+	thaw(zombie)
+	settle(S)
+	ok(leaving.done, "zombie: then the journal closes")
+	S.online[101] = nil
+	eq(data[TR.KEY_PREFIX .. id].state, "abort", "zombie: resolved as abort")
+	eq(prof(101).items.Ore, 10, "zombie: refunded once"); eq(prof(101).items.Herb or 0, 0, "zombie: never credited")
+	A = join(101)
+	eq(saved(101).items.Ore, 10, "zombie: a reload does not apply it again")
+end
+-- Gap: the re-check at accept after equip / accessory bag / upgrade.
+do
+	local W = find(function(d) return d.kind == "weapon" and not d.untradeable and d.requires == nil end)[1]
+	local AC = find(function(d) return d.kind == "accessory" and not d.untradeable and d.requires == nil end)[1]
+	ok(W and AC, "plain gear exists")
+	A = trader(101, {[W] = 2, [AC] = 1}, 500)
+	B = trader(102, {Herb = 8}, 300)
+	openTrade(A, B)
+	msg(A, "tradeOffer", W .. ":2"); msg(B, "tradeOffer", "Herb:1")
+	local eqm = msg(A, "equip", W)
+	local _, m1 = readyBoth(A, B)
+	ok(has(m1, "Unequip"), "re-check: equipping an offered weapon voids the accept (" .. tostring(eqm) .. ")")
+	msg(A, "unequip", "weapon")
+	msg(A, "tradeOffer", W .. ":0"); msg(A, "tradeOffer", AC .. ":1")
+	msg(A, "accessory", AC)
+	local _, m2 = readyBoth(A, B)
+	ok(has(m2, "accessory bag"), "re-check: bagging an offered accessory voids the accept")
+	msg(A, "accessory", AC)
+	msg(A, "tradeOffer", AC .. ":0"); msg(A, "tradeOffer", W .. ":2")
+	local snap = cmd(A, "state")
+	snap.depth.enchants[W] = {Sharpness = 1} -- the live journal's enchant table: an upgrade lands mid-trade
+	local _, m3 = readyBoth(A, B)
+	ok(has(m3, "carries upgrades"), "re-check: upgrading an offered last copy voids the accept")
+	snap.depth.enchants[W] = nil
+	msg(A, "tradeCancel")
+	advance(TR.CANCEL_COOLDOWN + 1)
+end
+-- L3: recovery credits are never clamped (goods are never destroyed).
+do
+	local id = "big-credit-1"
+	data[TR.KEY_PREFIX .. id] = {state = "commit", at = 0}
+	A = trader(101, {Herb = 5}, 0, function(pr)
+		pr.tradePending = {id = id, partner = 102, name = "Trader102", give = {items = {}, coins = 0}, get = {items = {Herb = TR.MAX_COUNT}, coins = 0}, at = 0}
+	end)
+	local saveCap = TR.MAX_STACK
+	eq(saved(101).items.Herb, TR.MAX_COUNT + 5, "L3: credited in full")
+	ok(saveCap == TR.MAX_STACK, "L3: caps unchanged")
+end
+-- L4: an opted-out journal reveals nothing else (Ironman / journal mode).
+local I2 = trader(110, {Ore = 1}, 1, function(pr) pr.ironman = true; pr.accountMode = "ironman"; pr.settings = {} end)
+A = trader(101, {Ore = 10}, 500)
+local m4 = msg(A, "tradeRequest", uid(I2))
+ok(has(m4, "not accepting trades") and not has(m4, "Ironman"), "L4: opt-in checked first: " .. tostring(m4))
+-- L5: display names carry the @Name.
+B = trader(102, {Herb = 8}, 300)
+B.DisplayName = "Breezy"
+ok(has(msg(A, "tradeRequest", uid(B)), "Breezy (@Trader102)"), "L5: @Name beside the display name")
+ok(has(B.last.trade.incoming[1].name, "Trader101"), "L5: plain names stay plain")
+msg(A, "tradeCancel")
+B.DisplayName = nil
+-- L6: the lopsided warning values what you receive at min(market, merchant); rows name the source.
+do
+	local hour = math.floor(utc / 3600)
+	data["bazaar_v1_Herb"] = {history = {{h = hour, n = 10, v = 10 * 5000, t = 4}}}
+	A = trader(101, {Ore = 10}, 5000)
+	B = trader(102, {Herb = 8}, 300)
+	cmd(A, "priceCheck", "Herb")
+	openTrade(A, B)
+	msg(A, "tradeCoins", "1500"); msg(B, "tradeOffer", "Herb:1")
+	local sess = tstate(A).session
+	eq(sess.theirs.value, 5000, "L6: the market estimate (cached Bazaar history)")
+	eq(sess.theirs.rows[1].source, "bazaar", "L6: the row names its source")
+	eq(sess.theirs.safe, math.min(5000, Data.Items.Herb.value), "L6: the conservative estimate")
+	eq(sess.lopsided, true, "L6: warned against an inflated market price")
+	msg(A, "tradeCancel")
+	data["bazaar_v1_Herb"] = nil
+end
+-- L7: idle rate buckets and spent cooldowns are pruned.
+ok(dbg("stats").buckets > 0, "L7: buckets exist")
+advance(TR.BUCKET_TTL + 1)
+tick()
+eq(dbg("stats").buckets, 0, "L7: idle buckets pruned")
+eq(dbg("stats").cooldowns, 0, "L7: spent commit cooldowns pruned")
+-- L8: decision records carry no UserIds.
+do
+	local n, leaky = 0, 0
+	for key, v in pairs(data) do
+		if isTradeKey(key) then n += 1; if v.a ~= nil or v.b ~= nil then leaky += 1 end end
+	end
+	ok(n > 0, "L8: records exist"); eq(leaky, 0, "L8: no UserIds in decision records")
+end
+-- L10: a failure inside the save's snapshot never leaves the journal stuck "saving".
+do
+	A = trader(101, {Ore = 10}, 500)
+	local snap = cmd(A, "state")
+	local loop = {}
+	loop.self = loop
+	snap.depth.enchants.Loop = loop
+	eq(dbg("looseSave", A), false, "L10: a failing snapshot is a failed save, not an error")
+	snap.depth.enchants.Loop = nil
+	eq(dbg("looseSave", A), true, "L10: the next save works (saving was cleared)")
+end
 print("PASS: " .. (checks - partB) .. " trade server assertions.")
 
 ------------------------------------------------------------------------------
@@ -986,6 +1288,20 @@ for _, script in ipairs({"scripts/build.sh", "build.ps1"}) do
 	ok(string.find(fs.readFile(script), "verify-trade.luau", 1, true) ~= nil, script .. " runs this suite")
 end
 ok(string.find(fs.readFile("docs/DEPTH-CONTRACT.md"), "## 57.", 1, true) ~= nil, "contract §57")
+ok(string.sub(client, 1, 9) == "--!strict", "QC L11: the trade client is --!strict")
+ok(string.find(client, "(@", 1, true) ~= nil, "QC L5: the right-click button shows the @Name")
+ok(string.find(client, "priceNote", 1, true) ~= nil, "QC L6: confirmation lines show the estimate source")
+do -- QC L1: BindToClose closes trade windows before every other drain.
+	local src = fs.readFile("server.server.lua")
+	local bind = string.find(src, "game:BindToClose(function()", 1, true)
+	local shut = string.find(src, "Trade.shuttingDown=true", bind, true)
+	local drain = string.find(src, "Trade.drain", bind, true)
+	local council = string.find(src, "Council.drain(8)", bind, true)
+	ok(shut and drain and council and shut < drain and drain < council, "QC L1: Trade.drain runs before Council.drain")
+	local closeAt = string.find(src, "local function close(player)", 1, true)
+	local firstLine = string.match(string.sub(src, closeAt, closeAt + 400), "\n([^\n]*Trade%.closing%[player%]=true)")
+	ok(firstLine ~= nil, "QC H1: close() marks the journal closing first")
+end
 print("PASS: " .. (checks - partC) .. " trade client and packaging assertions.")
 print("verify-trade: " .. checks .. " checks passed.")
 print("SUITE-END verify-trade.luau")

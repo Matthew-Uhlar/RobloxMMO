@@ -1,3 +1,4 @@
+--!strict
 -- Direct Trade, client (StarterPlayerScripts.IsleTrade; docs/DEPTH-CONTRACT.md §57).
 -- Input and drawing only: the server's Direct Trade block decides everything
 -- and the window only ever draws snapshot.trade.
@@ -39,7 +40,7 @@ local function send(verb, item) actions:Fire(verb, item) end
 local function toast(text) pcall(function() toasts:Fire(text) end) end
 local function tbl(v) return if type(v) == "table" then v else {} end
 
-local S = {trade = nil, items = {}, at = os.clock(), qty = 1, log = nil, logOpen = false}
+local S: any = {trade = nil, items = {}, at = os.clock(), qty = 1, log = nil, logOpen = false}
 
 local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleTrade", ResetOnSpawn = false, DisplayOrder = 12,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = false})
@@ -161,14 +162,21 @@ local function clearChildren(parent)
 	T.releaseIcons(parent)
 	for _, c in ipairs(parent:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end
 end
-local function row(parent, id, n, order)
+-- QC L6: each line shows the unit estimate and where it came from (Bazaar / auction history or the merchant value).
+local function priceNote(rows: any, id: string): string
+	for _, r in ipairs(tbl(rows)) do
+		if r.id == id then return "  ·  ≈ " .. T.commas(r.each or 0) .. " each (" .. tostring(r.source or "merchant") .. ")" end
+	end
+	return ""
+end
+local function row(parent, id, n, order, note)
 	local f = make("Frame", parent, {Name = "Row", BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 36), LayoutOrder = order})
 	if id then
 		local slot = T.slot(f, {name = "Slot", size = 34})
 		T.setSlot(slot, {id = id, def = Data.Items[id], count = n})
 		local def = Data.Items[id]
 		local r = T.rarity(def and def.rarity or "Common")
-		T.label(f, {Name = "Name", Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -42, 1, 0), Text = T.commas(n) .. " × " .. itemName(id), TextColor3 = r.color, Font = T.font.label})
+		T.label(f, {Name = "Name", Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -42, 1, 0), Text = T.commas(n) .. " × " .. itemName(id) .. (note or ""), TextColor3 = r.color, Font = T.font.label})
 	else
 		T.label(f, {Name = "Name", Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -42, 1, 0), Text = T.commas(n) .. " coins", TextColor3 = T.color.gold, Font = T.font.label})
 	end
@@ -184,7 +192,7 @@ local function fillSide(view, offer, title, accepted)
 		slot:SetAttribute("TradeItem", if entry then entry.id else "")
 	end
 	view.coins.Text = if (offer.coins or 0) > 0 then T.commas(offer.coins) .. " coins" else ""
-	view.value.Text = "Estimated value ≈ " .. T.commas(offer.value or 0) .. " coins"
+	view.value.Text = "Estimated value ≈ " .. T.commas(offer.value or 0) .. " coins" .. (if (offer.safe or offer.value or 0) < (offer.value or 0) then "  (merchant ≈ " .. T.commas(offer.safe) .. ")" else "")
 end
 for _, slot in ipairs(mine.slots) do
 	slot.Activated:Connect(function()
@@ -261,7 +269,7 @@ local function drawConfirm(sess)
 		local list, offer = pair[1], tbl(pair[2])
 		clearChildren(list)
 		local order = 0
-		for _, e in ipairs(tbl(offer.items)) do order += 1; row(list, e.id, e.n, order) end
+		for _, e in ipairs(tbl(offer.items)) do order += 1; row(list, e.id, e.n, order, priceNote(offer.rows, e.id)) end
 		if (offer.coins or 0) > 0 then order += 1; row(list, nil, offer.coins, order) end
 		if order == 0 then T.label(list, {Name = "Nothing", Size = UDim2.new(1, 0, 0, 30), Text = "Nothing", TextColor3 = T.color.faint}) end
 	end
@@ -395,7 +403,8 @@ local function offerMenu(screen)
 	local target = playerAt(screen)
 	if not target then menu.Visible = false return end
 	menuTarget = target
-	menu.Text = "Trade with " .. target.DisplayName
+	-- QC L5: the account @Name beside the display name (display names are not unique).
+	menu.Text = "Trade with " .. (if target.DisplayName ~= target.Name then target.DisplayName .. " (@" .. target.Name .. ")" else target.Name)
 	local inset = game:GetService("GuiService"):GetGuiInset()
 	menu.Position = UDim2.fromOffset(screen.X + 8, screen.Y - inset.Y - 8)
 	menu.Visible = true

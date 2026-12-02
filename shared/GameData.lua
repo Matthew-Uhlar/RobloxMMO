@@ -19829,6 +19829,9 @@ TR.CANCEL_COOLDOWN = 8   -- s after a cancelled window before the same pair can 
 TR.REQUEST_BURST, TR.REQUEST_RATE = 3, 0.1   -- requests: burst 3, one more every 10 s
 TR.EDIT_BURST, TR.EDIT_RATE = 12, 3          -- offer edits: burst 12, three more per second
 TR.LOG_MAX = 50
+TR.COMMIT_COOLDOWN = 20  -- s between two commits of one journal (by UserId: a rejoin keeps it; QC M1)
+TR.SERVER_COMMIT_BURST, TR.SERVER_COMMIT_RATE = 8, 0.5 -- per-server commit bucket: burst 8, one more every 2 s (QC M1)
+TR.BUCKET_TTL = 600      -- s an idle rate bucket is kept (it has long refilled by then; QC L7)
 TR.KEY_PREFIX = "trade_v1_" -- the commit decision record of one trade (two-phase commit)
 -- Instanced / busy activities (player attributes): no trading inside them.
 TR.BUSY_KEYS = {"MinigameGame", "LairBoss", "RaidRun", "RaidLobby", "StoryFight", "SailVessel", "AgilityRun"}
@@ -19945,7 +19948,7 @@ function TR.cleanPending(rec)
 	if type(rec) ~= "table" or type(rec.id) ~= "string" or #rec.id < 4 or #rec.id > 48 or not string.match(rec.id, "^[%w%-_]+$") then return nil end
 	if type(rec.partner) ~= "number" then return nil end
 	return {id = rec.id, partner = rec.partner, give = TR.cleanOffer(rec.give), get = TR.cleanOffer(rec.get),
-		at = tonumber(rec.at) or 0, name = if type(rec.name) == "string" then string.sub(rec.name, 1, 32) else "a traveller"}
+		at = tonumber(rec.at) or 0, name = if type(rec.name) == "string" then string.sub(rec.name, 1, 48) else "a traveller"}
 end
 -- Trade log entries: {id, t, with = UserId, name, gave = offer, got = offer, how = "trade" | "recovered"}.
 function TR.cleanLog(list)
@@ -19955,7 +19958,7 @@ function TR.cleanLog(list)
 		if #out >= TR.LOG_MAX then break end
 		if type(e) == "table" and type(e.id) == "string" and type(e.t) == "number" then
 			table.insert(out, {id = string.sub(e.id, 1, 48), t = e.t, with = tonumber(e.with) or 0,
-				name = if type(e.name) == "string" then string.sub(e.name, 1, 32) else "a traveller",
+				name = if type(e.name) == "string" then string.sub(e.name, 1, 48) else "a traveller",
 				gave = TR.cleanOffer(e.gave), got = TR.cleanOffer(e.got), how = if e.how == "recovered" then "recovered" else "trade"})
 		end
 	end
