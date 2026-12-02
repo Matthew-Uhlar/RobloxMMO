@@ -51,8 +51,13 @@ local function fmt(s)
 end
 local function compact() local cam = workspace.CurrentCamera; return Input.TouchEnabled or (cam and cam.ViewportSize.X < 900) end
 
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleRaid", ResetOnSpawn = false, DisplayOrder = 9,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleRaid", "hud") -- §61: shared ScreenGui defaults (DisplayOrder 9)
+-- §61: the HUD lanes for this screen (Theme.hudLayout).
+local function lanes()
+	local cam = workspace.CurrentCamera
+	local v = cam and cam.ViewportSize or Vector2.new(1366, 768)
+	return T.hudLayout(v.X, v.Y, {touch = Input.TouchEnabled, lift = player:GetAttribute("IsleHudLift")})
+end
 local S = {snap = nil, boardClosed = false, logOpen = false}
 
 ------------------------------------------------------------------------------
@@ -61,13 +66,17 @@ local S = {snap = nil, boardClosed = false, logOpen = false}
 local toast = T.frame(gui, {name = "RaidToast", size = UDim2.fromOffset(420, 40), anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 92),
 	ornate = false, rimThickness = 1.5, visible = false, transparency = 0.1})
 local toastText = T.label(toast, {Name = "Text", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextWrapped = true,
-	TextXAlignment = Enum.TextXAlignment.Center, Font = T.font.label, TextSize = T.text.label, TextColor3 = Color3.fromHex("BFFFF0")})
+	TextXAlignment = Enum.TextXAlignment.Center, Font = T.font.label, TextSize = T.text.label, TextColor3 = T.color.mint})
 local toastSeq = 0
 local function showToast(text)
 	toastSeq += 1
 	local mine = toastSeq
 	toastText.Text = text
 	toast.Size = UDim2.fromOffset(if compact() then 320 else 420, if #text > 70 then 52 else 40)
+	-- §61: the shared toast lane above the hotbar band (the top centre is the target panel's).
+	local stack = lanes().toastStack
+	toast.AnchorPoint = Vector2.new(0.5, 1)
+	toast.Position = UDim2.fromOffset(stack.x + math.floor(stack.w / 2), stack.y + stack.h)
 	toast.Visible = true
 	task.delay(4.5, function() if toastSeq == mine then toast.Visible = false end end)
 end
@@ -81,7 +90,7 @@ end)
 ------------------------------------------------------------------------------
 local board, boardBody = T.frame(gui, {name = "RaidBoard", title = "THE UNDERTIDE VAULTS", size = UDim2.fromOffset(380, 360),
 	anchor = Vector2.new(0, 0.5), position = UDim2.new(0, 16, 0.5, 0), visible = false})
-local boardClose = T.button(board, "×", {name = "Close", size = UDim2.fromOffset(26, 22), position = UDim2.new(1, -32, 0, 3), tone = "ghost"})
+local boardClose = T.button(board, "✕", {name = "Close", size = UDim2.fromOffset(44, 24), anchor = Vector2.new(1, 0), position = UDim2.new(1, -4, 0, 2), tone = "ghost"})
 boardClose.Activated:Connect(function() S.boardClosed = true; board.Visible = false end)
 local boardInfo = T.label(boardBody, {Name = "Info", Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 34), TextWrapped = true,
 	TextSize = T.text.small, TextColor3 = C.dim, Text = "Combat " .. RD.COMBAT .. " · " .. RD.MIN_PARTY .. "–" .. RD.MAX_PARTY .. " raiders · rooms vary every run."})
@@ -171,8 +180,7 @@ workspace:GetAttributeChangedSignal("RaidLobbies"):Connect(drawBoard)
 ------------------------------------------------------------------------------
 -- Raid HUD
 ------------------------------------------------------------------------------
-local hud, hudBody = T.frame(gui, {name = "RaidHud", size = UDim2.fromOffset(300, 214), anchor = Vector2.new(1, 0),
-	position = UDim2.new(1, -16, 0, 132), visible = false, ornate = false, transparency = 0.12})
+local hud, hudBody = T.frame(gui, {name = "RaidHud", size = UDim2.fromOffset(300, 214), visible = false, ornate = false, transparency = 0.12})
 local hudTitle = T.label(hudBody, {Name = "Room", Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 18), Font = T.font.heading,
 	TextSize = T.text.heading, TextColor3 = C.gold, TextStrokeTransparency = 0.5})
 local hudSub = T.label(hudBody, {Name = "Sub", Position = UDim2.fromOffset(10, 26), Size = UDim2.new(1, -20, 0, 16), TextSize = T.text.small, TextColor3 = C.dim})
@@ -189,9 +197,25 @@ local STYLE = {melee = "MELEE · Ward of Fangs", ranged = "RANGED · Ward of Qui
 local function drawHud()
 	local h = parse(player:GetAttribute("RaidHud"))
 	local run = player:GetAttribute("RaidRun")
-	hud.Visible = type(run) == "string" and run ~= "" and h.run ~= nil
+	T.show(hud, type(run) == "string" and run ~= "" and h.run ~= nil)
 	if not hud.Visible then return end
-	hud.Size = UDim2.fromOffset(if compact() then 250 else 300, 214)
+	-- §61: desktop in the right column under the sidebar (the party / minigame
+	-- slot; a raid excludes those), phones in the left feature slot with 44 px
+	-- supply buttons and a one-line brief.
+	local L = lanes()
+	local bh = if L.touch then 44 else 30
+	if L.short then
+		local f = L.featureHud
+		T.place(hud, {x = f.x, y = f.y, w = f.w, h = f.h})
+		hudLines.Size, hudPoints.Visible = UDim2.new(1, -20, 0, 18), false
+	else
+		local w = math.min(300, L.rightEdge - 10)
+		T.place(hud, {x = L.rightEdge - w, y = L.rightTop, w = w, h = 214 + (bh - 30)})
+		hudLines.Size, hudPoints.Visible = UDim2.new(1, -20, 0, 92), true
+	end
+	foodButton.Size, potionButton.Size = UDim2.new(0.5, -14, 0, bh), UDim2.new(0.5, -14, 0, bh)
+	foodButton.Position, potionButton.Position = UDim2.new(0, 10, 1, -bh - 6), UDim2.new(0.5, 4, 1, -bh - 6)
+	T.floorText(hud, L.touch)
 	hudTitle.Text = tostring(h.name) .. "  " .. tostring(h.room)
 	local timer = if h["in"] then "starts in " .. h["in"] .. "s" elseif h.exit then "returning in " .. h.exit .. "s" elseif h.ends then fmt(h.ends) .. " left" else ""
 	hudSub.Text = string.upper(tostring(h.kind)) .. (if h.cm == "1" then " · CHALLENGE" else "") .. " · " .. fmt(h.t) .. (if h.par then " / par " .. fmt(h.par) else "") .. (if timer ~= "" then " · " .. timer else "")
@@ -241,7 +265,7 @@ player:GetAttributeChangedSignal("RaidRun"):Connect(drawHud)
 ------------------------------------------------------------------------------
 local log, logBody = T.frame(gui, {name = "RaidLog", title = "RAID LOG · UNDERTIDE VAULTS", size = UDim2.fromOffset(460, 420),
 	anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5), visible = false})
-local logClose = T.button(log, "×", {name = "Close", size = UDim2.fromOffset(26, 22), position = UDim2.new(1, -32, 0, 3), tone = "ghost"})
+local logClose = T.button(log, "✕", {name = "Close", size = UDim2.fromOffset(44, 24), anchor = Vector2.new(1, 0), position = UDim2.new(1, -4, 0, 2), tone = "ghost"})
 logClose.Activated:Connect(function() S.logOpen = false; log.Visible = false end)
 local logList = make("ScrollingFrame", logBody, {Name = "List", Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 1, -16),
 	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y})

@@ -41,39 +41,35 @@ local function num(v, d) return if type(v) == "number" and v == v then v else d 
 
 local S: any = {duel = nil, at = os.clock(), forfeitAt = 0}
 
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleDuel", ResetOnSpawn = false, DisplayOrder = 12,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = false})
-local scales = {}
-local function rescale()
-	local camera = workspace.CurrentCamera
-	local size = camera and camera.ViewportSize or Vector2.new(1280, 720)
-	local s = math.clamp(math.min(size.X / 640, size.Y / 480), 0.55, 1)
-	for _, u in ipairs(scales) do u.Scale = s end
-end
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleDuel", "popup") -- §61: shared ScreenGui defaults (DisplayOrder 12)
+local function touchLayout(): boolean return Input.TouchEnabled and not Input.KeyboardEnabled end
 local function remaining(seconds) return math.max(0, math.ceil(num(seconds, 0) - (os.clock() - S.at))) end
 
 ------------------------------------------------------------------------------
--- Challenge card.
+-- Challenge card (§61: fitted to the screen, 44 px answers).
 ------------------------------------------------------------------------------
-local card, cardBody = T.frame(gui, {name = "DuelChallenge", title = "DUEL CHALLENGE", size = UDim2.fromOffset(340, 120),
+local card, cardBody = T.frame(gui, {name = "DuelChallenge", title = "DUEL CHALLENGE", size = UDim2.fromOffset(340, 128),
 	anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 184), visible = false})
-table.insert(scales, make("UIScale", card, {}))
-local cardText = T.label(cardBody, {Name = "Text", Position = UDim2.fromOffset(14, 4), Size = UDim2.new(1, -28, 0, 36), TextWrapped = true, Text = "", Font = T.font.label})
-local cardAccept = T.button(cardBody, "Accept", {name = "AcceptDuel", tone = "primary", position = UDim2.fromOffset(14, 44), size = UDim2.fromOffset(120, 32)})
-local cardDecline = T.button(cardBody, "Decline", {name = "DeclineDuel", tone = "danger", position = UDim2.fromOffset(146, 44), size = UDim2.fromOffset(120, 32)})
+T.fit(card)
+local cardText = T.label(cardBody, {Name = "Text", Position = UDim2.fromOffset(T.space.l, T.space.xs), Size = UDim2.new(1, -2 * T.space.l, 0, 36), TextWrapped = true, Text = "",
+	Font = T.font.label, TextTruncate = Enum.TextTruncate.None})
+local cardAccept = T.button(cardBody, "Accept", {name = "AcceptDuel", tone = "primary", position = UDim2.fromOffset(T.space.l, 44), size = UDim2.fromOffset(146, 44)})
+local cardDecline = T.button(cardBody, "Decline", {name = "DeclineDuel", tone = "danger", position = UDim2.fromOffset(T.space.l + 146 + T.space.s, 44), size = UDim2.fromOffset(146, 44)})
 local cardFrom = nil
 cardAccept.Activated:Connect(function() if cardFrom then send("duelAccept", tostring(cardFrom)) end end)
 cardDecline.Activated:Connect(function() if cardFrom then send("duelDecline", tostring(cardFrom)) end end)
 
 ------------------------------------------------------------------------------
--- Rules picker.
+-- Rules picker: five rule rows of option buttons; on touch the rows sit in two
+-- columns of 44 px buttons so the whole screen fits a phone without shrinking.
 ------------------------------------------------------------------------------
-local rules, rulesBody = T.frame(gui, {name = "DuelRules", title = "DUEL RULES", size = UDim2.fromOffset(460, 360),
+local rules, rulesBody = T.frame(gui, {name = "DuelRules", title = "DUEL RULES", size = UDim2.fromOffset(460, 372),
 	anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5), visible = false})
-table.insert(scales, make("UIScale", rules, {}))
-local rulesCancel = T.button(rules, "Cancel", {name = "CancelDuel", tone = "danger", position = UDim2.new(1, -80, 0, 4), size = UDim2.fromOffset(72, 22), textSize = 11})
+T.fit(rules, {w = 460, h = 372})
+local rulesCancel = T.button(rules, "Cancel", {name = "CancelDuel", tone = "danger", anchor = Vector2.new(1, 0), position = UDim2.new(1, -6, 0, 3), size = UDim2.fromOffset(80, 24),
+	textSize = T.text.small})
 rulesCancel.Activated:Connect(function() send("duelCancel", nil) end)
-T.label(rulesBody, {Name = "NoStakes", Position = UDim2.fromOffset(14, 4), Size = UDim2.new(1, -28, 0, 20), TextColor3 = T.color.mint,
+local noStakes = T.label(rulesBody, {Name = "NoStakes", Position = UDim2.fromOffset(T.space.l, T.space.xs), Size = UDim2.new(1, -2 * T.space.l, 0, 20), TextColor3 = T.color.mint,
 	Text = "No stakes: nothing is ever won or lost but ladder points."})
 local ROWS = {
 	{key = "style", title = "Style", options = {{"any", "Any"}, {"melee", "Melee only"}, {"magic", "Magic only"}}},
@@ -82,45 +78,79 @@ local ROWS = {
 	{key = "normalized", title = "Gear", options = {{"0", "Own gear"}, {"1", "Normalized"}}},
 	{key = "ranked", title = "Ladder", options = {{"1", "Ranked"}, {"0", "Friendly"}}},
 }
-local ruleButtons = {}
-for r, row in ipairs(ROWS) do
-	local y = 30 + (r - 1) * 40
-	T.label(rulesBody, {Name = "Rule" .. row.key, Position = UDim2.fromOffset(14, y + 6), Size = UDim2.fromOffset(80, 22), Text = row.title, TextColor3 = T.color.dim, Font = T.font.label})
+local ruleButtons, ruleTitles = {}, {}
+for _, row in ipairs(ROWS) do
+	ruleTitles[row.key] = T.label(rulesBody, {Name = "Rule" .. row.key, Size = UDim2.fromOffset(70, 22), Text = row.title, TextColor3 = T.color.dim, Font = T.font.label})
 	ruleButtons[row.key] = {}
-	for o, opt in ipairs(row.options) do
-		local b = T.button(rulesBody, opt[2], {name = "Rule_" .. row.key .. "_" .. opt[1], tone = "ghost", textSize = 12,
-			position = UDim2.fromOffset(100 + (o - 1) * 112, y), size = UDim2.fromOffset(104, 32)})
+	for _, opt in ipairs(row.options) do
+		local b = T.button(rulesBody, opt[2], {name = "Rule_" .. row.key .. "_" .. opt[1], tone = "ghost", textSize = T.text.label})
 		b.Activated:Connect(function() send("duelRule", row.key .. "=" .. opt[1]) end)
 		ruleButtons[row.key][opt[1]] = b
 	end
 end
-local rulesStatus = T.label(rulesBody, {Name = "Status", Position = UDim2.fromOffset(14, 232), Size = UDim2.new(1, -28, 0, 36), TextWrapped = true, Text = "", TextColor3 = T.color.dim})
-local rulesAccept = T.button(rulesBody, "Accept rules", {name = "AcceptRules", tone = "primary", anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 274), size = UDim2.fromOffset(220, 36)})
+local rulesStatus = T.label(rulesBody, {Name = "Status", Size = UDim2.new(1, -2 * T.space.l, 0, 36), TextWrapped = true, Text = "", TextColor3 = T.color.dim,
+	TextTruncate = Enum.TextTruncate.None})
+local rulesAccept = T.button(rulesBody, "Accept rules", {name = "AcceptRules", tone = "primary", anchor = Vector2.new(0.5, 0), size = UDim2.fromOffset(220, 44)})
 rulesAccept.Activated:Connect(function()
 	local setup = S.duel and S.duel.setup
 	if setup then send("duelReady", tostring(setup.rev)) end
 end)
+-- Lays the rules screen out for the current input (one column on desktop, two on touch).
+local function layoutRules()
+	local touch = touchLayout()
+	local vw = T.viewport().X
+	-- Touch: two columns of 44 px rows on a wide phone, one column on a narrow one.
+	local twoCols = touch and vw >= 796
+	local w = if twoCols then 780 elseif touch then math.min(460, vw - 16) else 460
+	local h = if twoCols then 330 elseif touch then 420 else 372
+	rules.Size = UDim2.fromOffset(w, h)
+	T.fit(rules, {w = w, h = h})
+	local rowH, btnH = if touch then 52 else 40, if touch then 44 else 32
+	local btnW = if twoCols then math.floor((math.floor((w - 2 * T.space.l) / 2) - 76 - 3 * T.space.s) / 3) elseif touch then math.min(104, math.floor((w - 2 * T.space.l - 76 - 2 * T.space.s) / 3)) else 104
+	local colW = if twoCols then math.floor((w - 2 * T.space.l) / 2) else w - 2 * T.space.l
+	local top = 30
+	for r, row in ipairs(ROWS) do
+		local col = if twoCols and r > 3 then 1 else 0
+		local slot = if twoCols and r > 3 then r - 4 else r - 1
+		local x, y = T.space.l + col * colW, top + slot * rowH
+		ruleTitles[row.key].Position = UDim2.fromOffset(x, y + math.floor((btnH - 22) / 2))
+		for o, opt in ipairs(row.options) do
+			local b = ruleButtons[row.key][opt[1]]
+			b.Position, b.Size = UDim2.fromOffset(x + 76 + (o - 1) * (btnW + T.space.s), y), UDim2.fromOffset(btnW, btnH)
+		end
+	end
+	local rowsEnd = top + (if twoCols then 3 else #ROWS) * rowH
+	rulesStatus.Position = UDim2.fromOffset(T.space.l, rowsEnd)
+	if touch then
+		-- Touch: Cancel joins Accept in a 44 px bottom row (the title band is too short for a touch target).
+		rulesCancel.Parent = rulesBody
+		rulesCancel.AnchorPoint, rulesCancel.Position, rulesCancel.Size = Vector2.zero, UDim2.fromOffset(T.space.l, rowsEnd + 40), UDim2.fromOffset(140, 44)
+		rulesAccept.AnchorPoint, rulesAccept.Position = Vector2.new(1, 0), UDim2.new(1, -T.space.l, 0, rowsEnd + 40)
+		rulesAccept.Size = UDim2.fromOffset(math.min(220, w - 2 * T.space.l - 140 - T.space.s), 44)
+	else
+		rulesCancel.Parent = rules
+		rulesCancel.AnchorPoint, rulesCancel.Position, rulesCancel.Size = Vector2.new(1, 0), UDim2.new(1, -6, 0, 3), UDim2.fromOffset(80, 24)
+		rulesAccept.AnchorPoint, rulesAccept.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, rowsEnd + 40)
+		rulesAccept.Size = UDim2.fromOffset(220, 44)
+	end
+	noStakes.Visible = true
+	T.floorText(rules, touch, rules:FindFirstChild("Fit") and rules.Fit.Scale or 1)
+end
 
 ------------------------------------------------------------------------------
--- Duel HUD and spectator strip.
+-- Duel HUD and spectator strip (§61: Theme.hudLayout L.duelHud in the top
+-- lane, Theme bars in the foe / ally accents, 44 px controls on touch).
 ------------------------------------------------------------------------------
-local hud = make("Frame", gui, {Name = "DuelHud", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.fromOffset(420, 104),
-	BackgroundColor3 = T.color.void, BackgroundTransparency = 0.25, BorderSizePixel = 0, Visible = false})
-T.corner(hud, 8)
-make("UIStroke", hud, {Color = T.color.line, Thickness = 1})
-table.insert(scales, make("UIScale", hud, {}))
-local function bar(parent, name, y, color)
-	local label = T.label(parent, {Name = name .. "Name", Position = UDim2.fromOffset(10, y), Size = UDim2.new(1, -20, 0, 16), Text = "", Font = T.font.label, TextSize = T.text.small})
-	local back = make("Frame", parent, {Name = name, Position = UDim2.fromOffset(10, y + 17), Size = UDim2.new(1, -20, 0, 10), BackgroundColor3 = T.color.inset, BorderSizePixel = 0})
-	T.corner(back, 4)
-	local fill = make("Frame", back, {Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, BorderSizePixel = 0})
-	T.corner(fill, 4)
-	return {label = label, fill = fill}
+local hud, hudBody = T.frame(gui, {name = "DuelHud", size = UDim2.fromOffset(420, 104), ornate = false, rimThickness = T.stroke.control, transparency = 0.12, visible = false})
+local function bar(parent, name, color)
+	local label = T.label(parent, {Name = name .. "Name", Size = UDim2.new(1, -20, 0, 16), Text = "", Font = T.font.label, TextSize = T.text.small})
+	local track = T.bar(parent, {name = name, height = 10, color = color})
+	return {label = label, track = track}
 end
-local foeBar = bar(hud, "FoeHealth", 6, Color3.fromRGB(232, 96, 86))
-local myBar = bar(hud, "MyHealth", 38, Color3.fromRGB(110, 220, 140))
-local timer = T.label(hud, {Name = "Timer", Position = UDim2.fromOffset(10, 72), Size = UDim2.fromOffset(240, 24), Text = "", Font = T.font.heading, TextColor3 = T.color.gold})
-local forfeit = T.button(hud, "Forfeit", {name = "ForfeitButton", tone = "danger", position = UDim2.new(1, -110, 0, 70), size = UDim2.fromOffset(100, 28), textSize = 12})
+local foeBar = bar(hudBody, "FoeHealth", T.color.foe)
+local myBar = bar(hudBody, "MyHealth", T.color.ally)
+local timer = T.label(hudBody, {Name = "Timer", Size = UDim2.fromOffset(240, 24), Text = "", Font = T.font.heading, TextColor3 = T.color.gold})
+local forfeit = T.button(hudBody, "Forfeit", {name = "ForfeitButton", tone = "danger", anchor = Vector2.new(1, 0), textSize = T.text.label})
 forfeit.Activated:Connect(function()
 	-- A confirming second tap within 3 s (a stray click never concedes).
 	if os.clock() - S.forfeitAt < 3 then
@@ -129,16 +159,35 @@ forfeit.Activated:Connect(function()
 	else
 		S.forfeitAt = os.clock()
 		forfeit.Text = "Confirm?"
-		task.delay(3, function() forfeit.Text = "Forfeit" end)
+		T.tone(forfeit, "primary")
+		task.delay(3, function() forfeit.Text = "Forfeit"; T.tone(forfeit, "danger") end)
 	end
 end)
-local leave = T.button(hud, "Leave stands", {name = "LeaveStands", position = UDim2.new(1, -130, 0, 70), size = UDim2.fromOffset(120, 28), textSize = 12})
+local leave = T.button(hudBody, "Leave stands", {name = "LeaveStands", anchor = Vector2.new(1, 0), textSize = T.text.label})
 leave.Activated:Connect(function() send("duelLeave", nil) end)
+local function layoutHud()
+	local size = T.viewport()
+	local L = T.hudLayout(size.X, size.Y, {touch = touchLayout()})
+	local slot = L.duelHud
+	T.place(hud, slot)
+	local pad = T.space.s + 2
+	foeBar.label.Position = UDim2.fromOffset(pad, 6)
+	foeBar.track.Position, foeBar.track.Size = UDim2.fromOffset(pad, 23), UDim2.new(1, -2 * pad, 0, 10)
+	myBar.label.Position = UDim2.fromOffset(pad, 38)
+	myBar.track.Position, myBar.track.Size = UDim2.fromOffset(pad, 55), UDim2.new(1, -2 * pad, 0, 10)
+	local bh = if slot.compact then T.space.touch else 28
+	local by = slot.h - bh - 6
+	timer.Position, timer.Size = UDim2.fromOffset(pad, by + math.floor((bh - 24) / 2)), UDim2.new(1, -2 * pad - 130, 0, 24)
+	for _, b in ipairs({forfeit, leave}) do
+		b.Position, b.Size = UDim2.new(1, -pad, 0, by), UDim2.fromOffset(if b == leave then 124 else 110, bh)
+	end
+	T.floorText(hud, L.touch)
+end
 
 local function setBar(b, name, hp, max)
 	hp, max = num(hp, 0), math.max(1, num(max, 1))
 	b.label.Text = name .. "  ·  " .. T.commas(math.max(0, math.floor(hp))) .. " / " .. T.commas(math.floor(max))
-	b.fill.Size = UDim2.fromScale(math.clamp(hp / max, 0, 1), 1)
+	T.setProgress(b.track, math.clamp(hp / max, 0, 1))
 end
 local function clock(seconds)
 	seconds = math.max(0, math.floor(seconds))
@@ -148,7 +197,8 @@ local function drawHud()
 	local d = S.duel
 	local fight = d and d.fight
 	local watching = d and d.watching
-	hud.Visible = fight ~= nil or watching ~= nil
+	T.show(hud, fight ~= nil or watching ~= nil)
+	if hud.Visible then layoutHud() end
 	forfeit.Visible = fight ~= nil
 	leave.Visible = watching ~= nil and fight == nil
 	if fight then
@@ -172,7 +222,8 @@ end
 ------------------------------------------------------------------------------
 local function drawRules()
 	local setup = S.duel and S.duel.setup
-	rules.Visible = setup ~= nil
+	if setup ~= nil and not rules.Visible then layoutRules() end
+	T.show(rules, setup ~= nil)
 	if not setup then return end
 	local title = rules:FindFirstChild("Header") and rules.Header:FindFirstChild("Title")
 	if title then title.Text = "DUEL RULES  ·  VS " .. string.upper(tostring(tbl(setup.partner).name)) end
@@ -182,11 +233,10 @@ local function drawRules()
 	for key, buttons in pairs(ruleButtons) do
 		for value, b in pairs(buttons) do
 			local on = chosen[key] == value
-			b.BackgroundColor3 = if on then T.color.gold else T.color.inset
-			b.TextColor3 = if on then T.color.void else T.color.text
+			T.tone(b, if on then "primary" else "ghost")
 		end
 	end
-	if not setup.rankedAllowed then ruleButtons.ranked["1"].TextColor3 = T.color.faint end
+	if not setup.rankedAllowed then T.tone(ruleButtons.ranked["1"], "ghost"); ruleButtons.ranked["1"].TextColor3 = T.color.faint end
 	local accepted = tbl(setup.accepted)
 	local readyIn = remaining(setup.readyIn)
 	rulesStatus.Text = tostring(setup.text or "") .. "\n" .. (if accepted.them and not accepted.me then tostring(tbl(setup.partner).name) .. " accepted these rules."
@@ -206,10 +256,10 @@ local function render()
 		cardFrom = incoming.uid
 		cardText.Text = tostring(incoming.name) .. " challenges you to a duel. No stakes (" .. remaining(incoming.expiresIn) .. "s)."
 			.. (if #list > 1 then "  +" .. (#list - 1) .. " more" else "")
-		card.Visible = remaining(incoming.expiresIn) > 0
+		T.show(card, remaining(incoming.expiresIn) > 0)
 	else
 		cardFrom = nil
-		card.Visible = false
+		T.show(card, false)
 	end
 	drawRules()
 	drawHud()
@@ -231,7 +281,7 @@ task.spawn(function()
 			local incoming = tbl(S.duel.incoming)[1]
 			if incoming and card.Visible then
 				cardText.Text = tostring(incoming.name) .. " challenges you to a duel. No stakes (" .. remaining(incoming.expiresIn) .. "s)."
-				if remaining(incoming.expiresIn) <= 0 then card.Visible = false end
+				if remaining(incoming.expiresIn) <= 0 then T.show(card, false) end
 			end
 		end) end
 	end
@@ -276,7 +326,7 @@ pcall(function()
 end)
 
 -- Shown 36 px under the §57 "Trade with" button for the same right-click.
-local menu = T.button(gui, "Duel", {name = "DuelWithButton", size = UDim2.fromOffset(170, 32)})
+local menu = T.button(gui, "Duel", {name = "DuelWithButton", size = UDim2.fromOffset(190, if touchLayout() then 44 else 32)}) -- §61: 44 px on touch
 menu.Visible = false
 local menuTarget = nil
 menu.Activated:Connect(function() menu.Visible = false; ask(menuTarget) end)
@@ -299,7 +349,7 @@ local function offerMenu(screen)
 	menuTarget = target
 	menu.Text = "Duel " .. (if target.DisplayName ~= target.Name then target.DisplayName .. " (@" .. target.Name .. ")" else target.Name)
 	local inset = game:GetService("GuiService"):GetGuiInset()
-	menu.Position = UDim2.fromOffset(screen.X + 8, screen.Y - inset.Y + 28)
+	menu.Position = UDim2.fromOffset(screen.X + 8, screen.Y - inset.Y + 28 + (if touchLayout() then 4 else 0))
 	menu.Visible = true
 	task.delay(4, function() if menuTarget == target then menu.Visible = false end end)
 end
@@ -330,8 +380,8 @@ local cameraConn = nil
 local function watchCamera()
 	if cameraConn then cameraConn:Disconnect(); cameraConn = nil end
 	local camera = workspace.CurrentCamera
-	if camera then cameraConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale) end
-	rescale()
+	if camera then cameraConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function() pcall(layoutHud); if rules.Visible then pcall(layoutRules) end end) end
+	pcall(layoutHud) -- §61: popups re-fit through Theme.fit; the HUD follows L.duelHud
 end
 workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
 watchCamera()

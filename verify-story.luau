@@ -1368,7 +1368,7 @@ do
 	ok(restores >= 5, "every ending restores (" .. restores .. " calls)")
 	ok(has(client, "if not ok then") and has(client, "CharacterAdded:Connect(function() if S.run then restore() end end)"), "errors and respawns restore too")
 	ok(has(client, "S.baseSeq = seq"), "a rejoin never replays the last cutscene")
-	ok(select(2, client:gsub('make%("UIScale"', "")) >= 3 and has(client, "ViewportSize"), "[L9] UIScale on the panel, strip and title")
+	ok(select(2, client:gsub('T%.fit%(', "")) >= 2 and has(client, "ViewportSize") and has(client, "L.featureHud"), "[L9 / §61] Theme.fit on the panel and title, the strip in the feature slot")
 	ok(has(client, "not processed and (io.KeyCode == Enum.KeyCode.Backspace"), "[L10] typing never skips")
 	ok(has(client, "S.pending = cut.id") and has(client, "ST.cutCalm("), "[L6] a named cutscene waits for calm")
 	ok(has(client, "Cut.graceUntil"), "[L5] grace for the return-to-gate move")

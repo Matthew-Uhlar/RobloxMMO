@@ -42,25 +42,17 @@ local function tbl(v) return if type(v) == "table" then v else {} end
 
 local S: any = {trade = nil, items = {}, at = os.clock(), qty = 1, log = nil, logOpen = false}
 
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleTrade", ResetOnSpawn = false, DisplayOrder = 12,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = false})
-local scales = {}
-local function rescale()
-	local camera = workspace.CurrentCamera
-	local size = camera and camera.ViewportSize or Vector2.new(1280, 720)
-	local s = math.clamp(math.min(size.X / 760, size.Y / 560), 0.55, 1)
-	for _, u in ipairs(scales) do u.Scale = s end
-end
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleTrade", "popup") -- §61: shared ScreenGui defaults (DisplayOrder 12)
 
 ------------------------------------------------------------------------------
 -- Request cards.
 ------------------------------------------------------------------------------
-local requestCard, requestBody = T.frame(gui, {name = "TradeRequest", title = "TRADE REQUEST", size = UDim2.fromOffset(340, 112),
+local requestCard, requestBody = T.frame(gui, {name = "TradeRequest", title = "TRADE REQUEST", size = UDim2.fromOffset(340, 120),
 	anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0, 64), visible = false})
-table.insert(scales, make("UIScale", requestCard, {}))
+T.fit(requestCard)
 local requestText = T.label(requestBody, {Name = "Text", Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -28, 0, 20), Text = "", Font = T.font.label})
-local requestAccept = T.button(requestBody, "Accept", {name = "AcceptRequest", tone = "primary", position = UDim2.fromOffset(14, 36), size = UDim2.fromOffset(120, 34)})
-local requestDecline = T.button(requestBody, "Decline", {name = "DeclineRequest", tone = "danger", position = UDim2.fromOffset(146, 36), size = UDim2.fromOffset(120, 34)})
+local requestAccept = T.button(requestBody, "Accept", {name = "AcceptRequest", tone = "primary", position = UDim2.fromOffset(T.space.l, 36), size = UDim2.fromOffset(146, 44)})
+local requestDecline = T.button(requestBody, "Decline", {name = "DeclineRequest", tone = "danger", position = UDim2.fromOffset(T.space.l + 146 + T.space.s, 36), size = UDim2.fromOffset(146, 44)})
 local requestFrom = nil
 requestAccept.Activated:Connect(function() if requestFrom then send("tradeAccept", tostring(requestFrom)) end end)
 requestDecline.Activated:Connect(function() if requestFrom then send("tradeDecline", tostring(requestFrom)) end end)
@@ -70,7 +62,7 @@ requestDecline.Activated:Connect(function() if requestFrom then send("tradeDecli
 ------------------------------------------------------------------------------
 local window, body = T.frame(gui, {name = "TradeWindow", title = "TRADE", size = UDim2.fromOffset(700, 500),
 	anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5), visible = false})
-table.insert(scales, make("UIScale", window, {}))
+window.Active = true
 local logButton = T.button(window, "Log", {name = "LogButton", position = UDim2.new(1, -150, 0, 4), size = UDim2.fromOffset(64, 22), textSize = 11, tone = "ghost"})
 local closeButton = T.button(window, "Cancel", {name = "CancelButton", tone = "danger", position = UDim2.new(1, -80, 0, 4), size = UDim2.fromOffset(72, 22), textSize = 11})
 closeButton.Activated:Connect(function() send("tradeCancel", nil) end)
@@ -110,12 +102,12 @@ make("UIPadding", picker, {PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0
 local controls = make("Frame", offerPage, {Name = "Controls", BackgroundTransparency = 1, Position = UDim2.fromOffset(516, 242), Size = UDim2.fromOffset(168, 116)})
 T.label(controls, {Name = "QtyLabel", Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(60, 22), Text = "Quantity", TextColor3 = T.color.dim, TextSize = T.text.small})
 local qtyBox = make("TextBox", controls, {Name = "Qty", Position = UDim2.fromOffset(64, 0), Size = UDim2.fromOffset(56, 24), Text = "1", ClearTextOnFocus = false,
-	BackgroundColor3 = T.color.inset, TextColor3 = T.color.text, Font = T.font.number, TextSize = 10, BorderSizePixel = 0})
+	BackgroundColor3 = T.color.inset, TextColor3 = T.color.text, Font = T.font.label, TextSize = T.text.label, BorderSizePixel = 0})
 T.corner(qtyBox, 4)
 local allToggle = T.button(controls, "All", {name = "AllToggle", position = UDim2.fromOffset(124, 0), size = UDim2.fromOffset(44, 24), textSize = 11, tone = "ghost"})
 T.label(controls, {Name = "CoinLabel", Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(60, 22), Text = "Coins", TextColor3 = T.color.dim, TextSize = T.text.small})
 local coinBox = make("TextBox", controls, {Name = "CoinInput", Position = UDim2.fromOffset(64, 32), Size = UDim2.fromOffset(104, 24), Text = "0", ClearTextOnFocus = false,
-	BackgroundColor3 = T.color.inset, TextColor3 = T.color.goldSoft, Font = T.font.number, TextSize = 10, BorderSizePixel = 0})
+	BackgroundColor3 = T.color.inset, TextColor3 = T.color.goldSoft, Font = T.font.label, TextSize = T.text.label, BorderSizePixel = 0})
 T.corner(coinBox, 4)
 local coinSet = T.button(controls, "Offer coins", {name = "CoinSet", position = UDim2.fromOffset(0, 62), size = UDim2.fromOffset(168, 26), textSize = 12})
 local hint = T.label(controls, {Name = "Hint", Position = UDim2.fromOffset(0, 92), Size = UDim2.fromOffset(168, 24), TextWrapped = true, TextSize = T.text.micro, TextColor3 = T.color.faint,
@@ -146,13 +138,114 @@ backButton.Activated:Connect(function() send("tradeCancel", nil) end)
 -- Trade log.
 local logPanel, logBody = T.frame(gui, {name = "TradeLog", title = "TRADE LOG", size = UDim2.fromOffset(420, 420), anchor = Vector2.new(0.5, 0.5),
 	position = UDim2.fromScale(0.5, 0.5), visible = false, zIndex = 3})
-table.insert(scales, make("UIScale", logPanel, {}))
-local logClose = T.button(logPanel, "Close", {name = "LogClose", position = UDim2.new(1, -80, 0, 4), size = UDim2.fromOffset(72, 22), textSize = 11})
+T.fit(logPanel)
+local logClose = T.button(logPanel, "Close", {name = "LogClose", anchor = Vector2.new(1, 0), position = UDim2.new(1, -6, 0, 3), size = UDim2.fromOffset(72, 24), textSize = T.text.small})
 local logList = make("ScrollingFrame", logBody, {Name = "List", BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -16),
 	ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y})
 make("UIListLayout", logList, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6)})
-logClose.Activated:Connect(function() S.logOpen = false; logPanel.Visible = false end)
+logClose.Activated:Connect(function() S.logOpen = false; T.close(logPanel) end)
 logButton.Activated:Connect(function() S.logOpen = true; send("tradeLog", nil) end)
+
+------------------------------------------------------------------------------
+-- §61 responsive layout. Desktop: the 700 × 500 window, fitted. Touch / small
+-- screens: the window fills the safe area at full size (never shrunk below the
+-- text floor) — landscape puts both offers and the satchel side by side,
+-- portrait stacks them — and Log / Cancel move to a 44 px bottom row.
+------------------------------------------------------------------------------
+local function layoutSide(view, x, y, w, h)
+	view.frame.Position, view.frame.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h)
+	local gridW = COLS * (SLOT + GAP)
+	if w - 20 - gridW >= 84 then
+		view.coins.Position, view.coins.Size = UDim2.fromOffset(gridW + 16, 34), UDim2.fromOffset(w - gridW - 24, 40)
+	else
+		view.coins.Position, view.coins.Size = UDim2.fromOffset(10, 28 + 3 * (SLOT + GAP)), UDim2.new(1, -20, 0, 18)
+	end
+	view.value.Position, view.value.Size = UDim2.fromOffset(10, h - 26), UDim2.new(1, -20, 0, 22)
+end
+local function layoutTrade()
+	local size = T.viewport()
+	local touch = Input.TouchEnabled and not Input.KeyboardEnabled
+	local compact = touch or size.X < 732 or size.Y < 532
+	local stacked = compact and size.X < 640
+	local W, H = 700, 500
+	if compact then
+		local L = T.hudLayout(size.X, size.Y, {touch = touch})
+		W, H = math.max(320, L.popup.w), math.max(320, L.popup.h)
+	end
+	window.Size = UDim2.fromOffset(W, H)
+	T.fit(window, {w = W, h = H})
+	window:SetAttribute("Layout", if not compact then "desktop" elseif stacked then "stacked" else "landscape")
+	local BH = H - 28 -- the body under the 28 px title band
+	local ctl = if compact then T.space.touch else 24
+	for _, box in ipairs({qtyBox, coinBox}) do box.Size = UDim2.fromOffset(box.Size.X.Offset, ctl) end
+	allToggle.Size = UDim2.fromOffset(44, ctl)
+	if not compact then
+		layoutSide(mine, 8, 8, 330, 226)
+		layoutSide(theirs, 354, 8, 330, 226)
+		picker.Position, picker.Size = UDim2.fromOffset(8, 242), UDim2.fromOffset(500, 116)
+		controls.Position, controls.Size = UDim2.fromOffset(516, 242), UDim2.fromOffset(168, 116)
+		status.Position, warning.Position = UDim2.fromOffset(10, 366), UDim2.fromOffset(10, 388)
+		acceptButton.AnchorPoint, acceptButton.Position = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 414)
+		logButton.Parent, closeButton.Parent = window, window
+		logButton.Position, logButton.Size = UDim2.new(1, -150, 0, 4), UDim2.fromOffset(64, 22)
+		closeButton.Position, closeButton.Size = UDim2.new(1, -80, 0, 4), UDim2.fromOffset(72, 22)
+		giveList.Position, giveList.Size = UDim2.fromOffset(8, 34), UDim2.fromOffset(330, 300)
+		getList.Position, getList.Size = UDim2.fromOffset(354, 34), UDim2.fromOffset(330, 300)
+		getHead.Position = UDim2.fromOffset(358, 6)
+		confirmNote.Position = UDim2.fromOffset(10, 342)
+		confirmButton.Position, backButton.Position = UDim2.new(0.5, -230, 0, 404), UDim2.new(0.5, 10, 0, 404)
+		confirmButton.Size, backButton.Size = UDim2.fromOffset(220, 36), UDim2.fromOffset(220, 36)
+		hint.Visible = true
+	else
+		local sideW = math.min(if stacked then W - 16 else 230, W - 16)
+		local sideH = if stacked then 220 else 230
+		hint.Visible = false
+		local bottom = BH - ctl - 8
+		if stacked then
+			layoutSide(mine, 8, 8, sideW, sideH)
+			layoutSide(theirs, 8, 8 + sideH + 6, sideW, sideH)
+			local y = 8 + 2 * (sideH + 6)
+			local ph = math.max(96, bottom - y - 3 * (ctl + 6) - 48)
+			picker.Position, picker.Size = UDim2.fromOffset(8, y), UDim2.fromOffset(W - 16, ph)
+			controls.Position, controls.Size = UDim2.fromOffset(8, y + ph + 6), UDim2.fromOffset(W - 16, 2 * (ctl + 6))
+			status.Position, warning.Position = UDim2.fromOffset(10, y + ph + 6 + 2 * (ctl + 6)), UDim2.fromOffset(10, y + ph + 28 + 2 * (ctl + 6))
+		else
+			layoutSide(mine, 8, 8, sideW, sideH)
+			layoutSide(theirs, 8 + sideW + 8, 8, sideW, sideH)
+			local x = 8 + 2 * (sideW + 8)
+			local cw = W - x - 8
+			local ch = 2 * (ctl + 6)
+			picker.Position, picker.Size = UDim2.fromOffset(x, 8), UDim2.fromOffset(cw, math.max(96, sideH - ch - 6))
+			controls.Position, controls.Size = UDim2.fromOffset(x, 8 + math.max(96, sideH - ch - 6) + 6), UDim2.fromOffset(cw, ch)
+			status.Position, warning.Position = UDim2.fromOffset(10, sideH + 14), UDim2.fromOffset(10, sideH + 36)
+		end
+		-- Controls: Quantity [box] [All]  /  Coins [box] [Offer]
+		local cw = controls.Size.X.Offset
+		controls:FindFirstChild("QtyLabel").Position = UDim2.fromOffset(0, math.floor((ctl - 22) / 2))
+		qtyBox.Position, qtyBox.Size = UDim2.fromOffset(64, 0), UDim2.fromOffset(72, ctl)
+		allToggle.Position = UDim2.fromOffset(142, 0)
+		controls:FindFirstChild("CoinLabel").Position = UDim2.fromOffset(0, ctl + 6 + math.floor((ctl - 22) / 2))
+		coinBox.Position, coinBox.Size = UDim2.fromOffset(64, ctl + 6), UDim2.fromOffset(math.max(72, cw - 64 - 112), ctl)
+		coinSet.Position, coinSet.Size = UDim2.new(1, -106, 0, ctl + 6), UDim2.fromOffset(106, ctl)
+		-- Bottom row: [Log] [Cancel] ……… [Accept]
+		logButton.Parent, closeButton.Parent = offerPage, offerPage
+		logButton.Position, logButton.Size = UDim2.fromOffset(8, bottom), UDim2.fromOffset(72, ctl)
+		closeButton.Position, closeButton.Size = UDim2.fromOffset(86, bottom), UDim2.fromOffset(96, ctl)
+		acceptButton.AnchorPoint, acceptButton.Position = Vector2.new(1, 0), UDim2.new(1, -8, 0, bottom)
+		acceptButton.Size = UDim2.fromOffset(math.min(220, W - 200), ctl)
+		-- Confirmation: the two lists side by side (stacked on portrait), note, 44 px buttons.
+		local listH = if stacked then math.floor((bottom - 34 - 30 - 64) / 2) else bottom - 34 - 52
+		local lw = if stacked then W - 16 else math.floor((W - 24) / 2)
+		giveList.Position, giveList.Size = UDim2.fromOffset(8, 34), UDim2.fromOffset(lw, listH)
+		getHead.Position = if stacked then UDim2.fromOffset(12, 34 + listH + 4) else UDim2.fromOffset(16 + lw, 6)
+		getList.Position = if stacked then UDim2.fromOffset(8, 34 + listH + 30) else UDim2.fromOffset(16 + lw, 34)
+		getList.Size = UDim2.fromOffset(lw, listH)
+		confirmNote.Position = UDim2.fromOffset(10, bottom - 46)
+		local bw = math.floor((W - 24) / 2)
+		confirmButton.Position, confirmButton.Size = UDim2.fromOffset(8, bottom), UDim2.fromOffset(math.min(220, bw), ctl)
+		backButton.Position, backButton.Size = UDim2.new(1, -8 - math.min(220, bw), 0, bottom), UDim2.fromOffset(math.min(220, bw), ctl)
+	end
+end
 
 ------------------------------------------------------------------------------
 -- Drawing.
@@ -173,6 +266,7 @@ local function row(parent, id, n, order, note)
 	local f = make("Frame", parent, {Name = "Row", BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 36), LayoutOrder = order})
 	if id then
 		local slot = T.slot(f, {name = "Slot", size = 34})
+		slot.Active = false -- a read-only line (not a touch target)
 		T.setSlot(slot, {id = id, def = Data.Items[id], count = n})
 		local def = Data.Items[id]
 		local r = T.rarity(def and def.rarity or "Common")
@@ -193,6 +287,15 @@ local function fillSide(view, offer, title, accepted)
 	end
 	view.coins.Text = if (offer.coins or 0) > 0 then T.commas(offer.coins) .. " coins" else ""
 	view.value.Text = "Estimated value ≈ " .. T.commas(offer.value or 0) .. " coins" .. (if (offer.safe or offer.value or 0) < (offer.value or 0) then "  (merchant ≈ " .. T.commas(offer.safe) .. ")" else "")
+end
+-- §61: every offered stack shows its item tooltip (the §34 footer included).
+for _, view in ipairs({mine, theirs}) do
+	for _, slot in ipairs(view.slots) do
+		T.attachLore(slot, function()
+			local id = slot:GetAttribute("TradeItem")
+			return if type(id) == "string" and id ~= "" then Data.Items[id] else nil, {Data = Data, click = if view == mine then "Click to take it back." else false}
+		end, gui)
+	end
 end
 for _, slot in ipairs(mine.slots) do
 	slot.Activated:Connect(function()
@@ -231,6 +334,7 @@ local function fillPicker(sess)
 		local b = T.slot(picker, {name = "Pick" .. i, size = 44, order = i})
 		local offered = offeredCount(sess, id)
 		T.setSlot(b, {id = id, def = Data.Items[id], count = have - offered, locked = have - offered <= 0})
+		T.attachLore(b, function() return Data.Items[id], {Data = Data, count = have, click = "Click to add it to your offer!"} end, gui) -- §61 item tooltip (§34 footer)
 		b.Activated:Connect(function()
 			local left = have - offeredCount(S.trade and S.trade.session or {}, id)
 			if left <= 0 then toast("All of your " .. itemName(id) .. " is already offered.") return end
@@ -292,7 +396,7 @@ local function drawLog()
 		T.label(f, {Name = "Got", Position = UDim2.fromOffset(8, 37), Size = UDim2.new(1, -16, 0, 17), TextSize = T.text.small, TextColor3 = T.color.mint,
 			Text = "Got: " .. TR.describe(TR.cleanOffer(e.got))})
 	end
-	if #tbl(S.log) == 0 then T.label(logList, {Name = "Empty", Size = UDim2.new(1, 0, 0, 30), Text = "No trades yet.", TextColor3 = T.color.faint}) end
+	if #tbl(S.log) == 0 then T.emptyState(logList, {name = "Empty", glyph = "⇄", title = "No trades yet.", hint = "Your last 50 trades appear here. /trade <name> to start one."}) end
 end
 local function render()
 	local trade = S.trade or {}
@@ -301,13 +405,14 @@ local function render()
 	if incoming and not trade.session then
 		requestFrom = incoming.uid
 		requestText.Text = tostring(incoming.name) .. " wants to trade (" .. remaining(incoming.expiresIn) .. "s)"
-		requestCard.Visible = remaining(incoming.expiresIn) > 0
+		T.show(requestCard, remaining(incoming.expiresIn) > 0)
 	else
 		requestFrom = nil
-		requestCard.Visible = false
+		T.show(requestCard, false)
 	end
 	local sess = trade.session
-	window.Visible = sess ~= nil
+	if sess ~= nil and not window.Visible then layoutTrade() end
+	T.show(window, sess ~= nil)
 	if not sess then return end
 	local title = window:FindFirstChild("Header") and window.Header:FindFirstChild("Title")
 	if title then title.Text = "TRADE WITH " .. string.upper(tostring(tbl(sess.partner).name)) end
@@ -331,7 +436,7 @@ snapshots.Event:Connect(function(snap)
 	if type(snap.items) == "table" then S.items = snap.items end
 	if type(snap.trade) ~= "table" then return end
 	S.trade, S.at = snap.trade, os.clock()
-	if type(snap.trade.log) == "table" then S.log = snap.trade.log; if S.logOpen then logPanel.Visible = true; drawLog() end end
+	if type(snap.trade.log) == "table" then S.log = snap.trade.log; if S.logOpen then T.show(logPanel, true); drawLog() end end
 	render()
 end)
 task.spawn(function()
@@ -342,7 +447,7 @@ task.spawn(function()
 			local incoming = tbl(S.trade.incoming)[1]
 			if incoming and requestCard.Visible then
 				requestText.Text = tostring(incoming.name) .. " wants to trade (" .. remaining(incoming.expiresIn) .. "s)"
-				if remaining(incoming.expiresIn) <= 0 then requestCard.Visible = false end
+				if remaining(incoming.expiresIn) <= 0 then T.show(requestCard, false) end
 			end
 		end) end
 	end
@@ -383,7 +488,9 @@ pcall(function()
 	logCommand.Triggered:Connect(function() S.logOpen = true; send("tradeLog", nil) end)
 end)
 
-local menu = T.button(gui, "Trade", {name = "TradeWithButton", size = UDim2.fromOffset(170, 32), tone = "primary"})
+local menu = T.button(gui, "Trade", {name = "TradeWithButton", size = UDim2.fromOffset(190, 32), tone = "primary"})
+local MENU_H = if Input.TouchEnabled and not Input.KeyboardEnabled then 44 else 32 -- §61: 44 px on touch
+menu.Size = UDim2.fromOffset(190, MENU_H)
 menu.Visible = false
 local menuTarget = nil
 menu.Activated:Connect(function() menu.Visible = false; ask(menuTarget) end)
@@ -406,7 +513,7 @@ local function offerMenu(screen)
 	-- QC L5: the account @Name beside the display name (display names are not unique).
 	menu.Text = "Trade with " .. (if target.DisplayName ~= target.Name then target.DisplayName .. " (@" .. target.Name .. ")" else target.Name)
 	local inset = game:GetService("GuiService"):GetGuiInset()
-	menu.Position = UDim2.fromOffset(screen.X + 8, screen.Y - inset.Y - 8)
+	menu.Position = UDim2.fromOffset(screen.X + 8, screen.Y - inset.Y - 8 - (MENU_H - 32))
 	menu.Visible = true
 	task.delay(4, function() if menuTarget == target then menu.Visible = false end end)
 end
@@ -433,8 +540,8 @@ Input.TouchLongPress:Connect(function(positions, state, processed)
 	local inset = game:GetService("GuiService"):GetGuiInset()
 	offerMenu(Vector2.new(positions[1].X, positions[1].Y + inset.Y))
 end)
+-- §61: popups re-fit through Theme.fit; the window re-lays out on a resize.
 local camera = workspace.CurrentCamera
-if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale) end
-rescale()
+if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(function() if window.Visible then pcall(layoutTrade) end end) end
 -- A late start asks the atlas for the latest snapshot.
 send("snapshot", nil)

@@ -60,47 +60,46 @@ end
 ------------------------------------------------------------------------------
 -- HUD: pouch indicator + Rift panel + waygate picker
 ------------------------------------------------------------------------------
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleRunes", ResetOnSpawn = false, DisplayOrder = 9,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleRunes", "hud") -- §61: shared ScreenGui defaults (DisplayOrder 9)
+-- Pouch chip (Theme.hudLayout L.pouchChip): a pill with the aether accent.
 local chip = make("Frame", gui, {Name = "PouchChip", Visible = false, BorderSizePixel = 0, Size = UDim2.fromOffset(220, 26),
 	BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.1})
-make("UICorner", chip, {CornerRadius = UDim.new(0, 8)})
-make("UIStroke", chip, {Color = Color3.fromHex("C38BFF"), Thickness = 1.5})
-local chipText = T.label(chip, {Name = "Carry", Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(8, 0), Text = "", TextSize = 13})
+T.corner(chip, T.radius.card)
+make("UIStroke", chip, {Color = T.color.aether, Thickness = T.stroke.control})
+local chipText = T.label(chip, {Name = "Carry", Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(T.space.s, 0), Text = "", TextSize = T.text.label})
 
-local rift = make("Frame", gui, {Name = "RiftHud", Visible = false, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 64), Size = UDim2.fromOffset(330, 96), BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.08})
-make("UICorner", rift, {CornerRadius = UDim.new(0, 10)})
-make("UIStroke", rift, {Color = Color3.fromHex("C38BFF"), Thickness = 2})
-local riftTitle = T.label(rift, {Name = "Title", Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -90, 0, 20), Text = "GLYPH RIFT",
-	Font = T.font.display, TextSize = 15})
-local riftTimer = T.label(rift, {Name = "Timer", Position = UDim2.new(1, -80, 0, 6), Size = UDim2.fromOffset(68, 20), Text = "",
-	TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right})
-local barBack = make("Frame", rift, {Name = "Power", Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 12), BorderSizePixel = 0,
-	BackgroundColor3 = Color3.fromHex("231B33")})
-make("UICorner", barBack, {CornerRadius = UDim.new(0, 6)})
-local barFill = make("Frame", barBack, {Name = "Fill", Size = UDim2.fromScale(0, 1), BorderSizePixel = 0, BackgroundColor3 = Color3.fromHex("C38BFF")})
-make("UICorner", barFill, {CornerRadius = UDim.new(0, 6)})
-local barText = T.label(barBack, {Name = "Pct", Size = UDim2.fromScale(1, 1), Text = "", TextSize = 10, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 3})
-local portalText = T.label(rift, {Name = "Portals", Position = UDim2.fromOffset(12, 46), Size = UDim2.new(1, -24, 0, 18), Text = "", TextSize = 13, RichText = true})
-local mineText = T.label(rift, {Name = "Mine", Position = UDim2.fromOffset(12, 68), Size = UDim2.new(1, -96, 0, 20), Text = "", TextSize = 13})
-local leave = make("TextButton", rift, {Name = "Leave", Text = "Leave", AutoButtonColor = true, Position = UDim2.new(1, -80, 0, 66),
-	Size = UDim2.fromOffset(68, 22), BackgroundColor3 = Color3.fromHex("5A2E3F"), TextColor3 = Color3.new(1, 1, 1), Font = T.font.display, TextSize = 13})
-make("UICorner", leave, {CornerRadius = UDim.new(0, 6)})
+-- Glyph Rift HUD (§61: the feature slot, L.featureHud, in the left column; the
+-- top centre belongs to the combat target panel and the Guardian's bar).
+local rift = T.frame(gui, {name = "RiftHud", visible = false, size = UDim2.fromOffset(300, 104), ornate = false, rimThickness = T.stroke.control, transparency = 0.08})
+make("UIStroke", rift, {Name = "Accent", Color = T.color.aether, Thickness = T.stroke.hair, Transparency = 0.3})
+local riftTitle = T.label(rift, {Name = "Title", Position = UDim2.fromOffset(T.space.m, 6), Size = UDim2.new(1, -90, 0, 20), Text = "GLYPH RIFT",
+	Font = T.font.display, TextSize = T.text.display, TextColor3 = T.color.aether})
+local riftTimer = T.label(rift, {Name = "Timer", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -T.space.m, 0, 6), Size = UDim2.fromOffset(68, 20), Text = "",
+	Font = T.font.label, TextSize = T.text.label, TextXAlignment = Enum.TextXAlignment.Right})
+local power = T.bar(rift, {name = "Power", height = 14, color = T.color.aether, position = UDim2.fromOffset(T.space.m, 30), size = UDim2.new(1, -2 * T.space.m, 0, 14),
+	textSize = T.text.micro})
+local barText = power:FindFirstChild("Caption")
+barText.Name = "Pct"
+local portalText = T.label(rift, {Name = "Portals", Position = UDim2.fromOffset(T.space.m, 48), Size = UDim2.new(1, -96, 0, 18), Text = "", TextSize = T.text.small, RichText = true})
+local mineText = T.label(rift, {Name = "Mine", Position = UDim2.fromOffset(T.space.m, 68), Size = UDim2.new(1, -96, 0, 30), Text = "", TextSize = T.text.small, TextWrapped = true,
+	TextTruncate = Enum.TextTruncate.None})
+local leave = T.button(rift, "Leave", {name = "Leave", tone = "danger", anchor = Vector2.new(1, 1), position = UDim2.new(1, -T.space.s, 1, -T.space.s), size = UDim2.fromOffset(76, 30),
+	textSize = T.text.label})
 leave.Activated:Connect(function() actions:Fire("riftLeave") end)
 
-local picker = make("Frame", gui, {Name = "WaygatePicker", Visible = false, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 420), BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.04})
-make("UICorner", picker, {CornerRadius = UDim.new(0, 12)})
-make("UIStroke", picker, {Color = Color3.fromHex("C38BFF"), Thickness = 2})
-T.label(picker, {Name = "Title", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -60, 0, 26), Text = "SHARDHOLLOW WAYGATE", Font = T.font.display, TextSize = 17})
-local close = make("TextButton", picker, {Name = "Close", Text = "✕", Position = UDim2.new(1, -38, 0, 8), Size = UDim2.fromOffset(28, 26),
-	BackgroundColor3 = Color3.fromHex("3B2A5C"), TextColor3 = Color3.new(1, 1, 1), TextSize = 16})
-make("UICorner", close, {CornerRadius = UDim.new(0, 6)})
-local list = make("ScrollingFrame", picker, {Name = "Altars", Position = UDim2.fromOffset(10, 40), Size = UDim2.new(1, -20, 1, -50), BorderSizePixel = 0,
-	BackgroundTransparency = 1, ScrollBarThickness = 6, CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y})
-make("UIListLayout", list, {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder})
-close.Activated:Connect(function() picker.Visible = false end)
+-- Waygate picker: a framed list of altars (44 px rows on touch), locked rows
+-- say why (the level) as well as dimming.
+local touchPicker = Input.TouchEnabled and not Input.KeyboardEnabled
+local pickerHead = if touchPicker then 50 else 34 -- a 44 px close button fits the band on touch
+local picker = T.frame(gui, {name = "WaygatePicker", title = "SHARDHOLLOW WAYGATE", visible = false, anchor = Vector2.new(0.5, 0.5),
+	position = UDim2.fromScale(0.5, 0.5), size = UDim2.fromOffset(360, 420), transparency = 0.04, header = pickerHead})
+picker.Active = true
+local close = T.button(picker, "✕", {name = "Close", tone = "ghost", anchor = Vector2.new(1, 0), position = UDim2.new(1, -4, 0, 3), size = UDim2.fromOffset(44, pickerHead - 6),
+	textSize = T.text.label})
+local list = make("ScrollingFrame", picker, {Name = "Altars", Position = UDim2.fromOffset(T.space.m, pickerHead + 8), Size = UDim2.new(1, -2 * T.space.m, 1, -pickerHead - 20), BorderSizePixel = 0,
+	BackgroundTransparency = 1, ScrollBarThickness = 4, ScrollBarImageColor3 = T.color.frame, CanvasSize = UDim2.fromOffset(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y})
+make("UIListLayout", list, {Padding = UDim.new(0, T.space.xs), SortOrder = Enum.SortOrder.LayoutOrder})
+close.Activated:Connect(function() T.close(picker) end)
 S.chip, S.rift, S.picker = chip, rift, picker
 
 function S.layout()
@@ -114,8 +113,12 @@ function S.layout()
 	chip.Size = UDim2.fromOffset(slot.w, slot.h)
 	chip.Position = UDim2.fromOffset(slot.x, slot.y)
 	S.slot = slot
-	rift.Position = UDim2.new(0.5, 0, 0, if L.touch then 8 else 64)
-	picker.Size = UDim2.fromOffset(math.min(360, w - 32), math.min(420, h - 60))
+	local f = L.featureHud
+	T.place(rift, {x = f.x, y = f.y, w = f.w, h = math.min(104, f.h)})
+	leave.Size = UDim2.fromOffset(76, if L.touch then 44 else 30)
+	S.rowHeight = if L.touch then T.space.touch else 36
+	picker.Size = UDim2.fromOffset(math.min(360, w - 32), math.min(420, h - 16))
+	T.fit(picker)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(S.layout)
 player:GetAttributeChangedSignal("IsleHudLift"):Connect(S.layout)
@@ -133,13 +136,13 @@ function S.drawRift()
 	local frags, essence, contrib = RB.parseRiftState(player:GetAttribute("RiftState"))
 	local member = player:GetAttribute("RiftState") ~= nil and player:GetAttribute("RiftState") ~= ""
 	local show = r ~= nil and r.phase ~= "idle" and (member or inField())
-	rift.Visible = show
+	T.show(rift, show)
 	S.drawPortals(r)
 	if not show then return end
 	riftTitle.Text = "GLYPH RIFT · " .. (PHASE[r.phase] or string.upper(r.phase)) .. (if r.round > 0 then " " .. r.round else "")
 	riftTimer.Text = string.format("%d:%02d", r.left // 60, r.left % 60)
 	local frac = math.clamp(r.power / r.goal, 0, 1)
-	barFill.Size = UDim2.fromScale(frac, 1)
+	T.setProgress(power, frac)
 	barText.Text = "Guardian " .. math.floor(frac * 100 + 0.5) .. "%   ·   " .. r.members .. " binder" .. (if r.members == 1 then "" else "s")
 	local function chipFor(id)
 		local a = id and RB.AltarById[id]
@@ -153,19 +156,24 @@ function S.openPicker()
 	for _, child in ipairs(list:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
 	local level = tonumber(tbl(S.state).level) or 1
 	for i, row in ipairs(RB.pickerRows(level)) do
-		local b = make("TextButton", list, {Name = row.id, LayoutOrder = i, Size = UDim2.new(1, -8, 0, 32), AutoButtonColor = row.open,
-			BackgroundColor3 = if row.open then Color3.fromHex("2E2546") else Color3.fromHex("1E1A28"), TextXAlignment = Enum.TextXAlignment.Left,
-			Text = "   " .. row.name .. "  ·  " .. row.isle .. (if row.open then "" else "   (Runebinding " .. row.level .. ")"),
-			TextColor3 = if row.open then Color3.fromHex(row.color) else Color3.fromHex("7C7591"), Font = T.font.body or Enum.Font.Gotham, TextSize = 14})
-		make("UICorner", b, {CornerRadius = UDim.new(0, 6)})
+		-- §61: Theme buttons (hover / press); open rows carry the altar's colour
+		-- dot, locked rows name the level they need as well as dimming.
+		local b = T.button(list, "", {name = row.id, order = i, tone = if row.open then "secondary" else "ghost", size = UDim2.new(1, -8, 0, S.rowHeight or 36),
+			textSize = T.text.label})
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		b.Text = "      " .. row.name .. "  ·  " .. row.isle .. (if row.open then "" else "   (locked: Runebinding " .. row.level .. ")")
+		if not row.open then b.TextColor3 = T.color.faint end
+		local dot = make("Frame", b, {Name = "Dot", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(10, 10),
+			BackgroundColor3 = Color3.fromHex(row.color), BackgroundTransparency = if row.open then 0 else 0.6, BorderSizePixel = 0})
+		T.corner(dot, 5)
 		if row.open then
 			b.Activated:Connect(function()
-				picker.Visible = false
+				T.close(picker)
 				actions:Fire("rbTravel", row.id)
 			end)
 		end
 	end
-	picker.Visible = true
+	T.open(picker)
 	S.pickerAt = os.clock()
 end
 player:GetAttributeChangedSignal("RuneWaygate"):Connect(function()
@@ -229,7 +237,7 @@ function S.burst(altarId, runes)
 	if not base or not pos or (base.Position - pos).Magnitude > S.FX_RANGE then return end
 	local stone = keystoneOf(base)
 	local a = RB.AltarById[altarId]
-	local color = Color3.fromHex(a and a.color or "C38BFF")
+	local color = Color3.fromHex(a and a.color or T.hex.aether)
 	local calm = reduced()
 	pcall(function()
 		local e = base:FindFirstChild("Bind sparks")
@@ -313,7 +321,7 @@ function S.drawPortals(r)
 			rec = {}
 			pcall(function()
 				local a = RB.AltarById[id]
-				local color = Color3.fromHex(a and a.color or "C38BFF")
+				local color = Color3.fromHex(a and a.color or T.hex.aether)
 				local e = Instance.new("ParticleEmitter")
 				e.Name = "Portal shimmer"
 				e.Enabled, e.Rate, e.LightEmission = false, 14, 1
@@ -347,7 +355,7 @@ function S.drawPortals(r)
 			pcall(function()
 				local l = Instance.new("PointLight")
 				l.Name = "Guardian glow"
-				l.Color, l.Range, l.Brightness = Color3.fromHex("C38BFF"), 28, 0.4
+				l.Color, l.Range, l.Brightness = T.color.aether, 28, 0.4
 				l.Parent = guardian
 			end)
 		end
@@ -375,7 +383,7 @@ RunService.Heartbeat:Connect(function()
 		end
 		S.drawRift()
 		S.drawChip()
-		if picker.Visible and S.pickerAt and now - S.pickerAt > 30 then picker.Visible = false end
+		if picker.Visible and S.pickerAt and now - S.pickerAt > 30 then T.close(picker) end
 	end
 	if reduced() then return end
 	for _, stone in ipairs(near) do

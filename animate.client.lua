@@ -1713,7 +1713,7 @@ local relay = ReplicatedStorage:WaitForChild("IsleGesture")
 local bestTools, weaponId = {}, nil
 local stationCounter = 0
 
-local function reducedMotion() return player:GetAttribute("ReducedMotion") == true end
+local function reducedMotion() return player:GetAttribute("ReducedMotion") == true or player:GetAttribute("IsleSettingReducedMotion") == true end -- §61: the Settings toggle too
 
 -- Held items (§26). The server welds the held model (held.server.lua) and
 -- publishes HeldItem; pendingHeld is our own auto switch still in flight.

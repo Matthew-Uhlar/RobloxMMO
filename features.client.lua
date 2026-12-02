@@ -42,8 +42,7 @@ local actions, snapshots, quantity = channel("IsleActionLocal"), channel("IsleSn
 local function tbl(v: any): any return if type(v) == "table" then v else {} end
 local function num(v: any): number return if type(v) == "number" and v == v then v else 0 end
 
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleFeatures", ResetOnSpawn = false, DisplayOrder = 10,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleFeatures", "feature") -- §61: shared ScreenGui defaults (DisplayOrder 10)
 local S: any = {lastSeq = nil, queue = {}, showing = false, shown = {}, chat = {}, picker = nil, plates = {}, watches = {}, flights = 0}
 local function screen()
 	local size = gui.AbsoluteSize
@@ -57,9 +56,9 @@ local function layout() return T.hudLayout(screen().X, screen().Y, {touch = Inpu
 -- Announcement toasts
 ------------------------------------------------------------------------------
 local toast = T.frame(gui, {name = "AnnounceToast", size = UDim2.fromOffset(340, 54), ornate = false, rimThickness = 1.5, visible = false, transparency = 0.08})
-local toastHead = T.label(toast, {Name = "Head", Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 16), Font = T.font.display, TextSize = 12,
+local toastHead = T.label(toast, {Name = "Head", Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 16), Font = T.font.display, TextSize = T.text.display,
 	TextColor3 = C.gold, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.2, TextStrokeColor3 = C.void})
-local toastBody = T.label(toast, {Name = "Message", Position = UDim2.fromOffset(12, 25), Size = UDim2.new(1, -24, 0, 20), Font = T.font.label, TextSize = 14,
+local toastBody = T.label(toast, {Name = "Message", Position = UDim2.fromOffset(12, 25), Size = UDim2.new(1, -24, 0, 20), Font = T.font.label, TextSize = T.text.label + 1,
 	TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.35, TextStrokeColor3 = C.void})
 -- Glow accent: an outer stroke in the announcement's colour.
 local glowFrame = make("Frame", toast, {Name = "GlowRing", BackgroundTransparency = 1, Position = UDim2.fromOffset(-3, -3), Size = UDim2.new(1, 6, 1, 6), Active = false})
@@ -132,13 +131,14 @@ local shade = make("TextButton", gui, {Name = "QuantityShade", Text = "", AutoBu
 	BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 20})
 local picker, pickerBody = T.frame(gui, {name = "QuantityPicker", title = "HOW MANY?", size = UDim2.fromOffset(330, 252), visible = false, transparency = 0.04})
 picker.ZIndex = 21
-local pickName = T.label(pickerBody, {Name = "ItemName", Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -28, 0, 18), Font = T.font.label, TextSize = 14, TextColor3 = C.gold})
-local pickTotal = T.label(pickerBody, {Name = "Total", Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -28, 0, 16), TextSize = 12, TextColor3 = C.dim, RichText = true})
+T.fit(picker) -- §61: fitted to the screen and the interface size
+local pickName = T.label(pickerBody, {Name = "ItemName", Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -28, 0, 18), Font = T.font.label, TextSize = T.text.label + 1, TextColor3 = C.gold})
+local pickTotal = T.label(pickerBody, {Name = "Total", Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -28, 0, 16), TextSize = T.text.small + 1, TextColor3 = C.dim, RichText = true})
 local grid = make("Frame", pickerBody, {Name = "Presets", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 48), Size = UDim2.new(1, -24, 0, 98)})
 make("UIGridLayout", grid, {CellSize = UDim2.new(1 / 3, -6, 0, 44), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder})
 local presetButtons = {}
 local customBox = make("TextBox", pickerBody, {Name = "Custom", Position = UDim2.fromOffset(12, 152), Size = UDim2.new(0.5, -15, 0, 44), BackgroundColor3 = C.inset,
-	BorderSizePixel = 0, Text = "", PlaceholderText = "Custom (1-" .. F.Shop.MAX_LOTS .. ")", ClearTextOnFocus = false, Font = T.font.label, TextSize = 13,
+	BorderSizePixel = 0, Text = "", PlaceholderText = "Custom (1-" .. F.Shop.MAX_LOTS .. ")", ClearTextOnFocus = false, Font = T.font.label, TextSize = T.text.label,
 	TextColor3 = C.text, PlaceholderColor3 = C.dim})
 T.corner(customBox, 5)
 local buyCustom = T.button(pickerBody, "Buy", {name = "BuyCustom", position = UDim2.new(0.5, 3, 0, 152), size = UDim2.new(0.5, -15, 0, 44), tone = "primary"})
@@ -175,7 +175,7 @@ local function buy(qty: any)
 	actions:Fire(spec.verb, if qty == 1 and not spec.sell then spec.base else spec.base .. ":" .. qty)
 end
 for i, n in ipairs(F.Shop.Presets) do
-	local b = T.button(grid, "×" .. n, {name = "Qty" .. n, order = i, textSize = 13})
+	local b = T.button(grid, "×" .. n, {name = "Qty" .. n, order = i, textSize = T.text.label})
 	b.Activated:Connect(function() buy(n) end)
 	presetButtons[n] = b
 end
@@ -217,7 +217,8 @@ local function openPicker(spec: any)
 		b:SetAttribute("Disabled", not ok)
 	end
 	customBox.Text = ""
-	picker.Visible, shade.Visible = true, true
+	shade.Visible = true
+	T.open(picker) -- §61 pop-in
 end
 quantity.Event:Connect(openPicker)
 Input.InputBegan:Connect(function(input, used)
@@ -248,7 +249,7 @@ local function plate(target: Player)
 		text.Name = "Renown"
 		text.BackgroundTransparency = 1
 		text.Size = UDim2.fromScale(1, 1)
-		text.Font = Enum.Font.GothamBold
+		text.Font = T.font.label -- §61: Builder Sans like the duel-title chip
 		text.TextScaled = true
 		text.TextStrokeTransparency = 0.35
 		text.Parent = board
