@@ -445,7 +445,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
       kit.tube(pts, .05, { n: 16, color: C.FLAME, capStart: false, capEnd: false, turn: FINE });
     }
     ell(kit, 0, -.08, -1.12, .66, .6, .58, [TD, TD, T], 2);
-    for (const s of [-1, 1]) horn(kit, [[s * .25, -.45, -1.5], [s * .29, -.65, -1.6], [s * .15, -.82, -1.52]], .09, C.BONE);
+    for (const s of [-1, 1]) horn(kit, [[s * .25, -.45, -1.5], [s * .28, -.6, -1.58], [s * .25, -.74, -1.6], [s * .15, -.82, -1.52]], .09, C.BONE);
     for (let i = 0; i < 5; i++) { const a = i * .5 - 1; tooth(kit, [Math.sin(a) * .88, 1.0, .1 + i * .2], [Math.sin(a) * 1.05, 1.35, .2 + i * .2], .08, C.HORN) }
     eyes(kit, .3, .1, -1.6, .12, C.FLAME);
   });

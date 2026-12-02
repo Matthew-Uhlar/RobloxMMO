@@ -299,7 +299,7 @@ module.exports = ({ outfit, C, PI }) => {
     rod(kit, [[0, -1.88, 0], [0, 0, 0], [0, 2.5, 0]], (i) => [.065, .07, .065][i], WOOD, { capStart: false, capEnd: false });
     kit.group({ pos: [0, 2.48, 0] }, () => lat(kit, P([[0, -.05], [.08, -.05], [.1, .05], [.09, .16], [.06, .21], [0, .21]], [0, .02, .03, .03, .02]), { n: 16, color: () => BRASS }));
     blade(kit, { pos: [0, 2.66, 0], len: .9, w: .32, th: .05, tip: .04, root: .3, belly: .35, steps: 9, cols: [T] });
-    kit.group({ pos: [0, -1.92, 0] }, () => lat(kit, [...OK.bowl(.08, 0, .07, 3), [.08, 0], [.075, .08], [0, .08]], { n: 16, color: () => IRON }));
+    kit.group({ pos: [0, -1.92, 0] }, () => lat(kit, [...OK.bowl(.08, 0, .07, 3), [.08, 0], [.079, .045], [.072, .068], [.058, .079], [.03, .083], [0, .084]], { n: 16, color: () => IRON }));
   });
   // Sword: a fullered blade, a curved crossguard, a wrapped grip, a pommel.
   outfit('PropSword', { smooth: HARD, tint: 'D8DEE6', kind: 'outfit', slot: 'hand' }, kit => {

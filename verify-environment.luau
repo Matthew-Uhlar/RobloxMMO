@@ -314,9 +314,49 @@ for _, model in ipairs(islands) do
 			worstHullDL = math.max(worstHullDL, dl)
 		end
 	end
+	-- §56 cliff-wall detail: warped strata, ledges, crystal cracks.
+	do
+		local cracks = T.cracks(desc)
+		local n = math.clamp(math.floor(2 * math.pi * R / 40), 2, 8)
+		ok(#cracks <= n and #cracks >= 1, model.Name .. " has crystal cracks (" .. #cracks .. ")")
+		ok(T.cracks(desc) == cracks, "[§56] cracks are cached per island")
+		local depth = desc.drop + desc.wall
+		for _, c in ipairs(cracks) do
+			ok(c.y < -1.7 and c.y > -depth and c.length > 0 and c.length < depth, "[§56] " .. model.Name .. " crack inside the strata wall")
+			ok(T.clearance(desc, cx + math.cos(c.angle) * (R - 1), cz + math.sin(c.angle) * (R - 1), T.KINDS.paths) > 6, "[§56] no crack under a dock or landing")
+			ok(T.crackAt(desc, c.angle, c.y, 8) > 0.99, "[§56] the crack field peaks on its crack")
+		end
+		-- Ledges: up to 0.4 studs proud, present on the wall, absent in the soil band.
+		local shelves, top = 0, 0
+		for j = 0, 63 do
+			for k = 0, 23 do
+				local y = -1.7 - (depth - 1.7) * k / 23
+				local v = T.shelfAt(desc, j / 64 * 2 * math.pi * R, y)
+				ok(v >= 0 and v <= 0.4 + 1e-9, "[§56] ledge height in range")
+				if v > 0.15 then shelves += 1 end
+				top = math.max(top, v)
+			end
+			ok(T.shelfAt(desc, j / 64 * 2 * math.pi * R, -1.7) <= 0.4, "[§56] shelf bounded at the soil band")
+		end
+		ok(shelves > 0, "[§56] " .. model.Name .. " wall has ledges")
+		-- Strata bands are warped along the rim (never perfectly level).
+		local u0, spread = T.strataU(desc, 0, -6), 0
+		for j = 1, 16 do spread = math.max(spread, math.abs(T.strataU(desc, j * R * 0.4, -6) - u0)) end
+		ok(spread > 0.3, "[§56] " .. model.Name .. " strata bands are noise-warped")
+	end
 	-- M5: cliff dressing hangs from the forged wall's soil band, or the catalog rim.
+	-- §56: crack crystals sit in their crack on the forged wall (CrystalVein in the
+	-- region's crack tint, Neon on the client), or on the catalog rim far away.
 	for _, it in ipairs(items) do
-		if it.class == "cliff" then
+		if it.class == "cliff" and it.crack then
+			local x, y, z = T.cliffPosition(it, true)
+			local r = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
+			ok(it.shape == "CrystalVein" and it.tint == (T.Regions[desc.region].crack or "9DF3D7"), "[§56] crack crystal shape and region tint")
+			ok(y < desc.top - 1.7 and y > desc.top - desc.drop - desc.wall, "[§56] " .. model.Name .. " crack crystal sits on the strata wall")
+			ok(r > R - 0.2 and r < R + 1.5, "[§56] " .. model.Name .. " crack crystal on the wall face (" .. string.format("%.2f", r - R) .. ")")
+			local fx, _, fz = T.cliffPosition(it, false)
+			ok(math.abs(math.sqrt((fx - cx) ^ 2 + (fz - cz) ^ 2) - (desc.foundationRadius * T.ATTACH.farScale + 0.05)) < 0.05, "[§56] " .. model.Name .. " far: on the catalog cliff rim")
+		elseif it.class == "cliff" then
 			local x, _, z = T.cliffPosition(it, true)
 			local r = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
 			ok(math.abs(r - (R + T.ATTACH.near[1])) < 1e-6 and T.ATTACH.near[2] < -0.8 and T.ATTACH.near[1] < 0.6, "[M5] " .. model.Name .. " cliff piece hangs from the soil band under the lip")
@@ -342,6 +382,10 @@ for _, model in ipairs(islands) do
 	end
 end
 ok(worstHullDL <= 0.08, string.format("wall colour steps stay continuous (%.3f)", worstHullDL))
+-- §56: every region names a crack-crystal tint; the client lights crack crystals.
+for name, art in pairs(T.Regions) do ok(type(art.crack) == "string" and #art.crack == 6, "[§56] " .. name .. " crack tint") end
+ok(string.find(clientSource, "if item.crack then", 1, true) ~= nil and string.find(clientSource, "clone.Material = Enum.Material.Neon", 1, true) ~= nil,
+	"[§56] crack crystals are Neon on the client")
 -- M1: oriented footprints (a rotated plank and a disc).
 do
 	local plank = roblox.Instance.new("Part")

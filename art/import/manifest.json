@@ -2,9 +2,9 @@
   "format": 1,
   "metersPerStud": 0.28,
   "axes": "Right-handed +Y up; source X/Z and local origin preserved (no rotation/reflection).",
-  "glbSha256": "3fe884a14031f14c7a4e40c94f48c0aca2f2674211cd57cc4e0c4782b5f3247c",
+  "glbSha256": "91b48eef7caaa3a2e45d4c8e5aff0453f8c8572c142209c8ce7ca4a97e8e33d0",
   "materials": 57,
-  "triangles": 491691,
+  "triangles": 491723,
   "models": [
     {
       "name": "AetherCrystal",
@@ -1800,7 +1800,7 @@
     {
       "name": "CreatureMite",
       "source": "CreatureMite.obj",
-      "sourceSha256": "511391ff12ced3550fea66a0031a58eea8bab1e4b7ea2861bea8513bc62f5f55",
+      "sourceSha256": "7e508975c83eb1cc443e5de70bd7ab4e03db2428784caf3fc9d35d43ebd61dd8",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
       "vertices": 1272,
@@ -6368,11 +6368,11 @@
     {
       "name": "PropSpear",
       "source": "PropSpear.obj",
-      "sourceSha256": "ded6fbefedc6bb28a0b2260017afa974f773c8d5ddb8d77e0349cab2c228b510",
+      "sourceSha256": "b038a0fde23131938ac893e221898dd1ab3207bfa1cceb57de0a7634c7e03ec8",
       "materialSource": "AetherPalette.mtl",
       "materialSha256": "1902f553bc6f336919847833fb726413e078a7497bd7224aef071f0dc6d34a16",
-      "vertices": 736,
-      "triangles": 1392,
+      "vertices": 752,
+      "triangles": 1424,
       "boundsStuds": {
         "min": [
           -0.161,
@@ -6389,7 +6389,7 @@
         "Shade11": 720,
         "Shade12": 64,
         "Shade23": 416,
-        "Shade24": 192
+        "Shade24": 224
       }
     },
     {

@@ -1535,6 +1535,7 @@ for name, data in pairs(Terrain.shapes) do
 	-- A4: subdivision by placed size, from the call log.
 	local log = Calls.shapes[name]
 	check(log ~= nil and log.catalog == "terrain", name .. " has a generator call log")
+	check(type(log.fair) == "number" and log.fair <= 0.02, string.format("%s faired bounds grow %.2f%% <= 2%% (§56)", name, (log.fair or 1) * 100))
 	local seg = if data.lod == "far" or data.kind == "satellite" or data.kind == "cliff" then SEG_FAR else SEG_NEAR
 	local scale = data.maxScale or 1
 	for _, c in ipairs(log.calls) do
@@ -1627,6 +1628,8 @@ for _, pair in ipairs({{"world", World}, {"outfit", Outfits}, {"creature", Creat
 			local seg = if far or data.segFar then SEG_FAR else SEG_NEAR
 			local log = Calls.shapes[name]
 			check(log ~= nil and log.catalog == cat, name .. " has a generator call log")
+			-- §56 (QC low): fairing kept every primitive within 2 % of its authored bounds.
+			check(type(log.fair) == "number" and log.fair <= 0.02, string.format("%s faired bounds grow %.2f%% <= 2%%", name, (log.fair or 1) * 100))
 			local scale = log.maxScale or 1
 			for _, c in ipairs(log.calls) do
 				check(c.prim == "lathe" or c.prim == "tube" or c.prim == "blob" or c.prim == "loft", name .. " uses only smooth primitives (" .. c.prim .. ")")

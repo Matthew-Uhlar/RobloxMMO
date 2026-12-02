@@ -216,9 +216,21 @@ Open work for the next lead:
   - H1 FIXED: creature placed reserve in forge.client.lua (phone 25k, desktop 80k); the verify-mesh phone tour passes "every shape within 40 studs meshed" with it and asserts placed headroom >= the reserve at every stop (phone ~80-83 % placed).
   - H2 FIXED: CliffPiece 2320 (SEG_FAR), TilledSoil 942, FlowerPatch 2880, CropBloom 2898, CropGlowcap 2634, PalmTree 3760, AetherheartTree 3828; every organic world shape <= 4k at the strict bar, each with a `<Name>Far` LOD (<= 1.2k, far bar dev98 <= 22 / sharp <= 4 %) placed beyond 40 studs on phones / 150 on desktop.
   - H3 FIXED: WorldCatalog lazy (tris / verts / box, Catalog.drop); phones always use the far LOD of a near shape over 3k.
-  - M1 FIXED (baseline min(old,new), existing names only; ratchet <= 69). M3 FIXED (shared/Device.lua; outfits trimmed to 6k phone / 8k desktop per NPC; outfit pool 90k / 20k). Lows FIXED (fit lo.Y = 0, >= 4096-vertex error, stale comments; the fairing bounds check is still open).
+  - M1 FIXED (baseline min(old,new), existing names only; ratchet <= 69). M3 FIXED (shared/Device.lua; outfits trimmed to 6k phone / 8k desktop per NPC; outfit pool 90k / 20k). Lows FIXED (fit lo.Y = 0, >= 4096-vertex error, stale comments; the fairing bounds check landed in §56).
   - Next: re-run QC on the fix round, then publish §55.
-- Re-author the 64 creature shapes and 5 legacy world shapes still in `art/organic-baseline.json` (keep within rig budgets; packer vertex limit 4,095).
-- Cliff-wall detail (strata bands, ledges, crystal cracks) from §54's open list.
+- ~~Re-author the 64 creature shapes and 5 legacy world shapes~~ - done in §56 (below); the organic baseline is empty.
+- ~~Cliff-wall detail (strata bands, ledges, crystal cracks)~~ - done in §56.
+- §56 has not been independently QC-reviewed yet: run the review (art + phone budgets), then publish §55 + §56 together.
 - CI: Windows build job limit is 35 min and publish 45 min; the suite count keeps growing, watch run times.
 - Everything visual still needs a Studio play-test (each §'s "Needs Studio check" list).
+
+## Update: §56 organic re-authoring complete (2026-11-25)
+
+Art team, on top of the §55 QC fix round (not yet published; PR #15 still open). Contract §56 has the details.
+
+- **All 64 creature shapes** (cores, pets, limbs, overlays) are organic and meet the strict bar inside the §48 rig budgets: cores 1.7-2.4k (boss cores >= 1.8k), pets 1.4-1.5k, limbs 0.3-1.6k, overlays 0.7-2.5k; 97k triangles, CreatureCatalog 1.17 MB. Worst bare rig 8.2k (crab); world bodies sovereign / wyrm <= 8.04k so the world trim stays <= 14k. Rig pivots, hitboxes, anchors and glows unchanged. Detail moved into per-vertex colour; thin parts are stadium lofts.
+- **GlimmerbarkTree, CropWheat, CropBed, SkyReef, SkyWreck** re-authored with far LODs (near 2.7-3.8k, far 0.7-1.15k, < 4,096 vertices). `art/organic-baseline.json` is `{}` and verify-mesh keeps it empty. WorldCatalog cap 2,750 KB.
+- **Fairing bounds check** (generator + verify-mesh via `ShapeCalls.json` `fair`): no organic primitive grows > 2 % beyond its authored bounds.
+- **Cliff walls:** noise-warped strata (seamless around the rim), ochre stratum, rounded ledges with lit / mossy tops, 2-8 crystal cracks per island with Neon region crystals (cliff-class dressing). Tests in verify-environment.
+- Previews regenerated and viewed (creatures-*.png, organic-legacy-five.png, environment-cliff-cracks.png, environment-cliff-strata.png).
+- Needs a Studio pass: creature silhouettes after simplification, Neon crack crystals, strata contrast on dark stone, phone frame rate.

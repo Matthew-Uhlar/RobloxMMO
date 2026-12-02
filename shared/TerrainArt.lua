@@ -17,6 +17,7 @@
 --                             scale, tint and a density rank
 --   T.ground(desc, cell)      the forged ground top (flat arrays, island space)
 --   T.hull(desc, seg, levels) the forged cliff wall at absolute size (flat arrays)
+--   T.cracks(desc)            §56 crystal cracks down the forged wall (angle, depth)
 --   T.heightAt(desc, x, z)    the ground height used by both (studs above the top)
 --   T.visible(items, tier, focus) what a tier draws around a point: entries
 --                             {item, shape} per class, nearest first, LOD chosen
@@ -81,7 +82,7 @@ T.Regions = {
 		shrubs = {species("LeafyBush", 3, {"5E9A4E", "6CA858"}, .8, 1.2), species("Fern", 1, {"4F8F45"}, .8, 1.1)},
 		clutter = {species("GrassTuft", 8, {"6FA956", "7DB35C"}, .8, 1.25), species("FlowerSprigs", 3, {"E58AB0", "F2D06B"}, .8, 1.15),
 			species("Pebbles", 2, {"8C8F92"}, .8, 1.3), species("MossStone", 1, {"858A8F"}, .7, 1.1)},
-		outcrop = {"7E8388"}, cliff = {"HangingRoots", "VineCurtain"}, cliffTint = {"6A4A32", "4E8A44"},
+		outcrop = {"7E8388"}, cliff = {"HangingRoots", "VineCurtain"}, cliffTint = {"6A4A32", "4E8A44"}, crack = "9DF3D7",
 		satellite = "SatelliteRock", flowerTints = {"E58AB0", "F2D06B", "9FC7F0"}, dirt = "8A6E4F", treeShare = 0.22,
 	},
 	Meadow = {
@@ -90,7 +91,7 @@ T.Regions = {
 		shrubs = {species("LeafyBush", 2, {"6CA858", "7DB35C"}, .8, 1.2), species("Fern", 1, {"4F8F45"}, .8, 1.1)},
 		clutter = {species("MeadowGrass", 5, {"7DB35C", "8DBE63"}, .8, 1.2), species("GrassTuft", 4, {"6FA956", "7DB35C"}, .8, 1.2),
 			species("FlowerSprigs", 5, {"E58AB0", "F2D06B"}, .8, 1.2), species("Pebbles", 1, {"8C8F92"}, .8, 1.2)},
-		outcrop = {"8A8D86"}, cliff = {"VineCurtain", "HangingRoots"}, cliffTint = {"4E8A44", "6A4A32"},
+		outcrop = {"8A8D86"}, cliff = {"VineCurtain", "HangingRoots"}, cliffTint = {"4E8A44", "6A4A32"}, crack = "BDEBFF",
 		satellite = "SatelliteRock", flowerTints = {"E58AB0", "F2D06B", "C9A0F0"}, dirt = "8E7050", treeShare = 0.3,
 	},
 	Quarry = {
@@ -99,7 +100,7 @@ T.Regions = {
 		shrubs = {species("LeafyBush", 1, {"8A8A4E"}, .7, 1)},
 		clutter = {species("Pebbles", 5, {"9C9682", "8F8676"}, .9, 1.4), species("MossStone", 2, {"8F8676"}, .7, 1.1), species("GrassTuft", 3, {"9CA45E", "B0A86A"}, .7, 1.1),
 			species("ShardCluster", 1, {"FF9A4A"}, .7, 1)},
-		outcrop = {"8F8676"}, cliff = {"CrystalVein", "HangingRoots"}, cliffTint = {"FF8A3D", "6A4A32"},
+		outcrop = {"8F8676"}, cliff = {"CrystalVein", "HangingRoots"}, cliffTint = {"FF8A3D", "6A4A32"}, crack = "FF8A3D",
 		satellite = "SatelliteRockBare", flowerTints = {"F2D06B"}, dirt = "7A6650", treeShare = 0.28,
 	},
 	Skyreach = {
@@ -108,7 +109,7 @@ T.Regions = {
 		shrubs = {species("Fern", 1, {"6E9A80"}, .8, 1)},
 		clutter = {species("GrassTuft", 5, {"9FBFA6", "B7CEB9"}, .8, 1.1), species("Pebbles", 3, {"B5BDC4"}, .8, 1.2), species("ShardCluster", 1, {"BDEBFF"}, .7, 1),
 			species("FlowerSprigs", 1, {"DDF0FF"}, .7, 1)},
-		outcrop = {"A9B3BB"}, cliff = {"CrystalVein", "VineCurtain"}, cliffTint = {"BDEBFF", "6E9A80"},
+		outcrop = {"A9B3BB"}, cliff = {"CrystalVein", "VineCurtain"}, cliffTint = {"BDEBFF", "6E9A80"}, crack = "BDEBFF",
 		satellite = "SatelliteRock", flowerTints = {"DDF0FF"}, dirt = "8E8E86", treeShare = 0.25,
 	},
 	Windpine = {
@@ -117,7 +118,7 @@ T.Regions = {
 		shrubs = {species("Fern", 3, {"4F8F45", "5E9A4E"}, .9, 1.3), species("LeafyBush", 2, {"4E8A44"}, .8, 1.2)},
 		clutter = {species("GrassTuft", 5, {"5F9A4E", "6FA956"}, .8, 1.2), species("MossStone", 2, {"7D847E"}, .7, 1.2), species("MeadowGrass", 2, {"6FA956"}, .8, 1.1),
 			species("MushroomCluster", 1, {"C9A06A"}, .7, 1)},
-		outcrop = {"7D847E"}, cliff = {"HangingRoots", "VineCurtain"}, cliffTint = {"6A4A32", "3F7A44"},
+		outcrop = {"7D847E"}, cliff = {"HangingRoots", "VineCurtain"}, cliffTint = {"6A4A32", "3F7A44"}, crack = "9DF3D7",
 		satellite = "SatelliteRock", flowerTints = {"F2D06B", "FFFFFF"}, dirt = "6E5A40", treeShare = 0.55,
 	},
 	Gloomhollow = {
@@ -126,7 +127,7 @@ T.Regions = {
 		shrubs = {species("Fern", 2, {"4E5C8A", "5B4E8A"}, .8, 1.2)},
 		clutter = {species("MushroomCluster", 4, {"B07AD6", "7FA0F0"}, .8, 1.2), species("ShardCluster", 3, {"A58BFF", "8FE3FF"}, .8, 1.2), species("Pebbles", 2, {"4A4F62"}, .9, 1.3),
 			species("GrassTuft", 2, {"4E5C7A", "5B5A86"}, .8, 1.1)},
-		outcrop = {"4A4F62"}, cliff = {"CrystalVein", "CrystalVein"}, cliffTint = {"A58BFF", "8FE3FF"},
+		outcrop = {"4A4F62"}, cliff = {"CrystalVein", "CrystalVein"}, cliffTint = {"A58BFF", "8FE3FF"}, crack = "A58BFF",
 		satellite = "SatelliteRockBare", flowerTints = {"A58BFF"}, dirt = "3A3448", treeShare = 0.3,
 	},
 	Tidewater = {
@@ -134,7 +135,7 @@ T.Regions = {
 		hero = {shape = "BlossomTree", tint = "F08A6E", scale = 2.2},
 		shrubs = {species("ReedClump", 3, {"7C9A4E", "8AA65A"}, .9, 1.3), species("LeafyBush", 1, {"6FA05A"}, .8, 1.1)},
 		clutter = {species("Pebbles", 3, {"C9BFA5", "B8AE96"}, .8, 1.3), species("GrassTuft", 4, {"9CB86A", "A8C276"}, .8, 1.2), species("FlowerSprigs", 1, {"F08A6E"}, .8, 1.1)},
-		outcrop = {"B8AE96"}, cliff = {"VineCurtain", "HangingRoots"}, cliffTint = {"5E9A6A", "6A4A32"},
+		outcrop = {"B8AE96"}, cliff = {"VineCurtain", "HangingRoots"}, cliffTint = {"5E9A6A", "6A4A32"}, crack = "8FE3FF",
 		satellite = "SatelliteRock", flowerTints = {"F08A6E"}, dirt = "B39F78", treeShare = 0.2,
 	},
 	Tempest = {
@@ -142,7 +143,7 @@ T.Regions = {
 		hero = {shape = "CrystalTree", tint = "9FC4FF", scale = 2.4},
 		shrubs = {species("Fern", 1, {"5A6E72"}, .8, 1.1)},
 		clutter = {species("ShardCluster", 3, {"8FB8FF"}, .8, 1.2), species("Pebbles", 4, {"5F6878", "707A8A"}, .9, 1.4), species("GrassTuft", 2, {"6E7E78"}, .8, 1.1)},
-		outcrop = {"5F6878"}, cliff = {"CrystalVein", "HangingRoots"}, cliffTint = {"8FB8FF", "4A3E36"},
+		outcrop = {"5F6878"}, cliff = {"CrystalVein", "HangingRoots"}, cliffTint = {"8FB8FF", "4A3E36"}, crack = "8FB8FF",
 		satellite = "SatelliteRockBare", flowerTints = {"8FB8FF"}, dirt = "4A4F5A", treeShare = 0.22,
 	},
 	ShatteredCrown = {
@@ -150,7 +151,7 @@ T.Regions = {
 		hero = {shape = "CrystalTree", tint = "FFD56B", scale = 2.55},
 		shrubs = {species("Fern", 1, {"6E6A8C"}, .8, 1.1)},
 		clutter = {species("ShardCluster", 3, {"F2D06B", "C9A0F0"}, .8, 1.2), species("Pebbles", 3, {"8E8AA8"}, .9, 1.3), species("GrassTuft", 2, {"7A7898"}, .8, 1.1)},
-		outcrop = {"8E8AA8"}, cliff = {"CrystalVein", "CrystalVein"}, cliffTint = {"F2D06B", "C9A0F0"},
+		outcrop = {"8E8AA8"}, cliff = {"CrystalVein", "CrystalVein"}, cliffTint = {"F2D06B", "C9A0F0"}, crack = "F2D06B",
 		satellite = "SatelliteRockBare", flowerTints = {"F2D06B"}, dirt = "5E5A72", treeShare = 0.18,
 	},
 	Home = {
@@ -158,7 +159,7 @@ T.Regions = {
 		hero = {shape = "BroadleafTree", tint = "5A9A4A", scale = 1.8},
 		shrubs = {species("LeafyBush", 2, {"5E9A4E"}, .8, 1.1), species("Fern", 1, {"4F8F45"}, .8, 1.1)},
 		clutter = {species("GrassTuft", 5, {"6FA956", "7DB35C"}, .8, 1.2), species("FlowerSprigs", 3, {"E58AB0", "F2D06B"}, .8, 1.1), species("Pebbles", 1, {"8C8F92"}, .8, 1.2)},
-		outcrop = {"858A8F"}, cliff = {"HangingRoots", "VineCurtain"}, cliffTint = {"6A4A32", "4E8A44"},
+		outcrop = {"858A8F"}, cliff = {"HangingRoots", "VineCurtain"}, cliffTint = {"6A4A32", "4E8A44"}, crack = "9DF3D7",
 		satellite = "SatelliteRock", flowerTints = {"E58AB0"}, dirt = "8A6E4F", treeShare = 0.25,
 	},
 }
@@ -586,7 +587,66 @@ function T.wallRadiusAt(desc, angle: number, y: number): number
 	local ledge = 0.22 * math.sin(2 * math.pi * (-y - 1.7) / course + 1.3 * noise(arc, 0, 1 / 40, s + 21))
 	local rough = 0.12 * noise(arc, -y, 1 / 32, s + 22)
 	local tuck = -0.06 * R * smoothstep(0.75, 1, t)
-	return R + T.LIP[#T.LIP][1] + fade * (ledge * (1 - t * 0.4) + rough) + tuck
+	return R + T.LIP[#T.LIP][1] + fade * (ledge * (1 - t * 0.4) + rough + T.shelfAt(desc, arc, y)) + tuck
+end
+-- §56 ledges: every second strata course juts out as a rounded shelf (up to
+-- 0.4 studs proud, a soft gaussian ~1.3 studs tall so the shading stays
+-- smooth), its run along the rim broken up by noise so ledges start and stop.
+-- `arc` is studs along the rim, y studs below the top (negative).
+function T.strataU(desc, arc: number, y: number): number
+	-- The strata coordinate: depth below the soil band, domain-warped along
+	-- the rim (bands rise and dip, never perfectly level).
+	-- Noise is sampled on the rim circle itself (x, z), so it closes seamlessly.
+	local s = desc.seed or seedOf(desc.name)
+	local a = arc / desc.radius
+	local px, pz = math.cos(a) * desc.radius, math.sin(a) * desc.radius
+	return (-y - 1.7) + 1.4 * noise(px, pz, 1 / 46, s + 31) + 0.5 * noise(px + 2.3 * y, pz - 1.9 * y, 1 / 19, s + 32)
+end
+function T.shelfAt(desc, arc: number, y: number): number
+	local s = desc.seed or seedOf(desc.name)
+	local period = 2 * math.max(4.5, desc._course or 4.5)
+	local u = T.strataU(desc, arc, y)
+	local v = (u / period) % 1
+	local d = math.min(math.abs(v - 0.2), math.abs(v - 1.2)) * period
+	local a = arc / desc.radius
+	local run = smoothstep(-0.1, 0.35, noise(math.cos(a) * desc.radius + 41 * math.floor(u / period), math.sin(a) * desc.radius, 1 / 26, s + 33))
+	local depthFade = 1 - smoothstep(0.7, 1, (-y - 1.7) / math.max(1, desc.drop + desc.wall - 1.7))
+	return 0.4 * math.exp(-(d / 1.3) ^ 2) * run * depthFade * smoothstep(0.6, 2.6, -y - 1.7)
+end
+-- §56 crystal cracks: a few deep cracks run down each forged wall, region
+-- crystals glowing out of them (terrain.client.lua places a Neon CrystalVein
+-- clone in each; T.hull darkens the crack and lights its rim). Deterministic:
+-- about one per 40 studs of rim (2-8), never above a dock or bridge landing.
+function T.cracks(desc)
+	if desc._cracks then return desc._cracks end
+	local s = desc.seed or seedOf(desc.name)
+	desc.seed = s
+	local R = desc.radius
+	local depth = desc.drop + desc.wall
+	local list = {}
+	local n = math.clamp(math.floor(2 * math.pi * R / 40), 2, 8)
+	for k = 0, n - 1 do
+		local a = (k + 0.15 + hash(k, 1, s + 71) * 0.7) * 2 * math.pi / n
+		local cx, cz = desc.center[1], desc.center[3]
+		if T.clearance(desc, cx + math.cos(a) * (R - 1), cz + math.sin(a) * (R - 1), PATHS) > 6 then
+			table.insert(list, {angle = a, y = -(1.7 + (depth - 1.7) * (0.3 + 0.35 * hash(k, 2, s + 71))), length = (depth - 1.7) * (0.25 + 0.2 * hash(k, 3, s + 71))})
+		end
+	end
+	desc._cracks = list
+	return list
+end
+-- How strongly a wall point sits in a crack (0..1): a soft vertical streak
+-- about one wall segment wide either side of the crack's line, tapering at its
+-- ends; `width` studs (>= the segment length keeps the colour steps small).
+function T.crackAt(desc, angle: number, y: number, width: number): number
+	local best = 0
+	for _, c in ipairs(T.cracks(desc)) do
+		local da = math.abs((angle - c.angle + math.pi) % (2 * math.pi) - math.pi) * desc.radius
+		local dy = math.abs(y - c.y) / math.max(3, c.length)
+		local v = math.exp(-(da / width) ^ 2) * (1 - smoothstep(0.25, 1, dy))
+		if v > best then best = v end
+	end
+	return best
 end
 function T.hullGrid(radius: number, seg: number, levels: number): (number, number)
 	local segments = math.max(48, math.ceil(2 * math.pi * (radius + 0.5) / seg))
@@ -611,6 +671,12 @@ function T.hull(desc, seg: number, levels: number, yield: (() -> ())?)
 	local light, darkStone = mix(stone, {1, 1, 1}, 0.18), mix(stone, {0, 0, 0}, 0.3)
 	local grass = mix(desc.ground, {0, 0, 0}, 0.12)
 	local soil = mix(hex(art.dirt), {0, 0, 0}, 0.25)
+	-- §56: an ochre / region-tinted stratum, moss or pale ledge tops, and the
+	-- crack's crystal rim light.
+	local warm = mix(stone, hex(art.dirt), 0.45)
+	local ledgeTop = if desc.bare then mix(stone, {1, 1, 1}, 0.28) else mix(stone, desc.ground, 0.45)
+	local glow = hex(art.crack or "9DF3D7")
+	local crackWidth = 2 * 2 * math.pi * (R + 0.5) / segments
 	local pos, col, idx = {}, {}, {}
 	local count = 0
 	for row = 1, rows do
@@ -627,9 +693,24 @@ function T.hull(desc, seg: number, levels: number, yield: (() -> ())?)
 			elseif lip then
 				c = if desc.bare then light else soil
 			else
-				local band = math.sin(-y * 2 * math.pi / math.max(4.5, desc._course) * 0.8 + 0.6 * noise(a * R, y, 1 / 60, s + 25))
-				c = if band > 0 then mix(stone, light, band * 0.7) else mix(stone, darkStone, -band * 0.6)
+				-- §56 noise-warped strata: the main band (light / dark) on the
+				-- warped strata coordinate, a slower ochre stratum, ledge tops
+				-- catching light (or moss), then cracks: darker, rimmed with the
+				-- region crystal's light. Every term changes slowly per row and
+				-- per segment (the wall's colour-step check).
+				local u = T.strataU(desc, a * R, y)
+				local course = math.max(4.5, desc._course)
+				local band = math.sin(u * 2 * math.pi / course * 0.8 + 0.6 * noise(math.cos(a) * R + 1.7 * y, math.sin(a) * R, 1 / 60, s + 25))
+				c = if band > 0 then mix(stone, light, band * 0.6) else mix(stone, darkStone, -band * 0.5)
+				local ochre = math.sin(u * 2 * math.pi / (course * 2.6) + 1.1 + noise(math.cos(a) * R, math.sin(a) * R, 1 / 70, s + 26))
+				c = mix(c, warm, smoothstep(0.35, 1, ochre) * 0.25)
+				c = mix(c, ledgeTop, math.clamp(T.shelfAt(desc, a * R, y + 0.35) / 0.4, 0, 1) * 0.2)
 				c = mix(c, darkStone, smoothstep(0.7, 1, -y / depth) * 0.5)
+				local crack = T.crackAt(desc, a, y, crackWidth)
+				if crack > 0.01 then
+					c = mix(c, darkStone, crack * 0.2)
+					c = mix(c, glow, crack * (1 - crack) * 0.14)
+				end
 			end
 			col[#col + 1] = c[1]; col[#col + 1] = c[2]; col[#col + 1] = c[3]
 			count += 1
@@ -768,6 +849,16 @@ function T.plan(desc)
 			add("cliff", {shape = art.cliff[which], tints = {art.cliffTint[which]}, scale = {.9, 1.4}}, cx + math.cos(a) * nearR, cz + math.sin(a) * nearR, hash(k, 3, s + 51),
 				{y = top + T.ATTACH.near[2], flatY = top - desc.drop - 0.05, yaw = a, out = {math.cos(a), math.sin(a)}, angle = a, nearR = nearR, farR = farR})
 		end
+	end
+	-- §56 crystal cracks: a region crystal (Neon on the client) set high in each
+	-- crack of the forged wall; on the catalog hull it sits on the rim's wall.
+	for k, c in ipairs(T.cracks(desc)) do
+		local a = c.angle
+		local nearR = T.wallRadiusAt(desc, a, c.y) + 0.05
+		local farR = desc.foundationRadius * T.ATTACH.farScale + 0.05
+		add("cliff", {shape = "CrystalVein", tints = {art.crack or "9DF3D7"}, scale = {1.0, 1.3}}, cx + math.cos(a) * nearR, cz + math.sin(a) * nearR, hash(k, 4, s + 71),
+			{y = top + c.y + c.length * 0.25, flatY = math.max(top + c.y, top - desc.drop - desc.wall * 0.5), yaw = a, out = {math.cos(a), math.sin(a)}, angle = a,
+				nearR = nearR, farR = farR, crack = true})
 	end
 	-- Satellite rocks: small islets drifting beside the island, below its rim.
 	local sats = math.clamp(math.floor(R / 22), 2, 6)

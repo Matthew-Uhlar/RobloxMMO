@@ -177,6 +177,12 @@ local function place(entry)
 	clone.CFrame = frameFor(item, centre, mode)
 	clone.CanCollide, clone.CanQuery, clone.CanTouch = false, false, false
 	clone.CastShadow = item.class ~= "clutter"
+	-- §56: crack crystals glow (Neon over their region tint).
+	if item.crack then
+		clone.Material = Enum.Material.Neon
+		clone.CastShadow = false
+		clone:SetAttribute("CrackCrystal", true)
+	end
 	clone:SetAttribute("Dressing", item.kind)
 	clone.Parent = folder()
 	local rec = {token = token, clone = clone, centre = centre, mode = mode, shape = shape}
