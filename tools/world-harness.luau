@@ -27,8 +27,10 @@ local function signal()
 end
 local promptSignals = {}
 local built
-function W.build()
-	if built then return built end
+local unfolded
+-- §59: `keepDressing` builds with the harness global __IsleKeepDressing, so
+-- world.server.lua folds nothing (the reference for verify-dressing.luau).
+local function construct(keepDressing)
 	pcall(roblox.implementProperty, "ProximityPrompt", "Triggered", function(prompt)
 		if not promptSignals[prompt] then promptSignals[prompt] = signal() end
 		return promptSignals[prompt]
@@ -58,6 +60,7 @@ function W.build()
 		},
 		NumberRange = roblox.NumberRange, NumberSequence = roblox.NumberSequence, ColorSequence = roblox.ColorSequence,
 		require = function(module) assert(module == dataModule, "world requires only AetherData") return Data end,
+		__IsleKeepDressing = keepDressing == true or nil,
 	}
 	-- Lune does not synthesize BasePart.Position from CFrame as the engine does.
 	local source = fs.readFile("world.server.lua"):gsub("plans%.Position", "plans.CFrame.Position")
@@ -97,8 +100,53 @@ function W.build()
 	for _, d in world:GetDescendants() do
 		if d:IsA("BasePart") then d.Position = d.CFrame.Position end
 	end
-	built ={ world = world, islands = world:FindFirstChild("Islands"), archipelago = archipelago, Data = Data, players = players }
+	return { world = world, islands = world:FindFirstChild("Islands"), archipelago = archipelago, Data = Data, players = players }
+end
+function W.build()
+	if not built then built = construct(false) end
 	return built
+end
+-- §59: the same world with every decorative part left on the server.
+function W.unfolded()
+	if not unfolded then unfolded = construct(true) end
+	return unfolded
+end
+-- §59: the shared dressing codec, loaded with real datatypes.
+function W.dressModule()
+	if not W._dress then
+		W._dress = luau.load(fs.readFile("shared/WorldDress.lua"), { environment = {
+			Instance = roblox.Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = roblox.Color3, Enum = roblox.Enum,
+		}, injectGlobals = true })()
+	end
+	return W._dress
+end
+-- §59: what a client sees: the server world plus every folded "IsleDress"
+-- record rebuilt as a local part (IsleDressLocal), as dress.client.lua does.
+-- Idempotent; returns the same table as W.build().
+function W.client()
+	local b = W.build()
+	if b.dressed then return b end
+	local D = W.dressModule()
+	local n = 0
+	for _, m in b.world:GetDescendants() do
+		if m:IsA("Model") and m:GetAttribute(D.ATTR) ~= nil then
+			for _, p in D.build(m, D.decode(m:GetAttribute(D.ATTR))) do
+				p.Position = p.CFrame.Position
+				n += 1
+			end
+		end
+	end
+	b.dressed, b.dressParts = true, n
+	return b
+end
+-- §59: server (static) parts only: client-local dressing never counts.
+function W.staticParts()
+	local b = W.build()
+	local n = 0
+	for _, d in b.world:GetDescendants() do
+		if d:IsA("BasePart") and d:GetAttribute("IsleDressLocal") ~= true then n += 1 end
+	end
+	return n
 end
 -- A table standing in for Workspace in a client script's environment.
 function W.workspace(new)

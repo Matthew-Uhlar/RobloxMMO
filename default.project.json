@@ -20,7 +20,9 @@
       "AetherDevice": { "$path": "shared/Device.lua" },
       "AetherOutfitArt": { "$path": "art/OutfitCatalog.lua" },
       "AetherTerrainArt": { "$path": "art/TerrainCatalog.lua" },
-      "AetherTerrain": { "$path": "shared/TerrainArt.lua" }
+      "AetherTerrain": { "$path": "shared/TerrainArt.lua" },
+      "AetherWorldDress": { "$path": "shared/WorldDress.lua" },
+      "AetherDuelTitles": { "$path": "shared/DuelTitles.lua" }
     },
     "ServerStorage": {
       "AetherTrails": { "$path": "trails.lua" }
@@ -75,7 +77,9 @@
         "IsleStory": { "$path": "story.client.lua" },
         "IsleTerrain": { "$path": "terrain.client.lua" },
         "IsleTrade": { "$path": "trade.client.lua" },
-        "IsleDuel": { "$path": "duel.client.lua" }
+        "IsleDuel": { "$path": "duel.client.lua" },
+        "IsleWorldDress": { "$path": "dress.client.lua" },
+        "IsleDuelTitles": { "$path": "titles.client.lua" }
       }
     },
     "Lighting": {

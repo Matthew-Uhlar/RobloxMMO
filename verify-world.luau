@@ -427,7 +427,8 @@ local function onRegion(regionId,pos,margin)
 	end
 	return false
 end
-check(staticParts<4000,"static world stays under the 4000 part budget ("..staticParts..")")
+-- §59: decorative primitives fold into client dressing; static world + the 28 Colosseum parts <= 3,500 (headroom under 4,000).
+check(staticParts+28<=3500,"static world + Colosseum within 3,500 of the 4,000 part budget ("..staticParts.."+28)")
 for _,obj in world:GetDescendants() do
 	if obj:IsA("BasePart") then check(obj.Anchored,"every world part is anchored") end
 end
@@ -1226,7 +1227,7 @@ do
 					for _,axis in {"X","Y","Z"} do
 						check(size[axis]<=box[axis]*1.5+.6,obj:GetFullName().." mesh "..axis.." "..string.format("%.1f",size[axis]).." stays within 1.5x of its slot "..string.format("%.1f",box[axis]))
 					end
-					if #d.siblings==0 and obj:GetAttribute("ShapeBox")==nil then
+					if #d.siblings==0 and obj:GetAttribute("ShapeBox")==nil and obj:GetAttribute("ShapeOwnBox")==nil then -- §59: a folded owner keeps its recorded box
 						-- A lone host's slot is its own (upright) box.
 						local own=obj.Size
 						check(math.abs(box.X*box.Y*box.Z-own.X*own.Y*own.Z)<=1e-3*own.X*own.Y*own.Z+1e-6,obj.Name.." slot is the host's own box")
@@ -1255,6 +1256,16 @@ do
 							check(meshTop<isle:GetAttribute("IslandCenter").Y,obj:GetFullName().." cliff mesh stays under the meadow")
 						end
 					end
+				end
+			end
+		end
+		-- §59: folded dressing with its own Shape (stalactites, perch keels, cliff
+		-- rocks) is forged from its client-local part; count its records too.
+		do
+			local Dress=luau.load(fs.readFile("shared/WorldDress.lua"),{environment={Instance=roblox.Instance,Vector3=roblox.Vector3,CFrame=roblox.CFrame,Color3=roblox.Color3,Enum=roblox.Enum},injectGlobals=true})()
+			for _,m in world:GetDescendants() do
+				for _,r in Dress.decode(m:GetAttribute(Dress.ATTR)) do
+					if r.attrs.Shape then resolved[r.attrs.Shape]=(resolved[r.attrs.Shape] or 0)+1 end
 				end
 			end
 		end

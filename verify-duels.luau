@@ -1344,12 +1344,11 @@ do -- the arena (real instances)
 	-- (the world harness also builds a home and a crew haven).
 	local WH = require("./tools/world-harness")
 	local built = WH.build()
-	local static = 0
-	for _, d in built.world:GetDescendants() do if d:IsA("BasePart") then static += 1 end end
+	local static = WH.staticParts() -- §59: client-local dressing never counts
 	local arenaParts = 0
 	for _, d in root:GetDescendants() do if d:IsA("BasePart") then arenaParts += 1 end end
 	eq(arenaParts, DU.SLOTS * DU.PART_BUDGET, "arena parts")
-	ok(static + arenaParts <= 4000, "QC M8: static world + arenas within 4000 parts (" .. static .. " + " .. arenaParts .. " = " .. (static + arenaParts) .. ")")
+	ok(static + arenaParts <= 3500, "QC M8 / §59: static world + arenas within 3,500 parts (" .. static .. " + " .. arenaParts .. " = " .. (static + arenaParts) .. ")")
 	print("Static world " .. static .. " + Colosseum " .. arenaParts .. " = " .. (static + arenaParts) .. " / 4000 parts.")
 end
 do -- Menu › Colosseum in the atlas

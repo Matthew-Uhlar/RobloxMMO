@@ -574,7 +574,7 @@ do
 			end
 		end
 	end
-	ok(parts >= 100 and parts <= 260, "Prayer & Thieving content stays within its part budget (" .. parts .. ")")
+	ok(parts >= 80 and parts <= 260, "Prayer & Thieving content stays within its part budget (" .. parts .. ")")
 	local tooClose = 0
 	for _, t in ipairs(TH.Targets) do
 		for _, u in ipairs(TH.Targets) do

@@ -20009,6 +20009,7 @@ do
 local DU = {}
 DU.VERSION = 1
 DU.SETTING = "IsleSettingDuels"   -- §35 saved toggle "Duel challenges" (default OFF)
+DU.TITLE_SETTING = "IsleSettingDuelTitles" -- §59 saved toggle "Others' duel titles" (default ON; = AetherDuelTitles.SETTING)
 DU.FLAG = "DuelArena"             -- player attribute "<duelId>:fighter" | "<duelId>:spectator" inside the Colosseum
 -- Challenge flow (the §57 pattern).
 DU.RANGE = 30                 -- studs between the two characters: challenge, accept, rules screen, start
@@ -20343,6 +20344,12 @@ do
 		local o = {attr = DU.SETTING, kind = "bool"}
 		table.insert(S.list, o)
 		S.byAttr[DU.SETTING] = o
+	end
+	-- §59: nameplate / ladder titles of other players.
+	if S and not S.byAttr[DU.TITLE_SETTING] then
+		local o = {attr = DU.TITLE_SETTING, kind = "bool"}
+		table.insert(S.list, o)
+		S.byAttr[DU.TITLE_SETTING] = o
 	end
 end
 -- A duel holds its fighters and spectators: no trades (§57) while inside.
