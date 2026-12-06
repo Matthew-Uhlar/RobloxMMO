@@ -54,8 +54,7 @@ local function compact() local cam = workspace.CurrentCamera; return Input.Touch
 local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleRaid", "hud") -- §61: shared ScreenGui defaults (DisplayOrder 9)
 -- §61: the HUD lanes for this screen (Theme.hudLayout).
 local function lanes()
-	local cam = workspace.CurrentCamera
-	local v = cam and cam.ViewportSize or Vector2.new(1366, 768)
+	local v = T.screen(gui) -- QC H1: the gui's own space
 	return T.hudLayout(v.X, v.Y, {touch = Input.TouchEnabled, lift = player:GetAttribute("IsleHudLift")})
 end
 local S = {snap = nil, boardClosed = false, logOpen = false}
@@ -197,7 +196,9 @@ local STYLE = {melee = "MELEE · Ward of Fangs", ranged = "RANGED · Ward of Qui
 local function drawHud()
 	local h = parse(player:GetAttribute("RaidHud"))
 	local run = player:GetAttribute("RaidRun")
-	T.show(hud, type(run) == "string" and run ~= "" and h.run ~= nil)
+	local raidOn = type(run) == "string" and run ~= "" and h.run ~= nil
+	if not raidOn then T.claimSlot("featureHud", "raid", false, player) end
+	T.show(hud, raidOn)
 	if not hud.Visible then return end
 	-- §61: desktop in the right column under the sidebar (the party / minigame
 	-- slot; a raid excludes those), phones in the left feature slot with 44 px
@@ -205,6 +206,8 @@ local function drawHud()
 	local L = lanes()
 	local bh = if L.touch then 44 else 30
 	if L.short then
+		-- QC L5: on phones the raid HUD takes the shared feature slot.
+		if not T.claimSlot("featureHud", "raid", true, player) then hud.Visible = false return end
 		local f = L.featureHud
 		T.place(hud, {x = f.x, y = f.y, w = f.w, h = f.h})
 		hudLines.Size, hudPoints.Visible = UDim2.new(1, -20, 0, 18), false

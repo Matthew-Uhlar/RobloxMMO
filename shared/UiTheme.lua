@@ -755,6 +755,19 @@ function Theme.setSlot(b, data)
 	local r = Theme.rarity(def and def.rarity or "Common")
 	-- §61: rarity pips (shape, not hue alone) and the Legendary+ shimmer.
 	Theme.rarityPips(b, if def then def.rarity else "Common", if b.Size.X.Offset < 40 then 2 else 3)
+	-- QC L7: slots of 44 px and up also carry the tier letter (top right), so
+	-- tiers with similar pips (Divine / Special) never rely on hue.
+	if b.Size.X.Offset >= 44 then
+		local letter = b:FindFirstChild("TierLetter")
+		if not letter then
+			letter = Theme.label(b, {Name = "TierLetter", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 2), Size = UDim2.fromOffset(12, 12),
+				Font = Theme.font.number, TextSize = Theme.minText.counter, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.15,
+				TextStrokeColor3 = C.void, TextTruncate = Enum.TextTruncate.None, ZIndex = 5, Text = ""})
+		end
+		local rr = Theme.rarity(if def then def.rarity else "Common")
+		letter.Text = if def and rr.rank >= 2 then rr.letter else ""
+		letter.TextColor3 = Color3.fromHex(rr.text)
+	end
 	Theme.shimmer(b, if def then def.rarity else "Common")
 	local stroke = b:FindFirstChild("Rarity")
 	stroke.Color = if def then r.frameColor else C.line
@@ -1464,7 +1477,10 @@ Theme.SPACING = {2, 4, 8, 12, 16, 24, 32} -- every gap / pad in a §61 component
 -- count (reward count-ups), shimmer (one sweep across a rare item).
 Theme.motion = {fast = 0.12, base = 0.18, slow = 0.28, count = 0.7, shimmer = 1.6, shimmerGap = 2.6, pop = 0.94, press = 0.96}
 -- ScreenGui DisplayOrder by role (higher draws on top).
-Theme.layer = {world = 5, coach = 7, atlas = 8, hud = 9, feature = 10, panel = 11, popup = 12, modal = 20, toast = 30}
+-- QC L5: the one draw order (low → high): coach card < atlas < HUDs < feature
+-- HUDs < panels / request cards < dialogs (popups) < modal confirms < toasts <
+-- cutscenes (the cinematic letterbox covers everything).
+Theme.layer = {world = 5, coach = 7, atlas = 8, hud = 9, feature = 10, panel = 11, request = 11, popup = 12, modal = 20, toast = 30, cutscene = 40}
 -- Smallest readable text in px: Builder Sans copy and the Arcade counters.
 Theme.minText = {desktop = 11, touch = 12, counter = 9}
 -- Accents (ex-raw colours in the feature scripts). Text accents are ≥ 4.5:1 on
@@ -1622,10 +1638,19 @@ function Theme.press(b)
 			local s = b:FindFirstChild("Press")
 			if s then s.Scale = 1 end
 		end)
+		local function release()
+			local s = b:FindFirstChild("Press")
+			if s and s.Scale ~= 1 then Theme.tween(s, {Scale = 1}, Theme.motion.fast, "back") end
+		end
 		b.SelectionGained:Connect(function() wash(true) end)
-		b.SelectionLost:Connect(function() wash(false) end)
+		b.SelectionLost:Connect(function() wash(false); release() end)
 		b.MouseButton1Down:Connect(function() Theme.tween(scale(), {Scale = Theme.motion.press}, 0.08) end)
-		b.MouseButton1Up:Connect(function() Theme.tween(scale(), {Scale = 1}, Theme.motion.fast, "back") end)
+		b.MouseButton1Up:Connect(release)
+		-- QC L6: a touch lifted off the button (no MouseButton1Up) still springs back.
+		b.InputEnded:Connect(function(input)
+			local t = input and input.UserInputType
+			if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then release() end
+		end)
 	end)
 	return b
 end
@@ -1719,8 +1744,47 @@ function Theme.shimmer(object, rarity)
 	make("UICorner", sheet, {CornerRadius = corner and corner.CornerRadius or UDim.new(0, Theme.radius.chip)})
 	local band = make("UIGradient", sheet, {Rotation = 25, Offset = Vector2.new(-1, 0), Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
 		NumberSequenceKeypoint.new(0.42, 1), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(0.58, 1), NumberSequenceKeypoint.new(1, 1)})})
-	Theme.tween(band, {Offset = Vector2.new(1, 0)}, Theme.motion.shimmer, "sine", {repeats = -1, delay = Theme.motion.shimmerGap})
+	-- QC L4: no tween per item; one Heartbeat driver sweeps every band in a weak set.
+	Theme.SHIMMERS[sheet] = band
+	Theme.shimmerDriver()
 	return sheet
+end
+-- Weak set of live shimmer sheets → their gradient band.
+Theme.SHIMMERS = setmetatable({}, {__mode = "k"})
+-- The band's offset at time t (pure): a sweep of Theme.motion.shimmer seconds,
+-- then a rest of shimmerGap seconds off the item.
+function Theme.shimmerOffset(t)
+	local period = Theme.motion.shimmer + Theme.motion.shimmerGap
+	local phase = t % period
+	if phase >= Theme.motion.shimmer then return -1 end
+	return -1 + 2 * (phase / Theme.motion.shimmer)
+end
+-- Removes every shimmer (reduced motion turned on).
+function Theme.clearShimmers()
+	for sheet in pairs(Theme.SHIMMERS) do
+		Theme.SHIMMERS[sheet] = nil
+		pcall(function() sheet:Destroy() end)
+	end
+end
+function Theme.stepShimmers(t)
+	local x = Theme.shimmerOffset(t)
+	for sheet, band in pairs(Theme.SHIMMERS) do
+		if sheet.Parent == nil then Theme.SHIMMERS[sheet] = nil else band.Offset = Vector2.new(x, 0) end
+	end
+end
+function Theme.shimmerDriver()
+	if Theme._shimmerWired then return end
+	Theme._shimmerWired = true
+	pcall(function()
+		Theme.service("RunService").Heartbeat:Connect(function()
+			if next(Theme.SHIMMERS) ~= nil then Theme.stepShimmers(os.clock()) end
+		end)
+	end)
+	pcall(function()
+		Theme.localPlayer():GetAttributeChangedSignal("IsleSettingReducedMotion"):Connect(function()
+			if Theme.reduced() then Theme.clearShimmers() end
+		end)
+	end)
 end
 
 ------------------------------------------------------------------------------
@@ -1754,10 +1818,26 @@ local function viewport()
 	return if ok and typeof(size) == "Vector2" and size.X > 0 then size else Vector2.new(1366, 768)
 end
 Theme.viewport = viewport
+-- QC H1: the size of a ScreenGui's own space (AbsoluteSize: the viewport minus
+-- the top-bar inset unless IgnoreGuiInset), the viewport when not yet laid
+-- out. Every Theme.hudLayout call passes this, so a HUD panel shares the
+-- coordinate space of the lanes it is placed in.
+function Theme.screen(gui)
+	local ok, size = pcall(function() return gui.AbsoluteSize end)
+	if ok and typeof(size) == "Vector2" and size.X > 0 and size.Y > 0 then return size end
+	return viewport()
+end
+-- QC M2: on touch screens the interface never shrinks under 100 % (44 px
+-- targets and the 12 px floor hold); bigger sizes still apply.
+function Theme.effectiveUiScale(touch, player)
+	local s = Theme.uiScale(player)
+	if touch then s = math.max(1, s) end
+	return s
+end
 function Theme.refit()
 	local size = viewport()
-	local user = Theme.uiScale()
 	local touch = Theme.touchViewport(size)
+	local user = Theme.effectiveUiScale(touch)
 	for frame, o in pairs(FITTED) do
 		local fit = frame:FindFirstChild("Fit")
 		if fit then
@@ -1788,7 +1868,7 @@ function Theme.fit(frame, opts)
 		pcall(function() Theme.localPlayer():GetAttributeChangedSignal(Theme.UI_SCALE_ATTR):Connect(Theme.refit) end)
 	end
 	local size = viewport()
-	local s = Theme.fitScale(size.X, size.Y, opts.w or frame.Size.X.Offset, opts.h or frame.Size.Y.Offset, Theme.uiScale(), opts.margin)
+	local s = Theme.fitScale(size.X, size.Y, opts.w or frame.Size.X.Offset, opts.h or frame.Size.Y.Offset, Theme.effectiveUiScale(Theme.touchViewport(size)), opts.margin)
 	fit:SetAttribute("Target", s)
 	fit.Scale = s
 	if not frame:GetAttribute("FloorWired") then
@@ -1802,6 +1882,37 @@ function Theme.fit(frame, opts)
 		end)
 	end
 	return fit
+end
+-- QC L5: one panel per shared HUD slot. Every script that wants a slot
+-- (featureHud: story fight 4 > crypt 3 > raid 2 > rift 1) claims it each
+-- draw; the highest-priority claim holds it and the rest stay hidden. The
+-- holder is published as the LocalPlayer attribute IsleSlot_<slot>.
+Theme.SLOT_PRIORITY = {featureHud = {story = 4, crypt = 3, raid = 2, rift = 1}}
+Theme.CLAIMS = {}
+function Theme.claimSlot(slot, owner, want, player)
+	local claims = Theme.CLAIMS[slot] or {}
+	Theme.CLAIMS[slot] = claims
+	claims[owner] = if want then true else nil
+	local best, rank = nil, -1
+	local order = Theme.SLOT_PRIORITY[slot] or {}
+	for name in pairs(claims) do
+		local r = order[name] or 0
+		if r > rank or (r == rank and best and name < best) then best, rank = name, r end
+	end
+	pcall(function() (player or Theme.localPlayer()):SetAttribute("IsleSlot_" .. slot, best) end)
+	return want and best == owner
+end
+-- The holder of a slot as published (another script's claim), else the local table.
+function Theme.slotHolder(slot, player)
+	local ok, v = pcall(function() return (player or Theme.localPlayer()):GetAttribute("IsleSlot_" .. slot) end)
+	return if ok and v ~= nil then v else nil
+end
+-- QC M4: a popup sized to its content: the body height `content` plus its
+-- chrome, never under `min` and never past the screen (then it scrolls / fits).
+function Theme.contentHeight(content, chrome, min, screenH)
+	local h = math.max(min or 0, content + (chrome or 0))
+	if screenH then h = math.min(h, math.max(min or 0, screenH - 16)) end
+	return math.floor(h)
 end
 -- Places a GuiObject on a Theme.hudLayout rectangle ({x, y, w, h}).
 function Theme.place(object, rect)
@@ -1922,6 +2033,9 @@ function Theme.attachLore(button, getDef, gui)
 			Theme.showTooltip(tip, Theme.lore(def, ctx), at, viewport())
 		end
 		local function hide() tip.Visible = false end
+		-- QC M1: a destroyed / re-parented button never leaves its tooltip up.
+		pcall(function() button.Destroying:Connect(hide) end)
+		pcall(function() button.AncestryChanged:Connect(function(_, parent) if parent == nil then hide() end end) end)
 		button.MouseEnter:Connect(show)
 		button.SelectionGained:Connect(show)
 		button.MouseLeave:Connect(hide)
@@ -1963,8 +2077,8 @@ end
 -- (at most three at once). opts: head, tone ("gold" | "mint" | "ember" | "aether"), seconds.
 function Theme.toast(gui, text, opts)
 	opts = opts or {}
-	local size = viewport()
-	local L = Theme.hudLayout(size.X, size.Y, {touch = size.Y < 520})
+	local size = Theme.screen(gui)
+	local L = Theme.hudLayout(size.X, size.Y, {touch = Theme.touchViewport(size)})
 	local stack = gui:FindFirstChild("ToastStack")
 	if not stack then
 		stack = make("Frame", gui, {Name = "ToastStack", BackgroundTransparency = 1, Active = false})

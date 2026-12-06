@@ -613,5 +613,236 @@ for _, file in ipairs({ "tools/render-uipolish.luau", "tools/uipolish-shots.luau
 ok(has(fs.readFile("default.project.json"), '"ScreenOrientation": "LandscapeSensor"'), "phones play in landscape (the portrait viewport checks menus and popups only)")
 print("Part H (wiring): " .. (checks - partH) .. " checks.")
 
+------------------------------------------------------------------------------
+-- I. QC regressions (one per finding).
+------------------------------------------------------------------------------
+local partI = checks
+-- A crypt client loaded headless at `size`, its gui optionally inset (top bar).
+local function cryptClient(size, opts)
+	opts = opts or {}
+	local host = H.runAtlas(size, { touch = opts.touch })
+	local hooks = {}
+	local r = H.runClient("crypts.client.lua", size, host.player, host.replicated, { touch = opts.touch, gui = "IsleCrypts", services = opts.services,
+		globals = { __CryptClientHarness = function(v, ui) hooks.View, hooks.UI = v, ui end } })
+	ok(r.ok, "crypt client loads (" .. tostring(r.problem) .. ")")
+	if opts.inset then r.gui.AbsoluteSize = roblox.Vector2.new(size.X, size.Y - opts.inset) end
+	return host, r, hooks.View, hooks.UI
+end
+local FIGHT = { kind = "chamber", state = "live", warden = "Maul", hp = 21000, maxHp = 36000, phase = "Bone Brood", style = "melee" }
+-- H1: hudLayout runs in each gui's own space (top-bar inset excluded).
+do
+	local gui = H.new("ScreenGui")
+	gui.AbsoluteSize = roblox.Vector2.new(844, 354)
+	eq(T.screen(gui), roblox.Vector2.new(844, 354), "[H1] Theme.screen reads the gui's AbsoluteSize")
+	eq(T.screen(H.new("ScreenGui", { AbsoluteSize = roblox.Vector2.new(0, 0) })), T.viewport(), "[H1] Theme.screen falls back to the viewport")
+	for _, vp in ipairs({ { 844, 390, true }, { 1366, 768, false } }) do
+		local size = roblox.Vector2.new(vp[1], vp[2])
+		local inset = 36
+		local _, r, View, UI = cryptClient(size, { touch = vp[3], inset = inset })
+		UI.S.crypts = { run = { credited = { "Ossric" }, count = 1, rolls = 1, elapsed = 30 }, here = FIGHT }
+		View.draw()
+		local hud = UI.hud
+		local L = T.hudLayout(size.X, size.Y - inset, { touch = vp[3] })
+		local rect = { x = hud.Position.X.Offset, y = hud.Position.Y.Offset, w = hud.Size.X.Offset, h = hud.Size.Y.Offset }
+		eq(rect.y, L.featureHud.y, "[H1] the crypt HUD uses the inset space at " .. vp[1] .. "x" .. vp[2])
+		ok(rect.y + rect.h <= size.Y - inset, "[H1] the crypt HUD ends inside the inset gui")
+		for _, name in ipairs({ "hotbar", "chatTabs", "mapBlock", "heartChip" }) do
+			local o = L[name]
+			if o and (o.w or 0) > 0 then ok(not hit(rect, o), "[H1] crypt HUD clear of " .. name .. " with a 36 px top bar") end
+		end
+		local _ = r
+	end
+	for file, needle in pairs({ ["crypts.client.lua"] = "local size = T.screen(gui)", ["duel.client.lua"] = "local size = T.screen(gui)", ["trade.client.lua"] = "local size = T.screen(gui)",
+		["raid.client.lua"] = "local v = T.screen(gui)", ["story.client.lua"] = "local size = T.screen(stripGui)" }) do
+		ok(has(fs.readFile(file), needle), "[H1] " .. file .. " lays out in its gui's space")
+	end
+	local theme = fs.readFile("shared/UiTheme.lua")
+	ok(has(theme, "local size = Theme.screen(gui)\n\tlocal L = Theme.hudLayout(size.X, size.Y"), "[H1] Theme.toast lays out in its gui's space")
+	local story = fs.readFile("story.client.lua")
+	ok(has(story, 'local stripGui = T.gui(player:WaitForChild("PlayerGui"), "IsleStoryHud", "feature")') and has(story, "local strip = T.frame(stripGui"),
+		"[H1] the encounter strip lives in an inset gui (the cutscene gui ignores the inset)")
+end
+-- M1: a tooltip never outlives the control it describes.
+do
+	local gui = T.gui(H.new("PlayerGui"), "LoreTest", "popup")
+	local b = H.new("TextButton", { Size = roblox.UDim2.fromOffset(44, 44) })
+	b.Parent = gui
+	local tip = T.attachLore(b, function() return Data.Items.OssricHelm, { Data = Data } end, gui)
+	b.MouseEnter:Fire()
+	ok(tip.Visible, "[M1] hover shows the lore")
+	b.Destroying:Fire()
+	ok(not tip.Visible, "[M1] Destroying hides it")
+	b.MouseEnter:Fire()
+	b.AncestryChanged:Fire(b, nil)
+	ok(not tip.Visible, "[M1] leaving the tree hides it")
+	ok(has(fs.readFile("trade.client.lua"), 'local shared = gui:FindFirstChild("Tooltip")\n\tif shared then shared.Visible = false end'), "[M1] trade clearChildren hides the shared tooltip")
+	local _, r, View = cryptClient(roblox.Vector2.new(1366, 768))
+	View.showReward({ items = { OssricHelm = 1 }, unique = "OssricHelm", rolls = 1, credited = 1, damage = 10, seconds = 10 })
+	local cell = H.find(r.gui, "Loot_OssricHelm")
+	cell.MouseEnter:Fire()
+	ok(r.gui.Tooltip.Visible, "[M1] chest cell lore")
+	View.showReward({ items = { Gravedust = 3 }, rolls = 1, credited = 1, damage = 10, seconds = 10 })
+	ok(not r.gui.Tooltip.Visible, "[M1] a redrawn chest hides the old cell's tooltip")
+end
+-- M2: touch screens never shrink the interface under 100 %.
+do
+	local p85 = { GetAttribute = function(_, k) return if k == T.UI_SCALE_ATTR then "85" else nil end }
+	eq(T.effectiveUiScale(true, p85), 1, "[M2] 85 % on touch → 100 %")
+	eq(T.effectiveUiScale(false, p85), 0.85, "[M2] 85 % on desktop")
+	local p130 = { GetAttribute = function(_, k) return if k == T.UI_SCALE_ATTR then "130" else nil end }
+	eq(T.effectiveUiScale(true, p130), 1.3, "[M2] larger sizes still apply on touch")
+	for _, touch in ipairs({ true, false }) do
+		local ui = H.runAtlas(roblox.Vector2.new(if touch then 844 else 1366, if touch then 390 else 768), { touch = touch })
+		ui.player:SetAttribute(T.UI_SCALE_ATTR, "85")
+		H.press(H.find(ui.gui, "AtlasButton"))
+		local scale = ui.atlas:FindFirstChildOfClass("UIScale").Scale
+		eq(scale, if touch then 1 else 0.85, "[M2] atlas scale with 85 % on " .. (if touch then "touch" else "desktop"))
+	end
+	ok(has(fs.readFile("ui.client.lua"), "local s=UI.T.effectiveUiScale(UI.T.touchViewport(),player)"), "[M2] the atlas reads the touch-clamped size")
+end
+-- M3: one page motion, the notice through the theme, animate via the theme rule, shimmers cleared.
+do
+	local ui = fs.readFile("ui.client.lua")
+	ok(has(ui, "function UI.slide()\n\tUI.lastPage=nil\nend") and not has(ui, "TweenService:Create(scroll"), "[M3] UI.slide defers to Theme.reveal (no second slide)")
+	ok(has(ui, "UI.T.tween(notice, { TextTransparency = 0, Position = UDim2.new(0.5, 0, 1, -lift) }, 0.18)") and not has(ui, "TweenService:Create(notice"), "[M3] the notice rises through the theme tween")
+	ok(has(fs.readFile("animate.client.lua"), "if ThemeModule then return ThemeModule.reducedMotion(player) == true end"), "[M3] animate.client uses Theme.reducedMotion")
+	local LT, _, player = liveTheme(false)
+	local slot = H.new("Frame")
+	slot.Parent = H.new("Frame")
+	ok(LT.shimmer(slot, "Legendary") ~= nil, "[M3] a shimmer is live")
+	player:SetAttribute("IsleSettingReducedMotion", true)
+	ok(slot:FindFirstChild("Shimmer") == nil and next(LT.SHIMMERS) == nil, "[M3] turning Reduced motion on clears every shimmer")
+end
+-- M4: reward / summary popups are sized to their content.
+do
+	local _, r, View, UI = cryptClient(roblox.Vector2.new(1366, 768))
+	View.showReward({ items = { OssricHelm = 1, Gravedust = 3 }, rolls = 1, credited = 1, damage = 10, seconds = 10 })
+	eq(UI.reward.Size.Y.Offset, 240, "[M4] a two-item chest is compact (min height)")
+	local many = {}
+	local n = 0
+	for id, def in pairs(Data.Items) do if n < 20 and def.kind == "resource" then many[id] = 1; n += 1 end end
+	View.showReward({ items = many, rolls = 6, credited = 6, damage = 10, seconds = 10 })
+	local cols = math.floor((420 - 2 * T.space.l + T.space.s) / (84 + T.space.s))
+	local gridH = math.min(math.ceil(n / cols), 3) * (92 + T.space.s) - T.space.s
+	eq(UI.reward.Size.Y.Offset, gridH + 28 + 44 + T.space.m + 44 + T.space.m, "[M4] a full chest shows three rows then scrolls")
+	eq(T.contentHeight(900, 40, 200, 390), 374, "[M4] never taller than the screen")
+	-- Three items on a 390 px screen are one row (only loot cells count, not the grid layout).
+	local _, _, View2, UI2 = cryptClient(roblox.Vector2.new(390, 844), { touch = true })
+	View2.showReward({ items = { OssricHelm = 1, Gravedust = 3, VoidRune = 9 }, rolls = 1, credited = 1, damage = 10, seconds = 10 })
+	eq(UI2.reward:FindFirstChild("Body"):FindFirstChild("Loot").Size.Y.Offset, 92, "[M4] one row of loot on a narrow phone")
+	ok(has(fs.readFile("trade.client.lua"), "logPanel.Size = UDim2.fromOffset(420, T.contentHeight("), "[M4] the trade log fits its entries")
+	local _ = r
+end
+-- L2: a live-motion scene (a running client: pop, count-up, shimmer, no tween per shimmer).
+do
+	local created = {}
+	local tweens = { Create = function(_, object, _, goals)
+		local done = H.new("BindableEvent")
+		local tween = { Completed = done.Event, Play = function() end, goals = goals, object = object }
+		table.insert(created, tween)
+		return tween
+	end }
+	local run = H.new("RunService")
+	function run.IsClient() return true end
+	function run.IsRunning() return true end
+	local _, r, View, UI = cryptClient(roblox.Vector2.new(1366, 768), { services = { TweenService = tweens, RunService = run } })
+	ok(r.theme.live(), "[L2] the scene is live")
+	local legendary
+	for id, def in pairs(Data.Items) do if def.rarity == "Legendary" and not legendary then legendary = id end end
+	View.showReward({ items = { [legendary] = 1, Gravedust = 3 }, rolls = 2, credited = 2, damage = 5000, seconds = 60 })
+	local fit = UI.reward:FindFirstChild("Fit")
+	local popped = false
+	for _, t in ipairs(created) do if t.object == fit and t.goals.Scale == fit:GetAttribute("Target") then popped = true end end
+	ok(popped and math.abs(fit.Scale - fit:GetAttribute("Target") * T.motion.pop) < 1e-6, "[L2] the chest pops in from 94 %")
+	local cell = H.find(r.gui, "Loot_" .. legendary)
+	ok(cell and cell:FindFirstChild("Shimmer") ~= nil, "[L2] the Legendary cell shimmers")
+	for _, t in ipairs(created) do ok(not (t.object and t.object.ClassName == "UIGradient"), "[L4] no tween per shimmer band") end
+	ok(fs.readFile("tools/uipolish-shots.luau"):find('assert(r.ok, "Popup-Kit: "', 1, true) ~= nil, "[L2] the Popup-Kit shot asserts its client loaded")
+end
+-- L3: the leave question ends with the run.
+do
+	local _, r, View, UI = cryptClient(roblox.Vector2.new(1366, 768))
+	UI.S.crypts = { run = { credited = {}, count = 0, rolls = 0, elapsed = 5 }, here = FIGHT }
+	View.draw()
+	H.press(H.find(r.gui, "LeaveCrypt"))
+	local dialog = r.gui:FindFirstChild("LeaveCryptConfirm")
+	ok(dialog.Visible, "[L3] Leave asks first")
+	UI.S.crypts = { run = nil, here = nil }
+	View.draw()
+	ok(not dialog.Visible, "[L3] the dialog closes when the run ends")
+end
+-- L4: one shimmer driver (pure sweep); the atlas ignores the open tween's resizes.
+do
+	eq(T.shimmerOffset(0), -1, "[L4] the sweep starts off the item")
+	ok(math.abs(T.shimmerOffset(T.motion.shimmer / 2)) < 1e-6, "[L4] mid-sweep at the centre")
+	eq(T.shimmerOffset(T.motion.shimmer + 0.5), -1, "[L4] rests between sweeps")
+	local sheet, band = H.new("Frame"), H.new("UIGradient")
+	sheet.Parent = H.new("Frame")
+	T.SHIMMERS[sheet] = band
+	T.stepShimmers(T.motion.shimmer / 4)
+	ok(band.Offset and math.abs(band.Offset.X + 0.5) < 1e-6, "[L4] the driver steps every band")
+	sheet.Parent = nil
+	T.stepShimmers(0)
+	ok(T.SHIMMERS[sheet] == nil, "[L4] detached sheets leave the set")
+	ok(has(fs.readFile("ui.client.lua"), "local logical=atlas.AbsoluteSize/math.max(.01,UI.atlasScale.Scale)"), "[L4] atlas re-renders on a logical resize only")
+end
+-- L5: one draw order; one panel per feature slot; the coach yields to a duel.
+do
+	local Ly = T.layer
+	ok(Ly.coach < Ly.hud and Ly.hud < Ly.feature and Ly.feature < Ly.request and Ly.request < Ly.popup and Ly.popup < Ly.modal and Ly.modal < Ly.toast and Ly.toast < Ly.cutscene,
+		"[L5] coach < HUDs < requests < dialogs < toasts < cutscenes")
+	ok(has(fs.readFile("story.client.lua"), '"IsleStory", "cutscene")'), "[L5] cutscenes draw on top")
+	local p = H.new("Player")
+	T.CLAIMS = {}
+	ok(T.claimSlot("featureHud", "rift", true, p), "[L5] the rift takes a free slot")
+	ok(T.claimSlot("featureHud", "crypt", true, p) and not T.claimSlot("featureHud", "rift", true, p), "[L5] the crypt outranks the rift")
+	ok(T.claimSlot("featureHud", "story", true, p) and not T.claimSlot("featureHud", "crypt", true, p), "[L5] a story fight outranks the crypt")
+	eq(p:GetAttribute("IsleSlot_featureHud"), "story", "[L5] the holder is published")
+	T.claimSlot("featureHud", "story", false, p)
+	ok(T.claimSlot("featureHud", "crypt", true, p), "[L5] the slot passes back down")
+	T.CLAIMS = {}
+	for _, f in ipairs({ "crypts.client.lua", "story.client.lua", "raid.client.lua", "runes.client.lua" }) do
+		ok(has(fs.readFile(f), 'T.claimSlot("featureHud"'), "[L5] " .. f .. " claims the feature slot")
+	end
+	-- The duel HUD and the phone coach modal share the top lane: the coach yields.
+	local L = T.hudLayout(844, 390, { touch = true })
+	ok(hit(L.duelHud, L.coach), "[L5] (the phone coach modal would cover the duel HUD)")
+	local tut = fs.readFile("tutorial.client.lua")
+	ok(has(tut, 'if player:GetAttribute("DuelLive") == true then return true end') and has(tut, '"DuelLive", "IsleSlot_featureHud"'), "[L5] the coach card steps aside during a duel")
+	for _, vp in ipairs({ { 1920, 1080 }, { 1366, 768 } }) do
+		local D = T.hudLayout(vp[1], vp[2], {})
+		ok(not hit(D.duelHud, D.coach) and not hit(D.duelHud, D.coachChip), "[L5] desktop duel HUD clear of the coach card at " .. vp[1] .. "x" .. vp[2])
+	end
+end
+-- L6: a touch lifted off a button springs it back.
+do
+	local b = T.button(H.new("Frame"), "Go")
+	b.MouseButton1Down:Fire()
+	eq(b.Press.Scale, T.motion.press, "[L6] pressed")
+	b.InputEnded:Fire({ UserInputType = roblox.Enum.UserInputType.Touch })
+	eq(b.Press.Scale, 1, "[L6] touch end resets the press scale")
+	b.MouseButton1Down:Fire()
+	b.SelectionLost:Fire()
+	eq(b.Press.Scale, 1, "[L6] losing the selection resets it")
+end
+-- L7: slots of 44 px and up name their tier.
+do
+	local legendary, common
+	for _, def in pairs(Data.Items) do
+		if def.rarity == "Legendary" and not legendary then legendary = def end
+		if (def.rarity or "Common") == "Common" and not common then common = def end
+	end
+	local slot = T.slot(H.new("Frame"), { size = 44 })
+	T.setSlot(slot, { def = legendary, id = legendary.id })
+	eq(slot.TierLetter.Text, "L", "[L7] Legendary letter")
+	T.setSlot(slot, { def = common, id = common.id })
+	eq(slot.TierLetter.Text, "", "[L7] Common shows none")
+	local small = T.slot(H.new("Frame"), { size = 34 })
+	T.setSlot(small, { def = legendary, id = legendary.id })
+	ok(small:FindFirstChild("TierLetter") == nil, "[L7] small slots keep pips only")
+	ok(T.rarityCue("Divine").letter ~= T.rarityCue("Special").letter, "[L7] Divine and Special differ by letter")
+end
+print("Part I (QC regressions): " .. (checks - partI) .. " checks.")
+
 print("UI polish (§61) passed " .. checks .. " checks.")
 print("SUITE-END verify-uipolish.luau")

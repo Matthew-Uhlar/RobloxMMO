@@ -232,6 +232,7 @@ end
 local puzzle, puzzleBody = T.frame(gui, {name = "CryptSeal", title = "SEALED DOOR", size = UDim2.fromOffset(372, 156),
 	anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.42), visible = false})
 T.fit(puzzle)
+puzzle.ZIndex = 5
 local puzzleText = T.label(puzzleBody, {Name = "Riddle", Position = UDim2.fromOffset(T.space.l, T.space.xs), Size = UDim2.new(1, -2 * T.space.l, 0, 44), TextWrapped = true, Text = "",
 	TextTruncate = Enum.TextTruncate.None})
 local optionButtons = {}
@@ -252,6 +253,7 @@ end
 local reward, rewardBody = T.frame(gui, {name = "CryptChest", title = "BARROW CHEST", size = UDim2.fromOffset(420, 312),
 	anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5), visible = false})
 T.fit(reward)
+reward.ZIndex = 5 -- over the HUD card and the set chip (same gui)
 local rewardSummary = T.label(rewardBody, {Name = "Summary", Position = UDim2.fromOffset(T.space.l, T.space.xs), Size = UDim2.new(1, -2 * T.space.l, 0, 36), TextWrapped = true, Text = "",
 	TextTruncate = Enum.TextTruncate.None})
 local rewardGrid = make("ScrollingFrame", rewardBody, {Name = "Loot", Position = UDim2.fromOffset(T.space.l, 44), Size = UDim2.new(1, -2 * T.space.l, 0, 188), BackgroundTransparency = 1,
@@ -260,6 +262,8 @@ make("UIGridLayout", rewardGrid, {CellSize = UDim2.fromOffset(84, 92), CellPaddi
 local rewardClose = T.button(rewardBody, "Close", {name = "CloseChest", tone = "primary", anchor = Vector2.new(0.5, 1), position = UDim2.new(0.5, 0, 1, -T.space.m), size = UDim2.fromOffset(140, 44)})
 rewardClose.Activated:Connect(function() T.close(reward) end)
 function View.showReward(r)
+	local shared = gui:FindFirstChild("Tooltip")
+	if shared then shared.Visible = false end -- QC M1: the cells it described are going
 	T.releaseIcons(rewardGrid)
 	for _, child in ipairs(rewardGrid:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
 	local credited = num(r.credited, 0)
@@ -288,9 +292,18 @@ function View.showReward(r)
 		T.shimmer(cellFrame, def.rarity)
 		T.attachLore(cellFrame, function() return def, {Data = Data, count = row.count, click = false} end, gui)
 	end
-	-- §61: as wide as the screen allows (the grid reflows), never shrunk under the touch floor.
-	local vw = T.viewport().X
-	reward.Size = UDim2.fromOffset(math.min(420, vw - 16), 312)
+	-- §61 / QC M4: as wide as the screen allows and as tall as its loot: the
+	-- grid shows up to three rows (more scroll), the chrome is the title band,
+	-- the summary and the Close row.
+	local screen = T.screen(gui)
+	local w = math.min(420, screen.X - 16)
+	local cols = math.max(1, math.floor((w - 2 * T.space.l + T.space.s) / (84 + T.space.s)))
+	local cells = 0
+	for _, child in ipairs(rewardGrid:GetChildren()) do if child:IsA("GuiObject") then cells += 1 end end
+	local rows = math.max(1, math.ceil(cells / cols))
+	local gridH = math.min(rows, 3) * (92 + T.space.s) - T.space.s
+	rewardGrid.Size = UDim2.new(1, -2 * T.space.l, 0, gridH)
+	reward.Size = UDim2.fromOffset(w, T.contentHeight(gridH, 28 + 44 + T.space.m + 44 + T.space.m, 240, screen.Y))
 	T.fit(reward)
 	T.open(reward)
 end
@@ -327,7 +340,7 @@ chip.Activated:Connect(function() local was = tip.Visible; drawTip(); tip.Visibl
 local Input = nil
 pcall(function() Input = game:GetService("UserInputService") end)
 local function relayout()
-	local size = T.viewport()
+	local size = T.screen(gui) -- QC H1: the gui's own space (top-bar inset excluded)
 	local L = T.hudLayout(size.X, size.Y, {touch = Input ~= nil and Input.TouchEnabled == true and not Input.KeyboardEnabled, lift = player:GetAttribute("IsleHudLift")})
 	layoutHud(L)
 	T.place(chip, L.setChip)
@@ -356,9 +369,10 @@ local function draw()
 	else
 		tip.Visible = false
 	end
-	if type(c) ~= "table" then T.show(hud, false); T.show(puzzle, false) return end
+	if type(c) ~= "table" then T.claimSlot("featureHud", "crypt", false, player); T.show(hud, false); T.show(puzzle, false); leaveConfirm.hide() return end
 	local run, here = c.run, c.here
-	T.show(hud, here ~= nil or (run ~= nil and onIsle()))
+	-- QC L5: the feature slot holds one panel (Theme.claimSlot priority).
+	T.show(hud, T.claimSlot("featureHud", "crypt", here ~= nil or (run ~= nil and onIsle()), player))
 	local credited = {}
 	for _, id in ipairs(tbl(tbl(run).credited)) do credited[id] = true end
 	for id, pip in pairs(pips) do
@@ -373,6 +387,7 @@ local function draw()
 		timer.Text, preview.Text = "", ""
 	end
 	leaveButton.Visible = here ~= nil
+	if here == nil then leaveConfirm.hide() end -- QC L3: the question ends with the run
 	healthBar.Visible = false
 	map.Visible = false
 	for _, b in pairs(doorButtons) do b.Visible = false end

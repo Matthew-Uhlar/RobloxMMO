@@ -163,7 +163,7 @@ local function layoutSide(view, x, y, w, h)
 	view.value.Position, view.value.Size = UDim2.fromOffset(10, h - 26), UDim2.new(1, -20, 0, 22)
 end
 local function layoutTrade()
-	local size = T.viewport()
+	local size = T.screen(gui) -- QC H1
 	local touch = Input.TouchEnabled and not Input.KeyboardEnabled
 	local compact = touch or size.X < 732 or size.Y < 532
 	local stacked = compact and size.X < 640
@@ -252,6 +252,8 @@ end
 ------------------------------------------------------------------------------
 local function itemName(id) local d = Data.Items[id] return if d then d.name else tostring(id) end
 local function clearChildren(parent)
+	local shared = gui:FindFirstChild("Tooltip")
+	if shared then shared.Visible = false end -- QC M1: never a tooltip for a slot that is gone
 	T.releaseIcons(parent)
 	for _, c in ipairs(parent:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end
 end
@@ -397,6 +399,10 @@ local function drawLog()
 			Text = "Got: " .. TR.describe(TR.cleanOffer(e.got))})
 	end
 	if #tbl(S.log) == 0 then T.emptyState(logList, {name = "Empty", glyph = "⇄", title = "No trades yet.", hint = "Your last 50 trades appear here. /trade <name> to start one."}) end
+	-- QC M4: the log is as tall as its entries (≥ 180, ≤ 420 or the screen).
+	local n = math.max(1, #tbl(S.log))
+	logPanel.Size = UDim2.fromOffset(420, T.contentHeight(math.min(n, 6) * 64 + 16, 28, 180, math.min(420 + 16, T.screen(gui).Y)))
+	T.fit(logPanel)
 end
 local function render()
 	local trade = S.trade or {}

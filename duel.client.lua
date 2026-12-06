@@ -98,7 +98,7 @@ end)
 -- Lays the rules screen out for the current input (one column on desktop, two on touch).
 local function layoutRules()
 	local touch = touchLayout()
-	local vw = T.viewport().X
+	local vw = T.screen(gui).X
 	-- Touch: two columns of 44 px rows on a wide phone, one column on a narrow one.
 	local twoCols = touch and vw >= 796
 	local w = if twoCols then 780 elseif touch then math.min(460, vw - 16) else 460
@@ -166,7 +166,7 @@ end)
 local leave = T.button(hudBody, "Leave stands", {name = "LeaveStands", anchor = Vector2.new(1, 0), textSize = T.text.label})
 leave.Activated:Connect(function() send("duelLeave", nil) end)
 local function layoutHud()
-	local size = T.viewport()
+	local size = T.screen(gui) -- QC H1
 	local L = T.hudLayout(size.X, size.Y, {touch = touchLayout()})
 	local slot = L.duelHud
 	T.place(hud, slot)

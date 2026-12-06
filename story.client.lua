@@ -48,8 +48,10 @@ local Input = nil
 pcall(function() Input = game:GetService("UserInputService") end)
 local function touchLayout() return Input ~= nil and Input.TouchEnabled == true and not Input.KeyboardEnabled end
 
-local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleStory", "panel") -- §61: shared ScreenGui defaults (DisplayOrder 11)
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleStory", "cutscene") -- QC L5: cutscenes draw over everything
 gui.IgnoreGuiInset = true -- cutscene letterbox spans the top bar
+-- QC H1: the encounter strip sits in the HUD's coordinate space (inset gui).
+local stripGui = T.gui(player:WaitForChild("PlayerGui"), "IsleStoryHud", "feature")
 
 ------------------------------------------------------------------------------
 -- Cutscenes.
@@ -338,14 +340,14 @@ end
 ------------------------------------------------------------------------------
 -- §61: the feature slot (Theme.hudLayout L.featureHud, the left column under the
 -- minimap) instead of the top centre, which the combat target panel owns.
-local strip = T.frame(gui, {name = "EncounterStrip", visible = false, size = UDim2.fromOffset(300, 64), ornate = false, rimThickness = T.stroke.control, transparency = 0.1})
+local strip = T.frame(stripGui, {name = "EncounterStrip", visible = false, size = UDim2.fromOffset(300, 64), ornate = false, rimThickness = T.stroke.control, transparency = 0.1})
 make("Frame", strip, {Name = "Accent", BackgroundColor3 = T.color.aether, BorderSizePixel = 0, Position = UDim2.fromOffset(4, 8), Size = UDim2.new(0, 3, 1, -16)})
 local stripText = T.label(strip, {Name = "Text", Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -120, 1, 0), Text = "", TextWrapped = true, TextSize = T.text.body,
 	TextTruncate = Enum.TextTruncate.None, TextXAlignment = Enum.TextXAlignment.Left})
 local leave = T.button(strip, "Leave", {name = "LeaveButton", anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -8, 0.5, 0), size = UDim2.fromOffset(90, 44), tone = "danger"})
 leave.Activated:Connect(function() send("storyLeave", nil) end)
 local function placeStrip()
-	local size = T.viewport()
+	local size = T.screen(stripGui) -- QC H1
 	local L = T.hudLayout(size.X, size.Y, {touch = touchLayout()})
 	local slot = L.featureHud
 	T.place(strip, {x = slot.x, y = slot.y, w = slot.w, h = math.min(64, slot.h)})
@@ -354,9 +356,9 @@ pcall(placeStrip)
 if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function() pcall(placeStrip) end) end
 local function drawStrip()
 	local f = tbl(S.story).fight
-	if type(f) ~= "table" then T.show(strip, false) return end
+	if type(f) ~= "table" then T.claimSlot("featureHud", "story", false, player); T.show(strip, false) return end
 	local def = ST.Bosses[f.boss]
-	T.show(strip, true)
+	T.show(strip, T.claimSlot("featureHud", "story", true, player))
 	local text = (def and def.name or "Encounter") .. (if f.state == "warmup" then "  ·  rises in " .. (f.riseIn or 0) .. "s" else "")
 	if def and def.lanterns then text ..= "\nStrike only from inside the lit lantern's glow." end
 	stripText.Text = text

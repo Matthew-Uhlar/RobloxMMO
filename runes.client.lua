@@ -136,7 +136,7 @@ function S.drawRift()
 	local frags, essence, contrib = RB.parseRiftState(player:GetAttribute("RiftState"))
 	local member = player:GetAttribute("RiftState") ~= nil and player:GetAttribute("RiftState") ~= ""
 	local show = r ~= nil and r.phase ~= "idle" and (member or inField())
-	T.show(rift, show)
+	T.show(rift, T.claimSlot("featureHud", "rift", show == true, player)) -- QC L5
 	S.drawPortals(r)
 	if not show then return end
 	riftTitle.Text = "GLYPH RIFT · " .. (PHASE[r.phase] or string.upper(r.phase)) .. (if r.round > 0 then " " .. r.round else "")

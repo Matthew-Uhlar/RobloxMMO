@@ -967,7 +967,8 @@ UI.atlasScale = make("UIScale", atlas, {Scale=1})
 -- larger interface means bigger type and controls, never an overflowing window).
 UI.atlasTarget = 1
 function UI.applyScale()
-	local s=UI.T.uiScale(player)
+	-- QC M2: touch screens never go under 100 % (44 px targets, 12 px floor).
+	local s=UI.T.effectiveUiScale(UI.T.touchViewport(),player)
 	UI.atlasTarget=s
 	atlas.Size=UDim2.new(1/s,-20/s,1/s,-20/s)
 	if not atlas.Visible or math.abs(UI.atlasScale.Scale-s)>.1 then UI.atlasScale.Scale=s end
@@ -1084,7 +1085,7 @@ local function notify(message)
 	-- Above the hotbar band (UI.lay().toastBottom) and any spell / prayer bars.
 	local lift = math.max(UI.lay().toastBottom, 50 + math.clamp(num(player:GetAttribute("IsleHudLift"),0),0,200))
 	notice.Position = UDim2.new(0.5, 0, 1, 8 - lift)
-	TweenService:Create(notice, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 0, Position = UDim2.new(0.5, 0, 1, -lift) }):Play()
+	UI.T.tween(notice, { TextTransparency = 0, Position = UDim2.new(0.5, 0, 1, -lift) }, 0.18) -- QC M3: the theme tween (reduced motion settles)
 	task.delay(3.6, function()
 		if token == UI.noticeIndex then
 			notice.Visible = false
@@ -11004,11 +11005,10 @@ local function layoutTabs()
 		end
 	end
 end
--- Page transition: the page slides up into place.
+-- Page transition: QC M3 — one motion only. A section change marks the page
+-- for Theme.reveal (render), which respects Reduced motion.
 function UI.slide()
-	local final=scroll.Position
-	scroll.Position=final+UDim2.fromOffset(0,10)
-	TweenService:Create(scroll,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=final}):Play()
+	UI.lastPage=nil
 end
 local function updateVitals() end
 render = function(fromPush)
@@ -11146,7 +11146,16 @@ for _, name in ipairs(tabOrder) do
 	tabButtons[name] = b
 end
 layoutTabs()
-atlas:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() if atlas.Visible then render() end end)
+-- QC L4: the open tween scales the atlas every frame; re-render only when the
+-- logical (unscaled) size really changes.
+atlas:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	if not atlas.Visible then return end
+	local logical=atlas.AbsoluteSize/math.max(.01,UI.atlasScale.Scale)
+	local last=UI.lastLogical
+	if last and math.abs(last.X-logical.X)<1.5 and math.abs(last.Y-logical.Y)<1.5 then return end
+	UI.lastLogical=logical
+	render()
+end)
 openAtlas = function()
 	if current == nil then current = "Menu" end
 	atlas.Visible = true

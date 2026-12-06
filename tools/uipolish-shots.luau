@@ -162,7 +162,7 @@ function R.shots(size, filter)
 	scene("Popup-TradeOffer", "trade.client.lua", "IsleTrade", function(host) snapshot(host, R.samples.trade("offer")) end)
 	scene("Popup-TradeConfirm", "trade.client.lua", "IsleTrade", function(host) snapshot(host, R.samples.trade("confirm")) end)
 	-- The Sundered Sky encounter strip.
-	scene("HUD-StoryStrip", "story.client.lua", "IsleStory", function(host)
+	scene("HUD-StoryStrip", "story.client.lua", "IsleStoryHud", function(host)
 		local boss
 		for id in pairs(H.Data.Story.Bosses) do boss = boss or id end
 		snapshot(host, { story = { fight = { boss = boss, state = "warmup", riseIn = 6 }, cut = { seq = 0 } } })
@@ -181,6 +181,7 @@ function R.shots(size, filter)
 	if wanted("Popup-Kit") then
 		local host = H.runAtlas(size, { touch = touch })
 		local r = H.runClient("crypts.client.lua", size, host.player, host.replicated, { touch = touch, gui = "IsleCrypts", globals = { __CryptClientHarness = function() end } })
+		assert(r.ok, "Popup-Kit: " .. tostring(r.problem)) -- QC L2
 		local T = r.theme
 		local gui = r.gui
 		T.toast(gui, "Ossric the Ashen is laid to rest.", { head = "WARDEN DEFEATED", tone = "mint" })

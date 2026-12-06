@@ -294,3 +294,4 @@ UI team (contract §61; not yet QC-reviewed or published). A whole-UI consistenc
 - **Tests:** `verify-uipolish.luau` (both build lists).
 - **Orientation:** `StarterGui.ScreenOrientation = LandscapeSensor` is now explicit in `default.project.json` (the platform default); portrait is checked for menus and popups only.
 - Needs Studio: see contract §61 "Needs Studio check".
+- **§61 QC fix round (2026-12-06):** all findings fixed (H1 gui-space layout + inset strip gui, M1–M4, L1–L7); see contract §61 "QC fix round". verify-uipolish Part I holds one regression per finding.
