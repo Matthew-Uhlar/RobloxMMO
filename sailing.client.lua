@@ -75,46 +75,45 @@ end
 -- HUD (QC M9: placed in the shared bottom stack, Theme.hudLayout L.shipHud;
 -- compact on phones). Buttons sit inside the panel's bottom row.
 ------------------------------------------------------------------------------
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleSailing", ResetOnSpawn = false, DisplayOrder = 9,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
-local ACCENT = Color3.fromHex("4AA8E8")
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleSailing", "hud") -- §61: shared ScreenGui defaults (DisplayOrder 9)
+local ACCENT = T.color.sky
 local function panel(parent, props)
 	local f = make("Frame", parent, props)
 	f.BorderSizePixel = 0
-	make("UICorner", f, {CornerRadius = UDim.new(0, 10)})
-	make("UIStroke", f, {Color = ACCENT, Thickness = 2})
+	make("UICorner", f, {CornerRadius = UDim.new(0, T.radius.panel)})
+	make("UIStroke", f, {Color = ACCENT, Thickness = T.stroke.panel})
 	make("UIGradient", f, {Rotation = 90, Transparency = NumberSequence.new(0, 0.12)})
 	return f
 end
 local hud = panel(gui, {Name = "ShipHud", Visible = false, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(420, 168),
 	BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.06})
-local title = T.label(hud, {Name = "Title", Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 18), Text = "SKYSKIFF", Font = T.font.display, TextSize = 14,
+local title = T.label(hud, {Name = "Title", Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 18), Text = "SKYSKIFF", Font = T.font.display, TextSize = T.text.display,
 	TextColor3 = T.color.gold})
 -- Compass dial with a heading needle and the wind arrow.
 local dial = make("Frame", hud, {Name = "Dial", Position = UDim2.fromOffset(12, 28), Size = UDim2.fromOffset(92, 92), BackgroundColor3 = T.color.void, BorderSizePixel = 0})
 make("UICorner", dial, {CornerRadius = UDim.new(1, 0)})
 make("UIStroke", dial, {Color = T.color.frame, Thickness = 2})
-local function letter(text, x, y) T.label(dial, {Text = text, Position = UDim2.new(x, -6, y, -7), Size = UDim2.fromOffset(12, 14), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = T.color.dim}) end
+local function letter(text, x, y) T.label(dial, {Text = text, Position = UDim2.new(x, -6, y, -7), Size = UDim2.fromOffset(12, 14), TextSize = T.text.small, Font = T.font.label, TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = T.color.dim}) end
 letter("N", 0.5, 0.1); letter("E", 0.9, 0.5); letter("S", 0.5, 0.9); letter("W", 0.1, 0.5)
 local needle = make("Frame", dial, {Name = "Heading", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 36),
 	BackgroundColor3 = T.color.gold, BorderSizePixel = 0})
 local windArrow = make("Frame", dial, {Name = "Wind", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(3, 30),
 	BackgroundColor3 = T.color.mint, BorderSizePixel = 0})
-local readout = T.label(hud, {Name = "Readout", Position = UDim2.fromOffset(114, 28), Size = UDim2.new(1, -126, 0, 18), Text = "", TextSize = 14, Font = T.font.label})
-local windText = T.label(hud, {Name = "WindText", Position = UDim2.fromOffset(114, 46), Size = UDim2.new(1, -126, 0, 16), Text = "", TextSize = 12, TextColor3 = T.color.dim})
+local readout = T.label(hud, {Name = "Readout", Position = UDim2.fromOffset(114, 28), Size = UDim2.new(1, -126, 0, 18), Text = "", TextSize = T.text.label + 1, Font = T.font.label})
+local windText = T.label(hud, {Name = "WindText", Position = UDim2.fromOffset(114, 46), Size = UDim2.new(1, -126, 0, 16), Text = "", TextSize = T.text.small + 1, TextColor3 = T.color.dim})
 local hullBack = make("Frame", hud, {Name = "Hull", Position = UDim2.fromOffset(114, 66), Size = UDim2.new(1, -126, 0, 12), BackgroundColor3 = T.color.void, BorderSizePixel = 0})
-make("UICorner", hullBack, {CornerRadius = UDim.new(0, 5)})
+make("UICorner", hullBack, {CornerRadius = UDim.new(0, T.radius.chip)})
 local hullFill = make("Frame", hullBack, {Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.color.defense, BorderSizePixel = 0})
-make("UICorner", hullFill, {CornerRadius = UDim.new(0, 5)})
-local hullText = T.label(hullBack, {Name = "Text", Size = UDim2.fromScale(1, 1), Text = "", TextSize = 10, TextXAlignment = Enum.TextXAlignment.Center})
-local trimText = T.label(hud, {Name = "Trim", Position = UDim2.fromOffset(114, 82), Size = UDim2.new(1, -126, 0, 16), Text = "", TextSize = 12})
-local contractText = T.label(hud, {Name = "Contract", Position = UDim2.fromOffset(114, 100), Size = UDim2.new(1, -126, 0, 14), Text = "", TextSize = 11, TextColor3 = T.color.goldSoft})
+make("UICorner", hullFill, {CornerRadius = UDim.new(0, T.radius.chip)})
+local hullText = T.label(hullBack, {Name = "Text", Size = UDim2.fromScale(1, 1), Text = "", TextSize = T.text.micro, Font = T.font.label, TextStrokeTransparency = 0.3, TextXAlignment = Enum.TextXAlignment.Center})
+local trimText = T.label(hud, {Name = "Trim", Position = UDim2.fromOffset(114, 82), Size = UDim2.new(1, -126, 0, 16), Text = "", TextSize = T.text.small + 1})
+local contractText = T.label(hud, {Name = "Contract", Position = UDim2.fromOffset(114, 100), Size = UDim2.new(1, -126, 0, 14), Text = "", TextSize = T.text.small, TextColor3 = T.color.goldSoft})
 -- QC M5: the helm's limit warning (ceiling, cloud floor, edge of the skyways).
-local warnText = T.label(hud, {Name = "Warning", Position = UDim2.fromOffset(114, 114), Size = UDim2.new(1, -126, 0, 14), Text = "", TextSize = 11, TextColor3 = T.color.ember})
+local warnText = T.label(hud, {Name = "Warning", Position = UDim2.fromOffset(114, 114), Size = UDim2.new(1, -126, 0, 14), Text = "", TextSize = T.text.small, TextColor3 = T.color.ember})
 local buttons = make("Frame", hud, {Name = "Buttons", Position = UDim2.new(0, 6, 1, -40), Size = UDim2.new(1, -12, 0, 34), BackgroundTransparency = 1})
 make("UIListLayout", buttons, {FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 4)})
 local function button(caption, onClick, tone)
-	local b = T.button(buttons, caption, {size = UDim2.fromOffset(60, 32), tone = tone, textSize = 12})
+	local b = T.button(buttons, caption, {size = UDim2.fromOffset(60, 32), tone = tone, textSize = T.text.label})
 	b.Visible = false
 	b.Activated:Connect(onClick)
 	return b
@@ -157,12 +156,14 @@ local function applyLayout()
 		hullBack.Position, hullBack.Size = UDim2.fromOffset(8, 22), UDim2.new(1, -16, 0, 8)
 		warnText.Position = UDim2.fromOffset(8, 30)
 		warnText.Size = UDim2.new(1, -16, 0, 12)
-		buttons.Position, buttons.Size = UDim2.new(0, 4, 1, -32), UDim2.new(1, -8, 0, 28)
+		buttons.Position, buttons.Size = UDim2.new(0, 4, 1, -48), UDim2.new(1, -8, 0, 44) -- §61: 44 px touch row
+		for _, b in ipairs(buttons:GetChildren()) do if b:IsA("TextButton") then b.Size = UDim2.fromOffset(60, 44) end end
 	else
 		readout.Position, readout.Size = UDim2.fromOffset(114, 28), UDim2.new(1, -126, 0, 18)
 		hullBack.Position, hullBack.Size = UDim2.fromOffset(114, 66), UDim2.new(1, -126, 0, 12)
 		warnText.Position, warnText.Size = UDim2.fromOffset(114, 114), UDim2.new(1, -126, 0, 14)
 		buttons.Position, buttons.Size = UDim2.new(0, 6, 1, -40), UDim2.new(1, -12, 0, 34)
+		for _, b in ipairs(buttons:GetChildren()) do if b:IsA("TextButton") then b.Size = UDim2.fromOffset(60, 32) end end
 	end
 end
 player:GetAttributeChangedSignal("IsleHudLift"):Connect(function() layoutKey = nil end)
@@ -173,20 +174,23 @@ player:GetAttributeChangedSignal("IsleHudLift"):Connect(function() layoutKey = n
 ------------------------------------------------------------------------------
 local picker = panel(gui, {Name = "SailPicker", Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromOffset(460, 360), BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.04})
-local pickTitle = T.label(picker, {Name = "Title", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -60, 0, 22), Text = "", Font = T.font.display, TextSize = 15, TextColor3 = T.color.gold})
-local close = T.button(picker, "✕", {size = UDim2.fromOffset(30, 26), position = UDim2.new(1, -40, 0, 8)})
-close.Activated:Connect(function() picker.Visible = false end)
+picker.Active = true
+T.fit(picker)
+local pickTitle = T.label(picker, {Name = "Title", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -60, 0, 22), Text = "", Font = T.font.display, TextSize = T.text.display + 2, TextColor3 = T.color.gold})
+local close = T.button(picker, "✕", {name = "Close", tone = "ghost", size = UDim2.fromOffset(44, 30), anchor = Vector2.new(1, 0), position = UDim2.new(1, -6, 0, 5)})
+close.Activated:Connect(function() T.close(picker) end)
 local list = make("ScrollingFrame", picker, {Name = "List", Position = UDim2.fromOffset(10, 40), Size = UDim2.new(1, -20, 1, -50), BackgroundTransparency = 1,
 	BorderSizePixel = 0, ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()})
 make("UIListLayout", list, {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder})
 local function clearList() for _, c in ipairs(list:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end end
 local function row(order, text, sub, caption, enabled, onClick)
-	local r = make("Frame", list, {LayoutOrder = order, Size = UDim2.new(1, -8, 0, 52), BackgroundColor3 = T.color.inset, BorderSizePixel = 0})
-	make("UICorner", r, {CornerRadius = UDim.new(0, 6)})
-	T.label(r, {Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -120, 0, 20), Text = text, Font = T.font.label, TextSize = 14})
-	T.label(r, {Position = UDim2.fromOffset(10, 25), Size = UDim2.new(1, -120, 0, 22), Text = sub, TextSize = 11, TextColor3 = T.color.dim, TextWrapped = true})
+	-- §61: a Theme card row (title, wrapped detail, a 44 px action).
+	local r = T.card(list, {order = order, size = UDim2.new(1, -8, 0, 56)})
+	T.label(r, {Name = "Title", Position = UDim2.fromOffset(10, 5), Size = UDim2.new(1, -120, 0, 20), Text = text, Font = T.font.label, TextSize = T.text.label + 1})
+	T.label(r, {Name = "Detail", Position = UDim2.fromOffset(10, 26), Size = UDim2.new(1, -120, 0, 26), Text = sub, TextSize = T.text.small, TextColor3 = T.color.dim, TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None})
 	if caption then
-		local b = T.button(r, caption, {size = UDim2.fromOffset(96, 34), position = UDim2.new(1, -104, 0.5, -17), tone = if enabled then "primary" else "secondary"})
+		local b = T.button(r, caption, {size = UDim2.fromOffset(96, 44), anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -6, 0.5, 0), tone = if enabled then "primary" else "ghost"})
 		b.AutoButtonColor = enabled
 		b.Activated:Connect(function() if enabled then onClick() end end)
 	end
@@ -216,7 +220,7 @@ local function drawShipwright()
 			row(i, SS.SLOT_NAMES[slot] .. ": " .. (if have then have.name else "—"), "The finest the shipwrights can fit.", nil, false, nil)
 		end
 	end
-	picker.Visible = true
+	T.open(picker)
 end
 local function drawBoard(portId)
 	local s = tbl(S.state)
@@ -242,7 +246,7 @@ local function drawBoard(portId)
 				"Accept", open, function() send("sailContract", r.id) end)
 		end
 	end
-	picker.Visible = true
+	T.open(picker)
 end
 player:GetAttributeChangedSignal("SailShipwright"):Connect(function() task.defer(drawShipwright) end)
 player:GetAttributeChangedSignal("SailBoardPort"):Connect(function()

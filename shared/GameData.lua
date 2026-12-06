@@ -21366,4 +21366,20 @@ end
 -- <<< END Hollow Crypts <<<
 ------------------------------------------------------------------------------
 
+------------------------------------------------------------------------------
+-- >>> BEGIN UI polish (§61; docs/DEPTH-CONTRACT.md §61) >>>
+-- Settings › Interface size: a saved enum (percent) the shared theme reads
+-- (AetherUiTheme.uiScale, UI_SCALE_ATTR / UI_SCALES; asserted equal in
+-- verify-uipolish). Display only: no gameplay reads it.
+do
+	local S = Data.PlayerSettings
+	if S and not S.byAttr.IsleSettingUiScale then
+		local o = {attr = "IsleSettingUiScale", kind = "enum", values = {"85", "100", "115", "130"}}
+		table.insert(S.list, o)
+		S.byAttr[o.attr] = o
+	end
+end
+-- <<< END UI polish <<<
+------------------------------------------------------------------------------
+
 return Data

@@ -186,13 +186,13 @@ function UI.hover(b,on)
 		glow=make("Frame",b,{Name="Hover",BackgroundColor3=UI.white,BackgroundTransparency=1,Size=UDim2.fromScale(1,1),Active=false,Selectable=false})
 		make("UICorner",glow,{CornerRadius=corner and corner.CornerRadius or UDim.new(0,9)})
 	end
-	TweenService:Create(glow,TweenInfo.new(.12),{BackgroundTransparency=on and .9 or 1}):Play()
+	UI.T.tween(glow,{BackgroundTransparency=on and .9 or 1},UI.T.motion.fast) -- §61: reduced-motion aware
 end
 local function pressable(b)
 	local pressScale=make("UIScale",b,{Scale=1})
 	b.SelectionImageObject=UI.ring
-	b.MouseButton1Down:Connect(function() TweenService:Create(pressScale,TweenInfo.new(.08),{Scale=.96}):Play() end)
-	b.MouseButton1Up:Connect(function() TweenService:Create(pressScale,TweenInfo.new(.12,Enum.EasingStyle.Back),{Scale=1}):Play() end)
+	b.MouseButton1Down:Connect(function() UI.T.tween(pressScale,{Scale=UI.T.motion.press},.08) end)
+	b.MouseButton1Up:Connect(function() UI.T.tween(pressScale,{Scale=1},UI.T.motion.fast,"back") end)
 	b.MouseEnter:Connect(function() UI.hover(b,true) end)
 	b.MouseLeave:Connect(function() pressScale.Scale=1;UI.hover(b,false) end)
 	b.SelectionGained:Connect(function() revealSelection(b);UI.hover(b,true) end)
@@ -962,6 +962,18 @@ local atlas = make("Frame", gui, {Name="Atlas", Active=true, AnchorPoint=Vector2
 	Size=UDim2.new(1, -20, 1, -20), BackgroundTransparency=1, Visible=false})
 make("UISizeConstraint", atlas, { MaxSize = Vector2.new(860, 700) })
 UI.atlasScale = make("UIScale", atlas, {Scale=1})
+-- §61 Settings › Interface size: the atlas draws at the player's UI scale and
+-- keeps the same footprint (its logical size shrinks by the same factor, so a
+-- larger interface means bigger type and controls, never an overflowing window).
+UI.atlasTarget = 1
+function UI.applyScale()
+	-- QC M2: touch screens never go under 100 % (44 px targets, 12 px floor).
+	local s=UI.T.effectiveUiScale(UI.T.touchViewport(),player)
+	UI.atlasTarget=s
+	atlas.Size=UDim2.new(1/s,-20/s,1/s,-20/s)
+	if not atlas.Visible or math.abs(UI.atlasScale.Scale-s)>.1 then UI.atlasScale.Scale=s end
+end
+player:GetAttributeChangedSignal(UI.T.UI_SCALE_ATTR):Connect(function() UI.applyScale() end) -- the size change re-renders (AbsoluteSize)
 for _, spec in ipairs({{3, 5, .6, 18}, {9, 11, .84, 24}}) do
 	local shadow = make("Frame", atlas, {Name="Shadow", AnchorPoint=Vector2.new(.5, .5), Position=UDim2.new(.5, 0, .5, spec[2]), Size=UDim2.new(1, spec[1]*2, 1, spec[1]*2),
 		BackgroundColor3=UI.black, BackgroundTransparency=spec[3], BorderSizePixel=0})
@@ -1073,7 +1085,7 @@ local function notify(message)
 	-- Above the hotbar band (UI.lay().toastBottom) and any spell / prayer bars.
 	local lift = math.max(UI.lay().toastBottom, 50 + math.clamp(num(player:GetAttribute("IsleHudLift"),0),0,200))
 	notice.Position = UDim2.new(0.5, 0, 1, 8 - lift)
-	TweenService:Create(notice, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { TextTransparency = 0, Position = UDim2.new(0.5, 0, 1, -lift) }):Play()
+	UI.T.tween(notice, { TextTransparency = 0, Position = UDim2.new(0.5, 0, 1, -lift) }, 0.18) -- QC M3: the theme tween (reduced motion settles)
 	task.delay(3.6, function()
 		if token == UI.noticeIndex then
 			notice.Visible = false
@@ -2261,7 +2273,10 @@ local function drawSkills()
 		medalText.TextStrokeTransparency=.35
 		medalText.TextStrokeColor3=deep
 		local textX=compactAtlas and 52 or 60
-		label(tileButton,skill,textX,compactAtlas and 9 or 10,UDim.new(1,-textX-60),20,UI.heavy,compactAtlas and 14 or 16,ivory)
+		-- §61: the skill's §52 motif icon before its name (Theme.SKILL_ICONS).
+		local skillIcon=UI.T.skillIcon(tileButton,skill,compactAtlas and 20 or 22,lighten(hex,.2))
+		skillIcon.Position=UDim2.fromOffset(textX,compactAtlas and 8 or 9)
+		label(tileButton,skill,textX+(compactAtlas and 24 or 27),compactAtlas and 9 or 10,UDim.new(1,-textX-86),20,UI.heavy,compactAtlas and 14 or 16,ivory)
 		local mantle=info.maxed and Pages.mastery and Pages.mastery.wornCape()==skill -- Skill Mastery: worn skillcape
 		local levelText=label(tileButton,mantle and "MANTLE" or (info.maxed and "MAX" or ("/ "..maxLevel())),0,compactAtlas and 9 or 11,UDim.new(0,50),20,bold,compactAtlas and 12 or 12,mantle and gold or muted)
 		levelText.Position=UDim2.new(1,-58,0,compactAtlas and 9 or 11)
@@ -3873,7 +3888,7 @@ function WK.tile(grid,slot,w,unlocked,size,W)
 		local head=label(cell,"W"..slot.."  ·  T"..numeral(num(w.tier,1)),0,size+8,full,14,UI.heavy,11,gold)
 		head.TextXAlignment=Enum.TextXAlignment.Center
 		local fuel=type(w.fuel)=="table" and (w.fuel.permanent and "∞ fuel" or WK.duration(w.fuel.remaining)) or ""
-		local sub=label(cell,fmt(num(w.ready,0)).." / "..fmt(num(w.capacity,0))..(fuel~="" and ("  ·  "..fuel) or ""),2,size+22,UDim.new(1,-4),14,bold,10,w.full and ember or muted)
+		local sub=label(cell,fmt(num(w.ready,0)).." / "..fmt(num(w.capacity,0))..(fuel~="" and ("  ·  "..fuel) or ""),2,size+22,UDim.new(1,-4),14,bold,11,w.full and ember or muted) -- §61: text floor
 		sub.TextXAlignment=Enum.TextXAlignment.Center
 		local bar,fill=UI.meter(cell,"Storage",w.full and ember or mint,6)
 		bar.AnchorPoint=Vector2.new(.5,1)
@@ -6867,7 +6882,7 @@ function HS.canvas(ht,tree,tv)
 		glyph.TextStrokeTransparency=.4
 		glyph.TextStrokeColor3=deep
 		glyph.ZIndex=5
-		local pip=label(b,have.."/"..num(perk.max,1),0,0,full,12,UI.heavy,10,st=="locked" and muted or ivory)
+		local pip=label(b,have.."/"..num(perk.max,1),0,0,full,12,UI.heavy,compactAtlas and 12 or 11,st=="locked" and muted or ivory) -- §61: text floor
 		pip.Name="Level"
 		pip.Position=UDim2.new(0,0,1,-14)
 		pip.TextXAlignment=Enum.TextXAlignment.Center
@@ -9473,8 +9488,8 @@ function CTP.refreshHud()
 	local lanes=UI.lay()
 	local pad=short and 6 or 12
 	local titleHeight=short and 14 or 16
-	local rowHeight=short and 14 or 18
-	local frameHeight=4+titleHeight+rowHeight*#lines+8
+	local rowHeight=short and 15 or 18
+	local frameHeight=math.max(short and 44 or 0,4+titleHeight+rowHeight*#lines+8) -- §61: a 44 px touch target on phones
 	-- QC M3: the right column is shared. Stack under the world boss board
 	-- (combat.client.lua publishes its foot as the local attribute
 	-- WorldBossBoard) and the dungeon party HUD; hide when there is no room
@@ -9493,9 +9508,10 @@ function CTP.refreshHud()
 		return
 	end
 	hudTitle.Text=short and "CONTEST" or "HARVEST CONTEST"
+	hudTitle.TextSize=(short or (view and view.X<600)) and 12 or 11
 	hudTitle.Position,hudTitle.Size=UDim2.fromOffset(pad,4),UDim2.new(1,-2*pad,0,titleHeight)
 	hudBody.Text=table.concat(lines,"\n")
-	hudBody.TextSize=short and 11 or 12
+	hudBody.TextSize=12 -- §61: the touch text floor
 	hudBody.Position=UDim2.fromOffset(pad,4+titleHeight)
 	hudBody.Size=UDim2.new(1,-2*pad,0,rowHeight*#lines)
 	hudFrame.AnchorPoint=Vector2.new(1,0)
@@ -10518,6 +10534,7 @@ end
 -- Re-render the Settings page when a setting changes elsewhere while it shows.
 local watchedSettings=table.clone(SETTINGS)
 table.insert(watchedSettings,{attr="IsleSettingGraphics"}) -- §35 graphics tier
+table.insert(watchedSettings,{attr="IsleSettingUiScale"}) -- §61 interface size
 for _,o in ipairs(watchedSettings) do
 	player:GetAttributeChangedSignal(o.attr):Connect(function()
 		if UI.atlasOpen and current=="Menu" and sectionOf and sectionOf.Menu=="Settings" and render then render() end
@@ -10581,6 +10598,19 @@ function Pages.drawSettings()
 		local on=now==t.id
 		table.insert(actions,{caption=(on and "✓ " or "")..t.id,primary=on,name="Graphics"..t.id,fn=function() UI.saveSetting(GA,t.id) render() end})
 		if on then detail=t.text end
+	end
+	-- §61 Interface size (IsleSettingUiScale; AetherUiTheme.uiScale): the atlas and
+	-- every popup draw at this size, still fitted to the screen.
+	do
+		local SA=UI.T.UI_SCALE_ATTR
+		local nowScale=tostring(player:GetAttribute(SA) or "100")
+		local sizes={}
+		for _,v in ipairs(UI.T.UI_SCALES) do
+			local on=nowScale==v
+			table.insert(sizes,{caption=(on and "✓ " or "")..v.."%",primary=on,name="UiScale"..v,fn=function() UI.saveSetting(SA,v) render() end})
+		end
+		card({name="SettingUiScale",motif="Settings",title="Interface size",subtitle=paint(nowScale.."%","6FE3C8"),
+			detail="Text, buttons and windows draw at this size. Windows still fit your screen; the HUD keeps its lanes.",actions=sizes})
 	end
 	card({name="SettingGraphics",motif="Settings",title="Graphics quality",subtitle=paint(type(now)=="string" and now or "Automatic","6FE3C8"),
 		detail=type(detail)=="string" and detail or "Chosen from your device.",actions=actions})
@@ -10958,7 +10988,7 @@ local function layoutTabs()
 				if glow then glow.AnchorPoint=Vector2.new(0,.5);glow.Position=UDim2.new(0,0,.5,0);glow.Size=UDim2.new(0,3,.56,0) end
 			else
 				b.Position=UDim2.new((i-1)/n,0,0,0)
-				b.Size=UDim2.new(1/n,-6,1,0)
+				b.Size=UDim2.new(1/n,compactAtlas and -3 or -6,1,0) -- §61: ≥ 44 px wide on a narrow phone
 				local s=compactAtlas and 20 or 28
 				if icon then icon.Size=UDim2.fromOffset(s,s);icon.Position=UDim2.new(.5,-s/2,0,compactAtlas and 4 or 6) end
 				if caption then caption.Position=UDim2.fromOffset(2,compactAtlas and 25 or 36);caption.Size=UDim2.new(1,-4,0,18);caption.TextXAlignment=Enum.TextXAlignment.Center end
@@ -10975,15 +11005,14 @@ local function layoutTabs()
 		end
 	end
 end
--- Page transition: the page slides up into place.
+-- Page transition: QC M3 — one motion only. A section change marks the page
+-- for Theme.reveal (render), which respects Reduced motion.
 function UI.slide()
-	local final=scroll.Position
-	scroll.Position=final+UDim2.fromOffset(0,10)
-	TweenService:Create(scroll,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=final}):Play()
+	UI.lastPage=nil
 end
 local function updateVitals() end
 render = function(fromPush)
-	local size=atlas.AbsoluteSize
+	local size=atlas.AbsoluteSize/(UI.atlasTarget or 1) -- §61: layout decisions in logical (unscaled) px
 	compactAtlas=size.X<480 or size.Y<500
 	if THUMBS.compact~=compactAtlas then
 		THUMBS.compact=compactAtlas
@@ -11025,6 +11054,7 @@ render = function(fromPush)
 		scroll.Size=UDim2.new(1,-28,1,-contentTop-36)
 	end
 	UI.footer.Visible=not railMode
+	UI.footer.TextSize=compactAtlas and 12 or 11 -- §61: the touch text floor
 	UI.hint.Visible=not railMode and not compactAtlas
 	UI.footRule.Visible=not railMode
 	UI.layoutSidebar()
@@ -11063,6 +11093,9 @@ render = function(fromPush)
 	thumbnailCount = 0
 	THUMBS.decorUsed = 0
 	layoutTabs()
+	-- §61: a new tab / section reveals its page (Theme.reveal: 8 px rise, reduced-motion aware).
+	local pageKey=tostring(current).."/"..tostring(sectionOf[current])
+	if UI.lastPage~=pageKey then UI.lastPage=pageKey;UI.T.reveal(scroll) end
 	if synced then
 		local ok,problem=pcall(drawPage)
 		if not ok then
@@ -11113,16 +11146,28 @@ for _, name in ipairs(tabOrder) do
 	tabButtons[name] = b
 end
 layoutTabs()
-atlas:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() if atlas.Visible then render() end end)
+-- QC L4: the open tween scales the atlas every frame; re-render only when the
+-- logical (unscaled) size really changes.
+atlas:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	if not atlas.Visible then return end
+	local logical=atlas.AbsoluteSize/math.max(.01,UI.atlasScale.Scale)
+	local last=UI.lastLogical
+	if last and math.abs(last.X-logical.X)<1.5 and math.abs(last.Y-logical.Y)<1.5 then return end
+	UI.lastLogical=logical
+	render()
+end)
 openAtlas = function()
 	if current == nil then current = "Menu" end
 	atlas.Visible = true
-	atlas.Position=UDim2.new(.5,0,.5,16)
-	UI.atlasScale.Scale=.96
-	shade.BackgroundTransparency=1
-	TweenService:Create(atlas,TweenInfo.new(.22,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Position=UDim2.fromScale(.5,.5)}):Play()
-	TweenService:Create(UI.atlasScale,TweenInfo.new(.26,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
-	TweenService:Create(shade,TweenInfo.new(.2),{BackgroundTransparency=.35}):Play()
+	UI.applyScale()
+	local reducedOpen=UI.T.reduced()
+	atlas.Position=reducedOpen and UDim2.fromScale(.5,.5) or UDim2.new(.5,0,.5,16)
+	UI.atlasScale.Scale=reducedOpen and UI.atlasTarget or UI.atlasTarget*.96
+	shade.BackgroundTransparency=reducedOpen and .35 or 1
+	-- §61: the shared motion tokens; reduced motion opens in place.
+	UI.T.tween(atlas,{Position=UDim2.fromScale(.5,.5)},.22)
+	UI.T.tween(UI.atlasScale,{Scale=UI.atlasTarget},.26,"back")
+	UI.T.tween(shade,{BackgroundTransparency=.35},.2)
 	hud.Visible = false
 	UI.atlasOpen = true
 	actionBar.Visible = false

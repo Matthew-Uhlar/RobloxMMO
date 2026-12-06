@@ -1368,7 +1368,10 @@ do
 	ok(restores >= 5, "every ending restores (" .. restores .. " calls)")
 	ok(has(client, "if not ok then") and has(client, "CharacterAdded:Connect(function() if S.run then restore() end end)"), "errors and respawns restore too")
 	ok(has(client, "S.baseSeq = seq"), "a rejoin never replays the last cutscene")
-	ok(select(2, client:gsub('make%("UIScale"', "")) >= 3 and has(client, "ViewportSize"), "[L9] UIScale on the panel, strip and title")
+	-- [L9 / §61 QC L1] strict: the puzzle panel and the title are fitted, the strip is placed on the feature slot in its own inset gui.
+	ok(has(client, "T.fit(panel)") and has(client, "T.fit(title)"), "[L9 / §61] Theme.fit on the panel and the title")
+	ok(has(client, "local function placeStrip()") and has(client, "T.place(strip, {x = slot.x, y = slot.y, w = slot.w, h = math.min(64, slot.h)})")
+		and has(client, "local slot = L.featureHud") and has(client, "T.screen(stripGui)") and has(client, "ViewportSize"), "[§61 QC L1/H1] placeStrip places the strip on L.featureHud in the inset gui's space")
 	ok(has(client, "not processed and (io.KeyCode == Enum.KeyCode.Backspace"), "[L10] typing never skips")
 	ok(has(client, "S.pending = cut.id") and has(client, "ST.cutCalm("), "[L6] a named cutscene waits for calm")
 	ok(has(client, "Cut.graceUntil"), "[L5] grace for the return-to-gate move")

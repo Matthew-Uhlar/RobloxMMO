@@ -47,6 +47,9 @@
       "Colosseum": { "$path": "colosseum.server.lua" },
       "Crypts": { "$path": "crypts.server.lua" }
     },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "FieldGuide": { "$path": "ui.client.lua" },

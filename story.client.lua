@@ -42,17 +42,16 @@ local function send(verb, item) actions:Fire(verb, item) end
 local function reduced() return T.reducedMotion and T.reducedMotion(player) or false end
 
 local S = {story = nil, baseSeq = nil, run = nil, puzzleOpen = nil, pending = nil}
--- QC L9: panels scale down on small viewports (phones).
-local scales = {}
-local function scaleFor(size) return math.clamp(math.min(size.X / 900, size.Y / 560), 0.6, 1) end
-local function rescale()
-	local camera = workspace.CurrentCamera
-	local s = scaleFor(camera and camera.ViewportSize or Vector2.new(1280, 720))
-	for _, u in ipairs(scales) do u.Scale = s end
-end
+-- QC L9 / §61: panels fit small viewports through Theme.fit (a "Fit" UIScale
+-- per panel kept at Theme.fitScale for the ViewportSize and the interface size).
+local Input = nil
+pcall(function() Input = game:GetService("UserInputService") end)
+local function touchLayout() return Input ~= nil and Input.TouchEnabled == true and not Input.KeyboardEnabled end
 
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleStory", ResetOnSpawn = false, DisplayOrder = 11,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = true})
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleStory", "cutscene") -- QC L5: cutscenes draw over everything
+gui.IgnoreGuiInset = true -- cutscene letterbox spans the top bar
+-- QC H1: the encounter strip sits in the HUD's coordinate space (inset gui).
+local stripGui = T.gui(player:WaitForChild("PlayerGui"), "IsleStoryHud", "feature")
 
 ------------------------------------------------------------------------------
 -- Cutscenes.
@@ -60,18 +59,19 @@ local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleSto
 local card = make("Frame", gui, {Name = "CutsceneCard", Visible = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24),
 	Size = UDim2.new(0.8, 0, 0, 118), BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.08, BorderSizePixel = 0})
 make("UISizeConstraint", card, {MaxSize = Vector2.new(760, 160)})
-T.corner(card, 12)
-local cardStroke = make("UIStroke", card, {Color = T.color.gold, Thickness = 2})
+T.corner(card, T.radius.panel)
+T.sheen(card, 1, 0.8)
+local cardStroke = make("UIStroke", card, {Color = T.color.gold, Thickness = T.stroke.panel})
 local speaker = T.label(card, {Name = "Speaker", Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -140, 0, 22), Text = "",
-	Font = T.font.heading, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left})
+	Font = T.font.heading, TextSize = T.text.heading + 2, TextXAlignment = Enum.TextXAlignment.Left})
 local line = T.label(card, {Name = "Line", Position = UDim2.fromOffset(16, 36), Size = UDim2.new(1, -32, 1, -46), Text = "", TextWrapped = true,
-	TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top})
-local skip = T.button(card, "Skip ▸", {name = "SkipButton", position = UDim2.new(1, -112, 0, 8), size = UDim2.fromOffset(100, 34)})
+	TextSize = T.text.heading, TextTruncate = Enum.TextTruncate.None, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top})
+local skip = T.button(card, "Skip ▸", {name = "SkipButton", position = UDim2.new(1, -112, 0, 8), size = UDim2.fromOffset(100, 44)})
 local title = T.label(gui, {Name = "CutsceneTitle", Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56),
-	Size = UDim2.fromOffset(600, 34), Text = "", Font = T.font.display, TextSize = 22, TextColor3 = T.color.gold, TextStrokeTransparency = 0.4})
+	Size = UDim2.fromOffset(600, 34), Text = "", Font = T.font.display, TextSize = T.text.hero, TextColor3 = T.color.gold, TextStrokeTransparency = 0.4})
 
 local Cut = {skipRequested = false, gestures = {}}
-table.insert(scales, make("UIScale", title, {}))
+T.fit(title)
 local function anchorPart(name)
 	if type(name) ~= "string" then return nil end
 	local islands = workspace:FindFirstChild("Islands")
@@ -130,7 +130,7 @@ local function showShot(run)
 	speaker.TextColor3 = Color3.fromHex(v.color)
 	cardStroke.Color = Color3.fromHex(v.color)
 	line.Text = s.line
-	line.Font = if v.voice == "narrator" then Enum.Font.BuilderSansMedium elseif v.voice == "grand" then Enum.Font.BuilderSansExtraBold else T.font.body
+	line.Font = if v.voice == "narrator" then T.font.body elseif v.voice == "grand" then T.font.heading else T.font.body
 	clearGestures()
 	if s.gesture and s.speaker then gesture(s.speaker, s.gesture) end
 	local camera = workspace.CurrentCamera
@@ -208,17 +208,15 @@ end)
 ------------------------------------------------------------------------------
 -- Puzzle panel.
 ------------------------------------------------------------------------------
-local panel = make("Frame", gui, {Name = "PuzzlePanel", Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(460, 400), BackgroundColor3 = T.color.panel, BorderSizePixel = 0})
-T.corner(panel, 12)
-make("UIStroke", panel, {Color = T.color.gold, Thickness = 2})
-make("UISizeConstraint", panel, {MinSize = Vector2.new(300, 300)})
-local pTitle = T.label(panel, {Name = "Title", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -70, 0, 24), Text = "", Font = T.font.heading, TextSize = 17, TextColor3 = T.color.gold, TextXAlignment = Enum.TextXAlignment.Left})
-local pHint = T.label(panel, {Name = "Hint", Position = UDim2.fromOffset(14, 34), Size = UDim2.new(1, -28, 0, 36), Text = "", TextWrapped = true, TextSize = 13, TextColor3 = T.color.dim, TextXAlignment = Enum.TextXAlignment.Left})
-local close = T.button(panel, "✕", {name = "Close", position = UDim2.new(1, -46, 0, 6), size = UDim2.fromOffset(38, 34)})
+local panel = T.frame(gui, {name = "PuzzlePanel", visible = false, anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5),
+	size = UDim2.fromOffset(460, 400)})
+panel.Active = true
+local pTitle = T.label(panel, {Name = "Title", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -70, 0, 24), Text = "", Font = T.font.heading, TextSize = T.text.heading + 2, TextColor3 = T.color.gold, TextXAlignment = Enum.TextXAlignment.Left})
+local pHint = T.label(panel, {Name = "Hint", Position = UDim2.fromOffset(14, 34), Size = UDim2.new(1, -28, 0, 36), Text = "", TextWrapped = true, TextSize = T.text.body, TextColor3 = T.color.dim, TextXAlignment = Enum.TextXAlignment.Left})
+local close = T.button(panel, "✕", {name = "Close", tone = "ghost", anchor = Vector2.new(1, 0), position = UDim2.new(1, -8, 0, 6), size = UDim2.fromOffset(44, if touchLayout() then 44 else 34)})
 local body = make("Frame", panel, {Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 74), Size = UDim2.new(1, -28, 1, -88)})
-close.Activated:Connect(function() S.puzzleOpen = nil; panel.Visible = false end)
-table.insert(scales, make("UIScale", panel, {}))
+close.Activated:Connect(function() S.puzzleOpen = nil; T.close(panel) end)
+T.fit(panel)
 local function clear() for _, c in ipairs(body:GetChildren()) do c:Destroy() end end
 local function btn(parent, caption, pos, size, fn, tone)
 	local b = T.button(parent, caption, {position = pos, size = size, tone = tone})
@@ -230,8 +228,8 @@ local DIR_GLYPH = {[0] = "╱", [1] = "╲"}
 local function drawPuzzle()
 	local story = tbl(S.story)
 	local pz = tbl(story.puzzle)
-	if not S.puzzleOpen then panel.Visible = false return end
-	panel.Visible = true
+	if not S.puzzleOpen then T.show(panel, false) return end
+	T.show(panel, true)
 	clear()
 	local def = ST.Puzzles[S.puzzleOpen]
 	pTitle.Text = def and string.upper(def.name) or "PUZZLE"
@@ -263,7 +261,7 @@ local function drawPuzzle()
 			make("UIStroke", ring, {Color = if stop == 0 then T.color.mint else T.color.frame, Thickness = 2})
 			local a = stop / ST.STOPS * 2 * math.pi
 			local star = T.label(ring, {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5 + math.sin(a) * 0.36, 0, 0.5 - math.cos(a) * 0.36, 0), Size = UDim2.fromOffset(22, 22),
-				Text = "✦", TextSize = 20, TextColor3 = if stop == 0 then T.color.mint else T.color.goldSoft})
+				Text = "✦", TextSize = T.text.hero - 2, TextColor3 = if stop == 0 then T.color.mint else T.color.goldSoft})
 			star.TextXAlignment = Enum.TextXAlignment.Center
 			btn(body, "Turn " .. i, UDim2.new(0, (i - 1) * 84, 0, 84), UDim2.fromOffset(76, 40), function() send("storyPuzzle", "stars:turn:" .. i) end)
 		end
@@ -283,8 +281,8 @@ local function drawPuzzle()
 				local mi = mirrorAt[key]
 				local text = if mi then DIR_GLYPH[tonumber(tbl(pz.s)[mi]) or 0] elseif wallAt[key] then "■" elseif x == L.receiver.x and y == L.receiver.y then "◎" else ""
 				local b = make("TextButton", body, {Name = "Cell" .. key, Position = UDim2.fromOffset((x - 1) * cell, (L.size - y) * cell), Size = UDim2.fromOffset(cell - 3, cell - 3),
-					Text = text, Font = T.font.heading, TextSize = 22, AutoButtonColor = mi ~= nil, BorderSizePixel = 0,
-					BackgroundColor3 = if lit[key] then Color3.fromHex("FFD166") else T.color.inset, TextColor3 = if lit[key] then T.color.onGold else T.color.text})
+					Text = text, Font = T.font.heading, TextSize = T.text.hero, AutoButtonColor = mi ~= nil, BorderSizePixel = 0,
+					BackgroundColor3 = if lit[key] then T.color.candle else T.color.inset, TextColor3 = if lit[key] then T.color.onGold else T.color.text})
 				make("UICorner", b, {CornerRadius = UDim.new(0, 4)})
 				if mi then b.Activated:Connect(function() send("storyPuzzle", "mirrors:turn:" .. mi) end) end
 			end
@@ -318,7 +316,7 @@ local function drawBeam()
 		local nextPos = at(c.x, c.y)
 		local seg = Instance.new("Part")
 		seg.Anchored, seg.CanCollide, seg.CanQuery, seg.CanTouch, seg.CastShadow = true, false, false, false, false
-		seg.Material, seg.Color = Enum.Material.Neon, Color3.fromHex("FFD166")
+		seg.Material, seg.Color = Enum.Material.Neon, T.color.candle
 		seg.Size = Vector3.new(0.35, 0.35, (nextPos - prev).Magnitude)
 		seg.CFrame = CFrame.lookAt((prev + nextPos) / 2, nextPos)
 		seg.Name = "StoryBeam"
@@ -340,21 +338,27 @@ end
 ------------------------------------------------------------------------------
 -- Encounter strip.
 ------------------------------------------------------------------------------
-local strip = make("Frame", gui, {Name = "EncounterStrip", Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 96),
-	Size = UDim2.fromOffset(420, 50), BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.1, BorderSizePixel = 0})
-T.corner(strip, 10)
-make("UIStroke", strip, {Color = Color3.fromHex("B48CFF"), Thickness = 1.5})
-local stripText = T.label(strip, {Name = "Text", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -120, 1, 0), Text = "", TextWrapped = true, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left})
-local leave = T.button(strip, "Leave", {name = "LeaveButton", position = UDim2.new(1, -100, 0.5, -17), size = UDim2.fromOffset(90, 34), tone = "danger"})
+-- §61: the feature slot (Theme.hudLayout L.featureHud, the left column under the
+-- minimap) instead of the top centre, which the combat target panel owns.
+local strip = T.frame(stripGui, {name = "EncounterStrip", visible = false, size = UDim2.fromOffset(300, 64), ornate = false, rimThickness = T.stroke.control, transparency = 0.1})
+make("Frame", strip, {Name = "Accent", BackgroundColor3 = T.color.aether, BorderSizePixel = 0, Position = UDim2.fromOffset(4, 8), Size = UDim2.new(0, 3, 1, -16)})
+local stripText = T.label(strip, {Name = "Text", Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -120, 1, 0), Text = "", TextWrapped = true, TextSize = T.text.body,
+	TextTruncate = Enum.TextTruncate.None, TextXAlignment = Enum.TextXAlignment.Left})
+local leave = T.button(strip, "Leave", {name = "LeaveButton", anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -8, 0.5, 0), size = UDim2.fromOffset(90, 44), tone = "danger"})
 leave.Activated:Connect(function() send("storyLeave", nil) end)
-table.insert(scales, make("UIScale", strip, {}))
-rescale()
-if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale) end
+local function placeStrip()
+	local size = T.screen(stripGui) -- QC H1
+	local L = T.hudLayout(size.X, size.Y, {touch = touchLayout()})
+	local slot = L.featureHud
+	T.place(strip, {x = slot.x, y = slot.y, w = slot.w, h = math.min(64, slot.h)})
+end
+pcall(placeStrip)
+if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function() pcall(placeStrip) end) end
 local function drawStrip()
 	local f = tbl(S.story).fight
-	if type(f) ~= "table" then strip.Visible = false return end
+	if type(f) ~= "table" then T.claimSlot("featureHud", "story", false, player); T.show(strip, false) return end
 	local def = ST.Bosses[f.boss]
-	strip.Visible = true
+	T.show(strip, T.claimSlot("featureHud", "story", true, player))
 	local text = (def and def.name or "Encounter") .. (if f.state == "warmup" then "  ·  rises in " .. (f.riseIn or 0) .. "s" else "")
 	if def and def.lanterns then text ..= "\nStrike only from inside the lit lantern's glow." end
 	stripText.Text = text

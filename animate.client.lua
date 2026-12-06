@@ -1713,7 +1713,21 @@ local relay = ReplicatedStorage:WaitForChild("IsleGesture")
 local bestTools, weaponId = {}, nil
 local stationCounter = 0
 
-local function reducedMotion() return player:GetAttribute("ReducedMotion") == true end
+-- QC M3: the shared rule (AetherUiTheme.reducedMotion: Settings › Reduced motion
+-- or the device setting); the legacy "ReducedMotion" attribute still counts.
+local ThemeModule = nil
+local function reducedMotion()
+	if player:GetAttribute("ReducedMotion") == true then return true end
+	if ThemeModule == nil then
+		local ok, theme = pcall(function()
+			local object = game:GetService("ReplicatedStorage"):FindFirstChild("AetherUiTheme")
+			return object and require(object)
+		end)
+		ThemeModule = if ok and type(theme) == "table" then theme else false
+	end
+	if ThemeModule then return ThemeModule.reducedMotion(player) == true end
+	return player:GetAttribute("IsleSettingReducedMotion") == true
+end
 
 -- Held items (§26). The server welds the held model (held.server.lua) and
 -- publishes HeldItem; pendingHeld is our own auto switch still in flight.

@@ -58,6 +58,7 @@ local events = {
 	Event = true, MouseButton2Click = true, AttributeChanged = true, TouchPinch = true, Destroying = true,
 	Triggered = true, PromptButtonHoldEnded = true,
 	TouchLongPress = true, PlayerAdded = true, PlayerRemoving = true,
+	PromptTriggered = true, ChildAdded = true, ChildRemoved = true, DescendantAdded = true, -- §61 runClient (feature scripts)
 }
 local guiClasses = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, ViewportFrame = true, TextBox = true, CanvasGroup = true }
 H.guiClasses = guiClasses
@@ -128,6 +129,12 @@ meta.__index = function(self, key)
 		return roblox.Vector2.zero
 	elseif key == "ViewportSize" then
 		return screen
+	end
+	-- Roblox resolves a child by name after properties (`frame.Header`).
+	if type(key) == "string" and string.match(key, "^%u") then
+		for _, child in ipairs(d.children) do
+			if rawget(child, STATE).props.Name == key then return child end
+		end
 	end
 	return nil
 end
@@ -969,6 +976,96 @@ function H.runTutorial(size, player, shared, options)
 		api = api, run = run, input = services.UserInputService, theme = theme }
 end
 
+
+-- §61: loads any feature LocalScript (crypts, duel, trade, story, runes, raid,
+-- sailing, hearts, features …) into an existing player's PlayerGui with a
+-- generic service set: every service is a mock instance created on first use
+-- (Players / ReplicatedStorage / UserInputService / GuiService /
+-- CollectionService / TextChatService have the members the scripts read at
+-- load). options: touch, delays (records task.delay), globals (extra env
+-- entries, e.g. a script's harness hook), services ({name = value}).
+-- Returns {gui = the script's ScreenGui (by options.gui), env, ok, problem}.
+function H.runClient(path, size, player, shared, options)
+	options = options or {}
+	screen = size
+	local replicated = shared or new("ReplicatedStorage")
+	local cache = {}
+	local function makeService(name)
+		if name == "Players" then
+			local players = new("Players", { LocalPlayer = player })
+			function players.GetPlayerByUserId() return nil end
+			function players.GetPlayerFromCharacter() return nil end
+			return players
+		elseif name == "ReplicatedStorage" then
+			return replicated
+		elseif name == "UserInputService" then
+			local input = new("UserInputService", { TouchEnabled = options.touch == true, KeyboardEnabled = options.touch ~= true, GamepadEnabled = false, MouseEnabled = options.touch ~= true })
+			function input.GetMouseLocation() return roblox.Vector2.zero end
+			return input
+		elseif name == "GuiService" then
+			local gui = new("GuiService")
+			function gui.GetGuiInset() return roblox.Vector2.new(0, 36), roblox.Vector2.zero end
+			return gui
+		elseif name == "CollectionService" then
+			return { GetTagged = function() return {} end, HasTag = function() return false end,
+				GetInstanceAddedSignal = function() return newSignal() end, GetInstanceRemovedSignal = function() return newSignal() end }
+		elseif name == "RunService" then
+			local run = new("RunService")
+			function run.IsStudio() return false end
+			function run.IsClient() return true end
+			function run.IsRunning() return false end -- a harness: Theme.live() stays false, tweens settle
+			return run
+		end
+		return new(name)
+	end
+	local game = new("DataModel")
+	function game.GetService(_, name)
+		if options.services and options.services[name] ~= nil then return options.services[name] end
+		cache[name] = cache[name] or makeService(name)
+		return cache[name]
+	end
+	local camera = new("Camera", { ViewportSize = size })
+	local space = new("Workspace", { CurrentCamera = camera })
+	camera.Parent = space
+	function space.GetServerTimeNow() return 1000 end
+	function space.Raycast() return nil end
+	local base = baseTask(options.delays)
+	local env = {
+		game = game, workspace = space, Enum = roblox.Enum, UDim = roblox.UDim, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2,
+		Vector3 = roblox.Vector3, CFrame = roblox.CFrame, Color3 = roblox.Color3, ColorSequence = roblox.ColorSequence,
+		ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+		NumberRange = roblox.NumberRange, Rect = roblox.Rect, BrickColor = roblox.BrickColor, PhysicalProperties = roblox.PhysicalProperties,
+		TweenInfo = { new = function() return {} end }, Instance = { new = function(class) return new(class) end },
+		RaycastParams = { new = function() return {} end }, OverlapParams = { new = function() return {} end },
+		Font = { new = function(family, weight) return { Family = family, Weight = weight } end, fromName = function(n) return { Family = n } end },
+		typeof = function(value) return if data[value] then "Instance" else typeof(value) end,
+		task = { spawn = base.spawn, delay = base.delay, defer = base.defer, wait = function() return coroutine.yield() end },
+		print = function() end, warn = function() end,
+	}
+	for k, v in pairs(options.globals or {}) do env[k] = v end
+	local theme = H.loadTheme(env)
+	local modules = { AetherUiTheme = theme, AetherData = Data, AetherProgression = Progression, AetherArt = Catalog, AetherHudDepth = H.HudDepth,
+		AetherDuelTitles = luau.load(fs.readFile("shared/DuelTitles.lua"))() }
+	for name, value in pairs(options.modules or {}) do modules[name] = value end
+	env.require = function(target)
+		local name = type(target) == "table" and target.Name or tostring(target)
+		local value = modules[name]
+		assert(value ~= nil, "unexpected require " .. tostring(name))
+		return value
+	end
+	for name in pairs(modules) do
+		if not replicated:FindFirstChild(name) then new("ModuleScript", { Name = name }).Parent = replicated end
+	end
+	for _, name in ipairs({ "IsleActionLocal", "IsleSnapshotLocal", "IsleToastLocal", "IsleChatLocal", "IsleStoryLocal", "IsleQuantityLocal", "IsleXpLocal", "IsleAttackLocal" }) do
+		if not replicated:FindFirstChild(name) then new("BindableEvent", { Name = name }).Parent = replicated end
+	end
+	local chunk = luau.load(fs.readFile(path), { debugName = path, environment = env, injectGlobals = true })
+	local co = coroutine.create(chunk)
+	local ok, problem = coroutine.resume(co)
+	local playerGui = player:FindFirstChild("PlayerGui")
+	return { ok = ok, problem = problem, env = env, theme = theme, camera = camera, workspace = space,
+		gui = options.gui and playerGui and playerGui:FindFirstChild(options.gui) or nil }
+end
 -- Calls recorded by a RemoteEvent's FireServer.
 function H.fired(remote)
 	return data[remote].fired or {}

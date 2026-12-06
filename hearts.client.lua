@@ -84,20 +84,22 @@ end
 ------------------------------------------------------------------------------
 -- HUD chip
 ------------------------------------------------------------------------------
-local gui = make("ScreenGui", player:WaitForChild("PlayerGui"), {Name = "IsleHearts", ResetOnSpawn = false, DisplayOrder = 9,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
+local gui = T.gui(player:WaitForChild("PlayerGui"), "IsleHearts", "hud") -- §61: shared ScreenGui defaults (DisplayOrder 9)
 local chip = make("TextButton", gui, {Name = "HeartChip", Text = "", AutoButtonColor = false, BorderSizePixel = 0, Visible = false,
 	Size = UDim2.fromOffset(44, 44), BackgroundColor3 = T.color.panel, BackgroundTransparency = 0.08})
 make("UICorner", chip, {CornerRadius = UDim.new(0.5, 0)})
-local chipRim = make("UIStroke", chip, {Color = T.color.gold, Thickness = 2})
+local chipRim = make("UIStroke", chip, {Color = T.color.gold, Thickness = T.stroke.panel})
 local sweep = make("Frame", chip, {Name = "Cooldown", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0),
-	BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 2})
+	BackgroundColor3 = T.color.void, BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 2})
 make("UICorner", sweep, {CornerRadius = UDim.new(0.5, 0)})
-local glyph = T.label(chip, {Name = "Glyph", Size = UDim2.fromScale(1, 1), Text = "★", TextSize = 20, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 3})
-local keyTag = T.label(chip, {Name = "Key", Position = UDim2.new(1, -14, 1, -14), Size = UDim2.fromOffset(14, 14), Text = "G", TextSize = 10,
+local glyph = T.label(chip, {Name = "Glyph", Size = UDim2.fromScale(1, 1), Text = "★", TextSize = T.text.hero - 2, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 3})
+local keyTag = T.label(chip, {Name = "Key", Position = UDim2.new(1, -14, 1, -14), Size = UDim2.fromOffset(14, 14), Text = "G", TextSize = T.text.micro,
 	Font = T.font.display, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4})
-local timer = T.label(chip, {Name = "Timer", Size = UDim2.fromScale(1, 1), Text = "", TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4})
-local pop = T.label(gui, {Name = "DustPop", Size = UDim2.fromOffset(140, 18), Text = "", TextSize = 13, Visible = false})
+local timer = T.label(chip, {Name = "Timer", Size = UDim2.fromScale(1, 1), Text = "", Font = T.font.label, TextSize = T.text.label + 2, TextXAlignment = Enum.TextXAlignment.Center,
+	TextStrokeTransparency = 0.3, TextStrokeColor3 = T.color.void, ZIndex = 4})
+local pop = T.label(gui, {Name = "DustPop", Size = UDim2.fromOffset(140, 18), Text = "", Font = T.font.label, TextSize = T.text.label, TextStrokeTransparency = 0.3,
+	TextStrokeColor3 = T.color.void, TextXAlignment = Enum.TextXAlignment.Center, Visible = false})
+T.press(chip) -- §61 hover wash + press scale
 S.chip, S.sweep, S.timer, S.pop, S.glyph, S.keyTag = chip, sweep, timer, pop, glyph, keyTag
 chip.Activated:Connect(function() S.trigger() end)
 
@@ -167,7 +169,9 @@ function S.accept(snap)
 		S.dust[id] = earned
 	end
 	if gained > 0 and gainedTree then
-		pop.Text = "+" .. gained .. " " .. HT.Trees[gainedTree].currency
+		local currency = HT.Trees[gainedTree].currency
+		pop.Text = "+" .. gained .. " " .. currency
+		T.countUp(pop, gained, function(n) return "+" .. n .. " " .. currency end) -- §61 count-up
 		pop.TextColor3 = Color3.fromHex(HT.Trees[gainedTree].accent)
 		pop.Visible = true
 		S.popSeq = (S.popSeq or 0) + 1

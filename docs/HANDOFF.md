@@ -283,3 +283,15 @@ Crypts team. An original endgame barrow minigame on OSRS Barrows concepts (contr
 - **Tests:** `verify-crypts.luau` (rules, combat, the server end to end, host / world / client / wiring); verify-feats and verify-creatures updated.
 - **Needs Studio:** Warden silhouettes at boss scale in the chamber, crypt lighting, the dig gesture, puzzle density (40% seals), HUD placement on phones.
 - **§60 QC fix round (2026-12-02):** all findings fixed (H1 the hidden mound always reopens the tunnel to the chest, M1 one shared equip rule, M2 spent meters / per-copy repair pricing, M3 upgrades on the pristine id, M4 Combat Feats high-water tier (no tier lost to the new thresholds), M5 tunnel idle / run expiry, L1-L8). See contract §60 "QC fix round".
+
+## Update: §61 UI polish (2026-12-02)
+
+UI team (contract §61; not yet QC-reviewed or published). A whole-UI consistency pass on the owner's "menus must look well developed, polished and engaging"; no gameplay or remote changes.
+
+- **One kit:** `shared/UiTheme.lua` gained radius / stroke / spacing / motion / layer / min-text tokens, accents for the feature scripts, and components (`Theme.shell`, `card`, `statRow`, `progress`, `confirm`, `toast`, `emptyState`, `loading`, `fit`, `place`, `attachLore`, `skillIcon`, `rarityPips`) plus motion helpers (`tween`, `press`, `open` / `close` / `show`, `reveal`, `countUp`, `shimmer`), all reduced-motion aware and harness-safe.
+- **Refactored:** crypts, duel, trade, story, runes, sailing, hearts, raid and features clients (tokens, fitted popups, the HUD slots `L.featureHud` / `L.setChip` / `L.duelHud`, 44 px touch controls, a compact phone crypt card, a responsive trade window, item tooltips with the §34 footer, chest count-ups / pips / shimmer). The atlas: Settings › Interface size (`IsleSettingUiScale`, 85–130 %), skill icons, page reveal, the shared motion tokens. `animate.client.lua` now honours Settings › Reduced motion.
+- **Previews:** `lune run tools/render-uipolish.luau build/uipolish` (4 viewports × ~80 shots of layout boxes + `issues.txt`; 0 findings at merge). A curated set is in `docs/screenshots/uipolish/`.
+- **Tests:** `verify-uipolish.luau` (both build lists).
+- **Orientation:** `StarterGui.ScreenOrientation = LandscapeSensor` is now explicit in `default.project.json` (the platform default); portrait is checked for menus and popups only.
+- Needs Studio: see contract §61 "Needs Studio check".
+- **§61 QC fix round (2026-12-06):** all findings fixed (H1 gui-space layout + inset strip gui, M1–M4, L1–L7); see contract §61 "QC fix round". verify-uipolish Part I holds one regression per finding.

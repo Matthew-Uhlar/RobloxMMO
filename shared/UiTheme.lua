@@ -10,6 +10,11 @@
 --              Theme.icon (§52 procedural vector item icon, cached), Theme.tooltip /
 --              Theme.showTooltip (item lore card), Theme.button / Theme.tone,
 --              Theme.tabs / Theme.selectTab, Theme.bar / Theme.setBar
+--   §61 kit    Theme.shell, Theme.card, Theme.statRow, Theme.progress, Theme.confirm,
+--              Theme.toast, Theme.emptyState, Theme.loading, Theme.fit / Theme.place,
+--              Theme.tween / Theme.press / Theme.open / Theme.close / Theme.show,
+--              Theme.countUp, Theme.shimmer, Theme.rarityPips, Theme.attachLore
+--              (see the §61 section near the end of this file)
 --   Pure       Theme.lore(def, ctx) (tooltip lines), Theme.itemActions(def, ctx)
 --              (context menu → server verbs), Theme.hudLayout(w, h, opts) (HUD
 --              lanes, incl. the bottom-centre hotbar gap), Theme.hotbarStyle()
@@ -665,6 +670,19 @@ function Theme.motifIcon(parent, family, hex, px)
 	icon.Parent = parent
 	return icon
 end
+-- §61 skill icons: one §52 motif per skill, drawn in the skill's colour
+-- (skill lists, the skills page, XP toasts).
+Theme.SKILL_ICONS = {Combat = "sword", Mining = "pickaxe", Woodcutting = "hatchet", Fishing = "rod", Farming = "hoe", Smithing = "hammer", Cooking = "meal",
+	Alchemy = "flask", Enchanting = "tome", Taming = "collar", Dungeoneering = "key", Carpentry = "cog", Ranged = "bow", Magic = "staff", Fletching = "arrow",
+	Glyphcraft = "glyph", Agility = "feather", Hunter = "trap", Prayer = "amulet", Thieving = "gloves", Slayer = "dagger", Crafting = "ring", Beaconry = "ember",
+	Runebinding = "rune", Skysailing = "banner"}
+function Theme.skillIcon(parent, skill, px, hex)
+	local icon = Theme.motifIcon(parent, Theme.SKILL_ICONS[skill] or "gem", hex or "F7C548", px or 24)
+	icon.Name = "SkillIcon"
+	icon.AnchorPoint, icon.Position = Vector2.zero, UDim2.new() -- top-left placed (item icons are centre-anchored)
+	icon:SetAttribute("Skill", skill)
+	return icon
+end
 -- Hands every icon under `container` back to the free list (call before a page
 -- is cleared); returns how many were kept for reuse.
 function Theme.releaseIcons(container)
@@ -707,7 +725,7 @@ function Theme.slot(parent, opts)
 		BackgroundColor3 = C.void, BackgroundTransparency = 0.35, BorderSizePixel = 0, Active = false, ZIndex = 4, Visible = false})
 	Theme.corner(sweep, 4)
 	Theme.label(b, {Name = "Count", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -3, 1, -2), Size = UDim2.fromOffset(size - 4, 12),
-		Font = Theme.font.number, TextSize = if size < 44 then 8 else 9, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right,
+		Font = Theme.font.number, TextSize = 9, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Right,
 		TextStrokeTransparency = 0.15, TextStrokeColor3 = C.void, Text = "", ZIndex = 5, TextTruncate = Enum.TextTruncate.None})
 	local tag = Theme.label(b, {Name = "Tag", Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(13, 13), BackgroundTransparency = 0, BackgroundColor3 = C.gold,
 		Font = Theme.font.heading, TextSize = 10, TextColor3 = C.onGold, TextXAlignment = Enum.TextXAlignment.Center, Text = "E", Visible = false, ZIndex = 5})
@@ -735,6 +753,22 @@ function Theme.setSlot(b, data)
 		end
 	end
 	local r = Theme.rarity(def and def.rarity or "Common")
+	-- §61: rarity pips (shape, not hue alone) and the Legendary+ shimmer.
+	Theme.rarityPips(b, if def then def.rarity else "Common", if b.Size.X.Offset < 40 then 2 else 3)
+	-- QC L7: slots of 44 px and up also carry the tier letter (top right), so
+	-- tiers with similar pips (Divine / Special) never rely on hue.
+	if b.Size.X.Offset >= 44 then
+		local letter = b:FindFirstChild("TierLetter")
+		if not letter then
+			letter = Theme.label(b, {Name = "TierLetter", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 2), Size = UDim2.fromOffset(12, 12),
+				Font = Theme.font.number, TextSize = Theme.minText.counter, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.15,
+				TextStrokeColor3 = C.void, TextTruncate = Enum.TextTruncate.None, ZIndex = 5, Text = ""})
+		end
+		local rr = Theme.rarity(if def then def.rarity else "Common")
+		letter.Text = if def and rr.rank >= 2 then rr.letter else ""
+		letter.TextColor3 = Color3.fromHex(rr.text)
+	end
+	Theme.shimmer(b, if def then def.rarity else "Common")
 	local stroke = b:FindFirstChild("Rarity")
 	stroke.Color = if def then r.frameColor else C.line
 	stroke.Transparency = if not def then 0.5 elseif r.rank <= 1 then 0.45 else 0.05
@@ -791,6 +825,7 @@ function Theme.button(parent, caption, opts)
 	Theme.sheen(b, 1, 0.78)
 	Theme.rim(b, 1.5)
 	Theme.tone(b, opts.tone or "secondary")
+	Theme.press(b) -- §61 hover wash + press scale (lazy; reduced-motion aware)
 	return b
 end
 -- A row of tabs (segmented control). Returns {name → button}.
@@ -1134,6 +1169,8 @@ function Theme.hudLayout(w, h, opts)
 	local L = {w = w, h = h, short = short, tiny = tiny, touch = touch, edge = 10}
 	local HB = Theme.HOTBAR
 	local slot = if short then HB.slotCompact else HB.slot
+	-- §61: a narrow (portrait) screen shrinks the slots so the bar never overflows.
+	slot = math.min(slot, math.floor((w - 20 - (HB.count - 1) * HB.gap) / HB.count))
 	local hbw = HB.count * slot + (HB.count - 1) * HB.gap
 	L.hotbar = {x = math.floor((w - hbw) / 2), y = h - HB.bottom - slot, w = hbw, h = slot, slot = slot}
 	L.band = {x = L.hotbar.x, y = L.hotbar.y - HB.reserve, w = hbw, h = HB.reserve}
@@ -1340,7 +1377,7 @@ function Theme.hudLayout(w, h, opts)
 			-- Phones: a slim strip between the minimap block and the sidebar, above the chips.
 			local left = if L.mapBlock then L.mapBlock.x + L.mapBlock.w + 4 else 10
 			local right = if L.sidebar then L.sidebar.x - 4 else w - 10
-			local sw, sh = math.max(0, math.min(316, right - left)), 88
+			local sw, sh = math.max(0, math.min(316, right - left)), 96 -- §61: room for the 44 px button row
 			local x = math.clamp(math.floor((w - sw) / 2), left, math.max(left, right - sw))
 			-- Lifted chips (spell / prayer bars) squeeze it down to the status orbs.
 			local o = L.orbs
@@ -1352,6 +1389,56 @@ function Theme.hudLayout(w, h, opts)
 			L.shipHud = {x = math.floor((w - sw) / 2), y = math.max(8, top - 168), w = sw, h = 168, compact = false}
 		end
 	end
+-- §61 slots for the feature HUDs and popups (shared/UiTheme.lua Theme.place):
+	-- every HUD panel a feature script draws has one rectangle here, so the
+	-- overlap checks (verify-uipolish.luau) see the whole screen at once.
+	do
+		-- Feature panel (crypt HUD, Glyph Rift HUD): the left column under the
+		-- minimap block, above the hotbar band; phones get a compact 200 px card.
+		local floorY = L.band.y - 6
+		local fw = if short then math.min(200, L.leftWidth + 16, L.heartChip.x - 6 - 10) else 300 -- phones: clear of the heart chip
+		local fy = L.leftTop
+		-- A narrow screen whose sidebar reaches over the left column: start under it.
+		if 10 + fw > L.sidebar.x then fy = math.max(fy, L.sidebar.y + L.sidebar.h + 6) end
+		local fh = math.max(0, math.min(if short then 130 else 176, floorY - fy))
+		L.featureHud = {x = 10, y = fy, w = fw, h = fh, compact = short}
+		-- Feature chip (crypt set chip): under the feature panel on tall screens;
+		-- phones put it at the band's left end (the heart chip's row, right of it).
+		if short then
+			local x = L.heartChip.x + L.heartChip.w + 6
+			local w = math.max(0, math.min(200, L.pouchChip.x - 6 - x))
+			L.setChip = {x = x, y = L.heartChip.y, w = w, h = 44}
+		else
+			local ch = if touch then 44 else 30
+			local cy = L.featureHud.y + L.featureHud.h + 6
+			-- Above the chat tab row: a short window trims the feature card to make room.
+			if L.chatTabs.w > 0 and cy + ch > L.chatTabs.y - 6 then
+				cy = L.chatTabs.y - 6 - ch
+				L.featureHud.h = math.max(0, cy - 6 - L.featureHud.y)
+				L.featureHud.dense = true
+			end
+			L.setChip = {x = 10, y = cy, w = math.min(220, fw), h = ch}
+		end
+		-- Duel HUD: centred in the top lane (the combat target panel stands down
+		-- for the duel foe), compact on touch with 44 px controls.
+		local lw = L.lane.right - L.lane.left
+		local dw = math.max(0, math.min(420, lw))
+		local dx = L.lane.left + math.floor((lw - dw) / 2)
+		-- Clear of the mouse action label (top-left of the lane) when the lane allows.
+		local al = L.actionLabel
+		if al.w > 0 and dx < al.x + al.w + 6 then
+			dx = al.x + al.w + 6
+			dw = math.max(0, math.min(dw, L.lane.right - dx))
+		end
+		L.duelHud = {x = dx, y = 8, w = dw, h = if touch then 118 else 104, compact = touch}
+		-- Popups (trade, duel rules, crypt chest, story panels): the safe rect
+		-- inside the screen edges (centred cards and windows fit into it).
+		local m = if short then 8 else 16
+		L.popup = {x = m, y = m, w = w - 2 * m, h = h - 2 * m}
+		-- Toast stack (Theme.toast): above the hotbar band, centred.
+		local tw = math.min(420, w - 2 * 10)
+		L.toastStack = {x = math.floor((w - tw) / 2), y = L.band.y - 6 - 3 * 48, w = tw, h = 3 * 48, row = 48}
+	end
 	return L
 end
 -- Reduced motion: Settings › Reduced motion (IsleSettingReducedMotion) or the
@@ -1362,6 +1449,741 @@ function Theme.reducedMotion(player)
 	local ok, on = pcall(function() return game:GetService("GuiService").ReducedMotionEnabled end)
 	return ok and on == true
 end
+------------------------------------------------------------------------------
+-- §61 Skyforge polish: the one component kit every page, panel, HUD chip and
+-- popup draws from (docs/DEPTH-CONTRACT.md §61).
+--   Tokens     Theme.radius, Theme.stroke, Theme.space (4 px grid), Theme.motion,
+--              Theme.layer (ScreenGui DisplayOrder per role), Theme.minText,
+--              Theme.Rarities[*].pips / .letter / .label / .text (colour-blind-
+--              safe rarity cues), accents aether / sky / foe / ally / chest …
+--   Motion     Theme.tween (reduced-motion aware), Theme.press (hover / press),
+--              Theme.open / Theme.close / Theme.show (pop in, fall away),
+--              Theme.reveal (tab change), Theme.countUp, Theme.shimmer
+--   Components Theme.gui (ScreenGui), Theme.shell (tabbed page shell),
+--              Theme.card, Theme.statRow, Theme.progress / Theme.setProgress,
+--              Theme.confirm (dialog), Theme.toast, Theme.emptyState,
+--              Theme.loading, Theme.rarityPips, Theme.attachLore (item tooltip
+--              with the §34 footer), Theme.fit (viewport + UI scale), Theme.place
+--   Pure       Theme.contrast, Theme.fitScale, Theme.uiScale, Theme.rarityCue,
+--              Theme.textFloor
+-- Every helper degrades gracefully in a headless harness: services are looked
+-- up lazily under pcall, and tweens settle instantly when they cannot run.
+------------------------------------------------------------------------------
+Theme.radius = {chip = 4, control = 5, card = 6, panel = 6, round = 999}
+Theme.stroke = {hair = 1, control = 1.5, panel = 2, accent = 2}
+Theme.space.xxs, Theme.space.xxl = 2, 32
+Theme.SPACING = {2, 4, 8, 12, 16, 24, 32} -- every gap / pad in a §61 component is one of these
+-- Durations in seconds: fast (press, close), base (open, tab), slow (bars),
+-- count (reward count-ups), shimmer (one sweep across a rare item).
+Theme.motion = {fast = 0.12, base = 0.18, slow = 0.28, count = 0.7, shimmer = 1.6, shimmerGap = 2.6, pop = 0.94, press = 0.96}
+-- ScreenGui DisplayOrder by role (higher draws on top).
+-- QC L5: the one draw order (low → high): coach card < atlas < HUDs < feature
+-- HUDs < panels / request cards < dialogs (popups) < modal confirms < toasts <
+-- cutscenes (the cinematic letterbox covers everything).
+Theme.layer = {world = 5, coach = 7, atlas = 8, hud = 9, feature = 10, panel = 11, request = 11, popup = 12, modal = 20, toast = 30, cutscene = 40}
+-- Smallest readable text in px: Builder Sans copy and the Arcade counters.
+Theme.minText = {desktop = 11, touch = 12, counter = 9}
+-- Accents (ex-raw colours in the feature scripts). Text accents are ≥ 4.5:1 on
+-- panel (verify-uipolish); the *Deep / *Well / scrim / ink tones are surfaces.
+Theme.ACCENTS = {aether = "C38BFF", aetherDeep = "231B33", aetherWell = "2E2546", sky = "4AA8E8", foe = "E86056", ally = "6EDC8C",
+	chest = "9B6BC9", uniqueWell = "46285A", candle = "FFD166", scrim = "000000", ink = "10151C"}
+Theme.SURFACE_ACCENTS = {aetherDeep = true, aetherWell = true, uniqueWell = true, scrim = true, ink = true}
+for name, hex in pairs(Theme.ACCENTS) do
+	Theme.hex[name] = hex
+	Theme.color[name] = rgb(hex)
+end
+-- Colour-blind-safe rarity cues: a pip count and a letter in addition to the
+-- hue (slots draw the pips, tooltips and rows the label); `text` is the hue
+-- lifted where needed so rarity-coloured copy stays ≥ 4.5:1 on raised controls.
+do
+	local cues = {Common = {0, "C"}, Uncommon = {1, "U"}, Rare = {2, "R"}, Epic = {3, "E"}, Legendary = {4, "L"}, Mythic = {5, "M"}, Divine = {6, "D"}, Special = {6, "S"}}
+	local lifted = {Rare = "9AA3FF", Epic = "D58BFF", Special = "FF7B7B"}
+	for name, r in pairs(Theme.Rarities) do
+		r.pips, r.letter = cues[name][1], cues[name][2]
+		r.text = lifted[name] or r.hex
+		r.label = string.upper(name)
+	end
+end
+function Theme.rarityCue(name)
+	local r = Theme.rarity(name)
+	return {pips = r.pips, letter = r.letter, label = r.label, hex = r.hex, text = r.text, rank = r.rank}
+end
+
+-- WCAG contrast ratio of two hex colours (pure).
+function Theme.contrast(a, b)
+	local function lum(hex)
+		local out = 0
+		for i, weight in ipairs({0.2126, 0.7152, 0.0722}) do
+			local c = tonumber(string.sub(hex, i * 2 - 1, i * 2), 16) / 255
+			c = if c <= 0.03928 then c / 12.92 else ((c + 0.055) / 1.055) ^ 2.4
+			out += weight * c
+		end
+		return out
+	end
+	local la, lb = lum(a), lum(b)
+	return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
+end
+-- The text floor for a screen (px of Builder Sans copy).
+function Theme.textFloor(touch) return if touch then Theme.minText.touch else Theme.minText.desktop end
+-- A touch layout: a phone-sized viewport, or touch input without a keyboard.
+function Theme.touchViewport(size)
+	size = size or Theme.viewport()
+	if size.Y < 520 or size.X < 600 then return true end
+	local input = Theme.service("UserInputService")
+	local ok, touch = pcall(function() return input ~= nil and input.TouchEnabled == true and input.KeyboardEnabled ~= true end)
+	return ok and touch == true
+end
+-- Raises every text under `root` to the floor for this screen once scaled by
+-- `scale` (Builder Sans copy to Theme.textFloor, Arcade counters to
+-- minText.counter). The authored size is kept as BaseTextSize, so a later pass
+-- on a bigger screen restores it. Called by Theme.fit / Theme.open on touch
+-- screens and by the HUD layouts.
+function Theme.floorText(root, touch, scale)
+	if root == nil then return end
+	scale = scale or 1
+	local floor = Theme.textFloor(touch)
+	local function one(o)
+		if not (o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")) or o.TextScaled then return end
+		local base = o:GetAttribute("BaseTextSize")
+		if base == nil then
+			base = o.TextSize or 14
+			o:SetAttribute("BaseTextSize", base)
+		end
+		local want = if o.Font == Theme.font.number then Theme.minText.counter else floor
+		o.TextSize = math.max(base, math.ceil(want / math.max(0.4, scale) - 0.01))
+	end
+	one(root)
+	for _, o in ipairs(root:GetDescendants()) do one(o) end
+end
+
+------------------------------------------------------------------------------
+-- Services (lazy, pcall-guarded) and the live check.
+------------------------------------------------------------------------------
+local SERVICES = {}
+function Theme.service(name)
+	if SERVICES[name] == nil then
+		local ok, service = pcall(function() return game:GetService(name) end)
+		SERVICES[name] = if ok and service then service else false
+	end
+	return SERVICES[name] or nil
+end
+-- True only in a running client (tweens, loops and count-ups animate there;
+-- headless harnesses settle everything at once).
+function Theme.live()
+	if Theme._live == nil then
+		local run = Theme.service("RunService")
+		local ok, client = pcall(function() return run ~= nil and run:IsClient() and run:IsRunning() end)
+		Theme._live = ok and client == true
+	end
+	return Theme._live
+end
+function Theme.localPlayer()
+	local players = Theme.service("Players")
+	return players and players.LocalPlayer or nil
+end
+function Theme.reduced()
+	local ok, on = pcall(Theme.reducedMotion, Theme.localPlayer())
+	return ok and on == true
+end
+
+------------------------------------------------------------------------------
+-- Motion.
+------------------------------------------------------------------------------
+local EASE = {out = "Quart", back = "Back", sine = "Sine", linear = "Linear"}
+-- Tweens `object` to `goals` over `duration` (Theme.motion.base by default).
+-- Reduced motion, a harness or a missing TweenService set the goals at once.
+-- opts: always (animate even under reduced motion), repeats, reverses, delay.
+-- Returns the tween (nil when applied instantly).
+function Theme.tween(object, goals, duration, ease, opts)
+	opts = opts or {}
+	if object == nil then return nil end
+	local tweens = Theme.service("TweenService")
+	local function settle()
+		for k, v in pairs(goals) do pcall(function() object[k] = v end) end
+		return nil
+	end
+	if not tweens or (Theme.reduced() and not opts.always) or not Theme.live() then return settle() end
+	local ok, tween = pcall(function()
+		local style = Enum.EasingStyle[EASE[ease or "out"] or ease or "Quart"]
+		local info = TweenInfo.new(duration or Theme.motion.base, style, Enum.EasingDirection.Out, opts.repeats or 0, opts.reverses or false, opts.delay or 0)
+		return tweens:Create(object, info, goals)
+	end)
+	if not ok or not tween then return settle() end
+	tween:Play()
+	return tween
+end
+-- Hover / press feedback for any button: a white wash on hover or gamepad
+-- selection (created on first hover) and a 0.96 press scale. Idempotent.
+function Theme.press(b)
+	if b == nil or b:GetAttribute("Pressable") then return b end
+	b:SetAttribute("Pressable", true)
+	pcall(function()
+		local function wash(on)
+			local glow = b:FindFirstChild("Hover")
+			if not glow then
+				if not on then return end
+				local corner = b:FindFirstChildOfClass("UICorner")
+				glow = make("Frame", b, {Name = "Hover", BackgroundColor3 = C.white, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Active = false,
+					BorderSizePixel = 0})
+				make("UICorner", glow, {CornerRadius = corner and corner.CornerRadius or UDim.new(0, Theme.radius.control)})
+			end
+			Theme.tween(glow, {BackgroundTransparency = if on then 0.9 else 1}, Theme.motion.fast)
+		end
+		local function scale()
+			return b:FindFirstChild("Press") or make("UIScale", b, {Name = "Press", Scale = 1})
+		end
+		b.MouseEnter:Connect(function() wash(true) end)
+		b.MouseLeave:Connect(function()
+			wash(false)
+			local s = b:FindFirstChild("Press")
+			if s then s.Scale = 1 end
+		end)
+		local function release()
+			local s = b:FindFirstChild("Press")
+			if s and s.Scale ~= 1 then Theme.tween(s, {Scale = 1}, Theme.motion.fast, "back") end
+		end
+		b.SelectionGained:Connect(function() wash(true) end)
+		b.SelectionLost:Connect(function() wash(false); release() end)
+		b.MouseButton1Down:Connect(function() Theme.tween(scale(), {Scale = Theme.motion.press}, 0.08) end)
+		b.MouseButton1Up:Connect(release)
+		-- QC L6: a touch lifted off the button (no MouseButton1Up) still springs back.
+		b.InputEnded:Connect(function(input)
+			local t = input and input.UserInputType
+			if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then release() end
+		end)
+	end)
+	return b
+end
+-- Pops a panel in: Visible, then its Fit scale from 94 % to its target (Back
+-- out, Theme.motion.base). Reduced motion / harness: shown at its target.
+function Theme.open(frame)
+	if frame == nil then return end
+	local fit = frame:FindFirstChild("Fit")
+	frame:SetAttribute("Closing", false)
+	frame.Visible = true
+	if fit then
+		local target = fit:GetAttribute("Target") or fit.Scale
+		Theme.floorText(frame, Theme.touchViewport(), target) -- §61 text floor at the fitted size
+		if Theme.live() and not Theme.reduced() then fit.Scale = target * Theme.motion.pop end
+		Theme.tween(fit, {Scale = target}, Theme.motion.base, "back")
+	end
+end
+-- Closes a panel: a short shrink, then hidden (live clients); instantly in a
+-- harness or under reduced motion so nothing waits on an animation.
+function Theme.close(frame)
+	if frame == nil or not frame.Visible then return end
+	local fit = frame:FindFirstChild("Fit")
+	if not fit or not Theme.live() or Theme.reduced() then frame.Visible = false return end
+	local target = fit:GetAttribute("Target") or fit.Scale
+	frame:SetAttribute("Closing", true)
+	local tween = Theme.tween(fit, {Scale = target * Theme.motion.pop}, Theme.motion.fast)
+	local function done()
+		if frame:GetAttribute("Closing") == true then
+			frame.Visible = false
+			frame:SetAttribute("Closing", false)
+			fit.Scale = target
+		end
+	end
+	if tween then tween.Completed:Connect(done) else done() end
+end
+-- Shows or hides with the matching transition, only when the state changes
+-- (safe to call on every redraw).
+function Theme.show(frame, on)
+	if frame == nil then return end
+	if on then
+		if not frame.Visible or frame:GetAttribute("Closing") == true then Theme.open(frame) end
+	elseif frame.Visible and frame:GetAttribute("Closing") ~= true then
+		Theme.close(frame)
+	end
+end
+-- Tab / page change: the content rises 8 px into place (its UIPadding top).
+function Theme.reveal(container)
+	if container == nil then return end
+	local pad = container:FindFirstChild("RevealPad") or container:FindFirstChildOfClass("UIPadding")
+	if not pad then return end
+	local rest = pad:GetAttribute("RestTop")
+	if rest == nil then
+		rest = if pad.PaddingTop then pad.PaddingTop.Offset else 0
+		pad:SetAttribute("RestTop", rest)
+	end
+	if Theme.live() and not Theme.reduced() then pad.PaddingTop = UDim.new(0, rest + 8) end
+	Theme.tween(pad, {PaddingTop = UDim.new(0, rest)}, Theme.motion.base)
+end
+-- Counts a label up to `to` (rewards, totals): format(n) -> text. Instant in a
+-- harness or under reduced motion.
+function Theme.countUp(label, to, format, from)
+	format = format or Theme.commas
+	to = tonumber(to) or 0
+	if label == nil then return end
+	if not Theme.live() or Theme.reduced() or to == 0 then label.Text = format(to) return end
+	local ok = pcall(function()
+		local value = Instance.new("NumberValue")
+		value.Value = tonumber(from) or 0
+		value.Changed:Connect(function(v) label.Text = format(math.floor(v + 0.5)) end)
+		local tween = Theme.service("TweenService"):Create(value, TweenInfo.new(Theme.motion.count, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Value = to})
+		tween.Completed:Connect(function() label.Text = format(to); value:Destroy() end)
+		tween:Play()
+	end)
+	if not ok then label.Text = format(to) end
+end
+-- A subtle diagonal light sweep across Legendary-and-above items (rank >= 5):
+-- one overlay frame per object, looping with a pause. Never under reduced
+-- motion or in a harness (returns nil then).
+function Theme.shimmer(object, rarity)
+	if object == nil then return nil end
+	local r = Theme.rarity(rarity)
+	local old = object:FindFirstChild("Shimmer")
+	if r.rank < 5 or not Theme.live() or Theme.reduced() then
+		if old then old:Destroy() end
+		return nil
+	end
+	if old then return old end
+	local sheet = make("Frame", object, {Name = "Shimmer", BackgroundColor3 = C.white, BackgroundTransparency = 0.2, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+		Active = false, ZIndex = (object.ZIndex or 1) + 4})
+	local corner = object:FindFirstChildOfClass("UICorner")
+	make("UICorner", sheet, {CornerRadius = corner and corner.CornerRadius or UDim.new(0, Theme.radius.chip)})
+	local band = make("UIGradient", sheet, {Rotation = 25, Offset = Vector2.new(-1, 0), Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.42, 1), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(0.58, 1), NumberSequenceKeypoint.new(1, 1)})})
+	-- QC L4: no tween per item; one Heartbeat driver sweeps every band in a weak set.
+	Theme.SHIMMERS[sheet] = band
+	Theme.shimmerDriver()
+	return sheet
+end
+-- Weak set of live shimmer sheets → their gradient band.
+Theme.SHIMMERS = setmetatable({}, {__mode = "k"})
+-- The band's offset at time t (pure): a sweep of Theme.motion.shimmer seconds,
+-- then a rest of shimmerGap seconds off the item.
+function Theme.shimmerOffset(t)
+	local period = Theme.motion.shimmer + Theme.motion.shimmerGap
+	local phase = t % period
+	if phase >= Theme.motion.shimmer then return -1 end
+	return -1 + 2 * (phase / Theme.motion.shimmer)
+end
+-- Removes every shimmer (reduced motion turned on).
+function Theme.clearShimmers()
+	for sheet in pairs(Theme.SHIMMERS) do
+		Theme.SHIMMERS[sheet] = nil
+		pcall(function() sheet:Destroy() end)
+	end
+end
+function Theme.stepShimmers(t)
+	local x = Theme.shimmerOffset(t)
+	for sheet, band in pairs(Theme.SHIMMERS) do
+		if sheet.Parent == nil then Theme.SHIMMERS[sheet] = nil else band.Offset = Vector2.new(x, 0) end
+	end
+end
+function Theme.shimmerDriver()
+	if Theme._shimmerWired then return end
+	Theme._shimmerWired = true
+	pcall(function()
+		Theme.service("RunService").Heartbeat:Connect(function()
+			if next(Theme.SHIMMERS) ~= nil then Theme.stepShimmers(os.clock()) end
+		end)
+	end)
+	pcall(function()
+		Theme.localPlayer():GetAttributeChangedSignal("IsleSettingReducedMotion"):Connect(function()
+			if Theme.reduced() then Theme.clearShimmers() end
+		end)
+	end)
+end
+
+------------------------------------------------------------------------------
+-- Viewport fit and the interface size setting (Settings › Interface size).
+------------------------------------------------------------------------------
+Theme.UI_SCALE_ATTR = "IsleSettingUiScale"
+Theme.UI_SCALES = {"85", "100", "115", "130"} -- = the Data.Settings whitelist (asserted)
+-- The player's interface size as a factor (0.85 .. 1.3; default 1).
+function Theme.uiScale(player)
+	player = player or Theme.localPlayer()
+	local ok, raw = pcall(function() return player and player:GetAttribute(Theme.UI_SCALE_ATTR) end)
+	local n = ok and tonumber(raw) or nil
+	if not n then return 1 end
+	return math.clamp(n / 100, 0.85, 1.3)
+end
+-- The UIScale that fits a w × h panel into a vw × vh screen at the player's
+-- interface size, keeping `margin` px clear on every side (pure). Never above
+-- `user`; it shrinks only when the panel would not fit.
+function Theme.fitScale(vw, vh, w, h, user, margin)
+	margin = margin or 8
+	user = user or 1
+	local s = math.min(user, (vw - 2 * margin) / math.max(1, w), (vh - 2 * margin) / math.max(1, h))
+	return math.max(0.4, s)
+end
+-- Registers a panel for fitting: a UIScale "Fit" kept at Theme.fitScale for
+-- the camera viewport and interface size (re-fitted on resize and on a setting
+-- change). opts: {w, h} (default: the panel's offset size), margin. Returns the UIScale.
+local FITTED = setmetatable({}, {__mode = "k"})
+local function viewport()
+	local ok, size = pcall(function() return workspace.CurrentCamera.ViewportSize end)
+	return if ok and typeof(size) == "Vector2" and size.X > 0 then size else Vector2.new(1366, 768)
+end
+Theme.viewport = viewport
+-- QC H1: the size of a ScreenGui's own space (AbsoluteSize: the viewport minus
+-- the top-bar inset unless IgnoreGuiInset), the viewport when not yet laid
+-- out. Every Theme.hudLayout call passes this, so a HUD panel shares the
+-- coordinate space of the lanes it is placed in.
+function Theme.screen(gui)
+	local ok, size = pcall(function() return gui.AbsoluteSize end)
+	if ok and typeof(size) == "Vector2" and size.X > 0 and size.Y > 0 then return size end
+	return viewport()
+end
+-- QC M2: on touch screens the interface never shrinks under 100 % (44 px
+-- targets and the 12 px floor hold); bigger sizes still apply.
+function Theme.effectiveUiScale(touch, player)
+	local s = Theme.uiScale(player)
+	if touch then s = math.max(1, s) end
+	return s
+end
+function Theme.refit()
+	local size = viewport()
+	local touch = Theme.touchViewport(size)
+	local user = Theme.effectiveUiScale(touch)
+	for frame, o in pairs(FITTED) do
+		local fit = frame:FindFirstChild("Fit")
+		if fit then
+			local s = Theme.fitScale(size.X, size.Y, o.w or frame.Size.X.Offset, o.h or frame.Size.Y.Offset, user, o.margin)
+			fit:SetAttribute("Target", s)
+			fit.Scale = s
+			Theme.floorText(frame, touch, s)
+		end
+	end
+end
+function Theme.fit(frame, opts)
+	opts = opts or {}
+	local fit = frame:FindFirstChild("Fit") or make("UIScale", frame, {Name = "Fit", Scale = 1})
+	FITTED[frame] = opts
+	if not Theme._fitWired then
+		Theme._fitWired = true
+		pcall(function()
+			local conn = nil
+			local function watch()
+				if conn then conn:Disconnect() end
+				local camera = workspace.CurrentCamera
+				if camera then conn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(Theme.refit) end
+				Theme.refit()
+			end
+			workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watch)
+			watch()
+		end)
+		pcall(function() Theme.localPlayer():GetAttributeChangedSignal(Theme.UI_SCALE_ATTR):Connect(Theme.refit) end)
+	end
+	local size = viewport()
+	local s = Theme.fitScale(size.X, size.Y, opts.w or frame.Size.X.Offset, opts.h or frame.Size.Y.Offset, Theme.effectiveUiScale(Theme.touchViewport(size)), opts.margin)
+	fit:SetAttribute("Target", s)
+	fit.Scale = s
+	if not frame:GetAttribute("FloorWired") then
+		frame:SetAttribute("FloorWired", true)
+		-- Rows added later (lists, rewards) meet the floor as they arrive.
+		pcall(function()
+			frame.DescendantAdded:Connect(function(o)
+				local f = frame:FindFirstChild("Fit")
+				if f and Theme.touchViewport() then task.defer(Theme.floorText, o, true, f.Scale) end
+			end)
+		end)
+	end
+	return fit
+end
+-- QC L5: one panel per shared HUD slot. Every script that wants a slot
+-- (featureHud: story fight 4 > crypt 3 > raid 2 > rift 1) claims it each
+-- draw; the highest-priority claim holds it and the rest stay hidden. The
+-- holder is published as the LocalPlayer attribute IsleSlot_<slot>.
+Theme.SLOT_PRIORITY = {featureHud = {story = 4, crypt = 3, raid = 2, rift = 1}}
+Theme.CLAIMS = {}
+function Theme.claimSlot(slot, owner, want, player)
+	local claims = Theme.CLAIMS[slot] or {}
+	Theme.CLAIMS[slot] = claims
+	claims[owner] = if want then true else nil
+	local best, rank = nil, -1
+	local order = Theme.SLOT_PRIORITY[slot] or {}
+	for name in pairs(claims) do
+		local r = order[name] or 0
+		if r > rank or (r == rank and best and name < best) then best, rank = name, r end
+	end
+	pcall(function() (player or Theme.localPlayer()):SetAttribute("IsleSlot_" .. slot, best) end)
+	return want and best == owner
+end
+-- The holder of a slot as published (another script's claim), else the local table.
+function Theme.slotHolder(slot, player)
+	local ok, v = pcall(function() return (player or Theme.localPlayer()):GetAttribute("IsleSlot_" .. slot) end)
+	return if ok and v ~= nil then v else nil
+end
+-- QC M4: a popup sized to its content: the body height `content` plus its
+-- chrome, never under `min` and never past the screen (then it scrolls / fits).
+function Theme.contentHeight(content, chrome, min, screenH)
+	local h = math.max(min or 0, content + (chrome or 0))
+	if screenH then h = math.min(h, math.max(min or 0, screenH - 16)) end
+	return math.floor(h)
+end
+-- Places a GuiObject on a Theme.hudLayout rectangle ({x, y, w, h}).
+function Theme.place(object, rect)
+	if object == nil or type(rect) ~= "table" then return end
+	object.AnchorPoint = Vector2.zero
+	object.Position = UDim2.fromOffset(rect.x, rect.y)
+	object.Size = UDim2.fromOffset(rect.w, rect.h)
+end
+
+------------------------------------------------------------------------------
+-- Components.
+------------------------------------------------------------------------------
+-- A ScreenGui with the shared defaults: no reset on spawn, sibling Z, the
+-- role's DisplayOrder (Theme.layer) and the device safe area.
+function Theme.gui(parent, name, role)
+	local gui = make("ScreenGui", parent, {Name = name, ResetOnSpawn = false, DisplayOrder = Theme.layer[role or "feature"] or Theme.layer.feature,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, IgnoreGuiInset = false})
+	pcall(function() gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets end)
+	return gui
+end
+-- A card: an inset well with a hairline stroke (or an accent edge), padding and
+-- an optional title / subtitle / item icon. opts: name, position, size, order,
+-- anchor, accent (Color3), title, titleColor, subtitle, icon (item def),
+-- iconSize, transparency. Returns card, body (the content box under the title).
+function Theme.card(parent, opts)
+	opts = opts or {}
+	local card = make("Frame", parent, {Name = opts.name or "Card", BackgroundColor3 = C.inset, BackgroundTransparency = opts.transparency or 0.15, BorderSizePixel = 0,
+		Position = opts.position or UDim2.new(), Size = opts.size or UDim2.new(1, 0, 0, 64), LayoutOrder = opts.order or 0, AnchorPoint = opts.anchor or Vector2.zero})
+	Theme.corner(card, Theme.radius.card)
+	make("UIStroke", card, {Name = "Edge", Color = opts.accent or C.line, Thickness = if opts.accent then Theme.stroke.accent else Theme.stroke.hair,
+		Transparency = if opts.accent then 0.1 else 0})
+	local pad = Theme.space.m
+	local x = pad
+	if opts.icon then
+		local px = opts.iconSize or 40
+		local ok, icon = pcall(Theme.icon, card, opts.icon, px)
+		if ok and icon then icon.AnchorPoint = Vector2.zero; icon.Position = UDim2.fromOffset(pad, pad) end
+		x = pad + px + Theme.space.s
+	end
+	local top = pad
+	if opts.title then
+		Theme.label(card, {Name = "Title", Text = opts.title, Font = Theme.font.heading, TextSize = Theme.text.heading, TextColor3 = opts.titleColor or C.text,
+			Position = UDim2.fromOffset(x, pad - 2), Size = UDim2.new(1, -x - pad, 0, 20), RichText = true})
+		top = pad + 20
+		if opts.subtitle then
+			Theme.label(card, {Name = "Subtitle", Text = opts.subtitle, TextSize = Theme.text.small, TextColor3 = C.dim, Position = UDim2.fromOffset(x, top),
+				Size = UDim2.new(1, -x - pad, 0, 16), RichText = true})
+			top += 18
+		end
+	end
+	local body = make("Frame", card, {Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(pad, top + Theme.space.xs),
+		Size = UDim2.new(1, -2 * pad, 1, -top - Theme.space.xs - pad)})
+	return card, body
+end
+-- A stat row: dim label on the left, value on the right (Builder Sans Bold).
+-- opts: name, size, height, position, order, zebra, color, textSize. Returns row, valueLabel.
+function Theme.statRow(parent, labelText, valueText, opts)
+	opts = opts or {}
+	local row = make("Frame", parent, {Name = opts.name or "StatRow", BackgroundColor3 = C.white, BackgroundTransparency = if opts.zebra then 0.97 else 1, BorderSizePixel = 0,
+		Size = opts.size or UDim2.new(1, 0, 0, opts.height or 22), Position = opts.position or UDim2.new(), LayoutOrder = opts.order or 0})
+	Theme.corner(row, Theme.radius.chip)
+	Theme.label(row, {Name = "Label", Text = labelText, TextColor3 = C.dim, TextSize = opts.textSize or Theme.text.body, Position = UDim2.fromOffset(Theme.space.s, 0),
+		Size = UDim2.new(0.6, -Theme.space.s, 1, 0), RichText = true})
+	local value = Theme.label(row, {Name = "Value", Text = valueText or "", Font = Theme.font.label, TextColor3 = opts.color or C.text, TextSize = opts.textSize or Theme.text.body,
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -Theme.space.s, 0, 0), Size = UDim2.new(0.4, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true})
+	return row, value
+end
+-- Progress bar: Theme.bar plus an animated setter (the fill eases to its new
+-- width; instant under reduced motion or in a harness).
+function Theme.progress(parent, opts) return Theme.bar(parent, opts) end
+function Theme.setProgress(track, fraction, caption)
+	fraction = math.clamp(tonumber(fraction) or 0, 0, 1)
+	if fraction ~= fraction then fraction = 0 end
+	local fill = track:FindFirstChild("Fill")
+	fill.Visible = fraction > 0
+	Theme.tween(fill, {Size = UDim2.fromScale(fraction, 1)}, Theme.motion.slow)
+	if caption ~= nil then track:FindFirstChild("Caption").Text = caption end
+end
+-- Rarity pips (colour-blind-safe cue): 0–6 small squares along an item's
+-- bottom-left edge, one per rarity step above Common (pooled per holder).
+function Theme.rarityPips(holder, rarity, px)
+	px = px or 3
+	local r = Theme.rarity(rarity)
+	local pips = holder:FindFirstChild("Tier")
+	if not pips then
+		pips = make("Frame", holder, {Name = "Tier", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 3, 1, -3),
+			Size = UDim2.fromOffset(6 * (px + 1), px), Active = false, ZIndex = 5})
+		make("UIListLayout", pips, {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder})
+	end
+	local have = 0
+	for _, child in ipairs(pips:GetChildren()) do if child:IsA("Frame") then have += 1 end end
+	for i = have + 1, r.pips do
+		local pip = make("Frame", pips, {Name = "Pip" .. i, LayoutOrder = i, Size = UDim2.fromOffset(px, px), BorderSizePixel = 0, Active = false, ZIndex = 5})
+		make("UIStroke", pip, {Color = C.void, Thickness = 1, Transparency = 0.2})
+	end
+	for _, child in ipairs(pips:GetChildren()) do
+		if child:IsA("Frame") then
+			child.Visible = child.LayoutOrder <= r.pips
+			child.BackgroundColor3 = r.color
+		end
+	end
+	pips.Visible = r.pips > 0
+	pips:SetAttribute("Rarity", r.label)
+	return pips
+end
+-- One shared item tooltip per ScreenGui (Theme.tooltip + Theme.lore, so the
+-- §34 footer comes along). getDef() -> def, ctx (nil hides). Hover / gamepad
+-- selection, and a long press on touch. Returns the tooltip.
+function Theme.attachLore(button, getDef, gui)
+	gui = gui or button:FindFirstAncestorWhichIsA("ScreenGui")
+	if gui == nil then return nil end
+	local tip = gui:FindFirstChild("Tooltip") or Theme.tooltip(gui)
+	pcall(function()
+		local function show()
+			local def, ctx = getDef()
+			if not def then tip.Visible = false return end
+			local at = button.AbsolutePosition + Vector2.new(button.AbsoluteSize.X, 0)
+			Theme.showTooltip(tip, Theme.lore(def, ctx), at, viewport())
+		end
+		local function hide() tip.Visible = false end
+		-- QC M1: a destroyed / re-parented button never leaves its tooltip up.
+		pcall(function() button.Destroying:Connect(hide) end)
+		pcall(function() button.AncestryChanged:Connect(function(_, parent) if parent == nil then hide() end end) end)
+		button.MouseEnter:Connect(show)
+		button.SelectionGained:Connect(show)
+		button.MouseLeave:Connect(hide)
+		button.SelectionLost:Connect(hide)
+		button.TouchLongPress:Connect(show)
+	end)
+	return tip
+end
+-- An empty state: a medallion glyph, a heading and a hint, centred in its box.
+-- opts: name, glyph, title, hint, size, position, order.
+function Theme.emptyState(parent, opts)
+	opts = opts or {}
+	local box = make("Frame", parent, {Name = opts.name or "Empty", BackgroundTransparency = 1, Size = opts.size or UDim2.new(1, 0, 0, 96), LayoutOrder = opts.order or 0,
+		Position = opts.position or UDim2.new()})
+	local medal = make("Frame", box, {Name = "Medal", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, Theme.space.s), Size = UDim2.fromOffset(32, 32),
+		BackgroundColor3 = C.inset, BorderSizePixel = 0})
+	Theme.corner(medal, 16)
+	make("UIStroke", medal, {Color = C.frame, Thickness = Theme.stroke.control})
+	Theme.label(medal, {Name = "Glyph", Text = opts.glyph or "✦", Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = C.gold,
+		Font = Theme.font.heading, TextSize = Theme.text.heading})
+	Theme.label(box, {Name = "Title", Text = opts.title or "Nothing here yet", Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 0, 20), Font = Theme.font.heading,
+		TextSize = Theme.text.label, TextXAlignment = Enum.TextXAlignment.Center})
+	Theme.label(box, {Name = "Hint", Text = opts.hint or "", Position = UDim2.fromOffset(Theme.space.m, 66), Size = UDim2.new(1, -2 * Theme.space.m, 0, 28), TextColor3 = C.dim,
+		TextSize = Theme.text.small, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Top})
+	return box
+end
+-- A loading state ("Loading…", gently pulsing while live).
+function Theme.loading(parent, text, opts)
+	opts = opts or {}
+	local l = Theme.label(parent, {Name = opts.name or "Loading", Text = (text or "Loading") .. "…", TextColor3 = C.dim, Font = Theme.font.label, TextSize = Theme.text.label,
+		Size = opts.size or UDim2.new(1, 0, 0, 28), Position = opts.position or UDim2.new(), LayoutOrder = opts.order or 0, TextXAlignment = Enum.TextXAlignment.Center})
+	if Theme.live() and not Theme.reduced() then
+		Theme.tween(l, {TextTransparency = 0.45}, 0.6, "sine", {repeats = -1, reverses = true})
+	end
+	return l
+end
+-- A toast in the shared stack (Theme.hudLayout L.toastStack): an accent edge,
+-- an optional heading and a line; rises into place and leaves after `seconds`
+-- (at most three at once). opts: head, tone ("gold" | "mint" | "ember" | "aether"), seconds.
+function Theme.toast(gui, text, opts)
+	opts = opts or {}
+	local size = Theme.screen(gui)
+	local L = Theme.hudLayout(size.X, size.Y, {touch = Theme.touchViewport(size)})
+	local stack = gui:FindFirstChild("ToastStack")
+	if not stack then
+		stack = make("Frame", gui, {Name = "ToastStack", BackgroundTransparency = 1, Active = false})
+		make("UIListLayout", stack, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, Theme.space.xs), VerticalAlignment = Enum.VerticalAlignment.Bottom})
+	end
+	Theme.place(stack, L.toastStack)
+	local items = {}
+	for _, c in ipairs(stack:GetChildren()) do if c:IsA("Frame") then table.insert(items, c) end end
+	table.sort(items, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	while #items >= 3 do table.remove(items, 1):Destroy() end
+	local order = (stack:GetAttribute("Seq") or 0) + 1
+	stack:SetAttribute("Seq", order)
+	local accent = C[opts.tone or "gold"] or C.gold
+	local t = make("Frame", stack, {Name = "Toast", LayoutOrder = order, BackgroundColor3 = C.panel, BackgroundTransparency = 0.06, BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, L.toastStack.row - Theme.space.xs)})
+	Theme.corner(t, Theme.radius.card)
+	Theme.rim(t, Theme.stroke.control)
+	make("Frame", t, {Name = "Accent", BackgroundColor3 = accent, BorderSizePixel = 0, Position = UDim2.fromOffset(4, 6), Size = UDim2.new(0, 3, 1, -12)})
+	Theme.label(t, {Name = "Head", Text = opts.head or "", Font = Theme.font.display, TextSize = Theme.text.display, TextColor3 = accent, Position = UDim2.fromOffset(16, 5),
+		Size = UDim2.new(1, -28, 0, 14), Visible = opts.head ~= nil})
+	Theme.label(t, {Name = "Message", Text = text, Font = Theme.font.label, TextSize = Theme.text.label, Position = UDim2.fromOffset(16, if opts.head then 21 else 0),
+		Size = UDim2.new(1, -28, if opts.head then 0 else 1, if opts.head then 20 else 0), TextWrapped = true})
+	make("UIPadding", t, {Name = "RevealPad", PaddingTop = UDim.new(0, 0)})
+	Theme.reveal(t)
+	pcall(function()
+		task.delay(opts.seconds or 4, function()
+			if t.Parent then t:Destroy() end
+		end)
+	end)
+	return t
+end
+-- A confirm dialog: a scrim (tap to cancel), a framed card with a title, the
+-- question and 44 px Confirm / Cancel buttons. opts: name, title, text, confirm
+-- (caption), cancel (caption), danger (ember Confirm), onConfirm, onCancel.
+-- Returns {frame, card, text, yes, no, show(question?), hide()}.
+function Theme.confirm(gui, opts)
+	opts = opts or {}
+	local scrim = make("TextButton", gui, {Name = opts.name or "Confirm", Text = "", AutoButtonColor = false, BackgroundColor3 = C.scrim, BackgroundTransparency = 0.45,
+		BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 40, Selectable = false})
+	local card, body = Theme.frame(scrim, {name = "Dialog", title = opts.title or "ARE YOU SURE?", size = UDim2.fromOffset(360, 176), anchor = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5), zIndex = 41})
+	card.Active = true
+	Theme.fit(card, {w = 360, h = 176})
+	local text = Theme.label(body, {Name = "Text", Text = opts.text or "", Position = UDim2.fromOffset(Theme.space.l, Theme.space.s), Size = UDim2.new(1, -2 * Theme.space.l, 0, 56),
+		TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.None})
+	local yes = Theme.button(body, opts.confirm or "Confirm", {name = "ConfirmYes", tone = if opts.danger then "danger" else "primary", anchor = Vector2.new(1, 1),
+		position = UDim2.new(0.5, -Theme.space.xs, 1, -Theme.space.l), size = UDim2.fromOffset(150, 44)})
+	local no = Theme.button(body, opts.cancel or "Cancel", {name = "ConfirmNo", tone = "ghost", anchor = Vector2.new(0, 1),
+		position = UDim2.new(0.5, Theme.space.xs, 1, -Theme.space.l), size = UDim2.fromOffset(150, 44)})
+	local dialog = {frame = scrim, card = card, text = text, yes = yes, no = no}
+	function dialog.hide() scrim.Visible = false end
+	function dialog.show(question)
+		if question then text.Text = question end
+		scrim.Visible = true
+		Theme.open(card)
+	end
+	yes.Activated:Connect(function() dialog.hide(); if opts.onConfirm then opts.onConfirm() end end)
+	no.Activated:Connect(function() dialog.hide(); if opts.onCancel then opts.onCancel() end end)
+	scrim.Activated:Connect(function() dialog.hide(); if opts.onCancel then opts.onCancel() end end)
+	return dialog
+end
+-- A tabbed page shell: a framed window (title band, close button, a tab row)
+-- around a scrolling content list. opts: name, title, tabs ({names}), selected,
+-- onTab(name), onClose, size (UDim2 offsets), position, anchor, touch.
+-- Returns {frame, body, tabs, content, close, setTab(name), open(), closeNow()}.
+function Theme.shell(parent, opts)
+	opts = opts or {}
+	local size = opts.size or UDim2.fromOffset(460, 380)
+	local header = if opts.touch then 50 else 34
+	local frame, body = Theme.frame(parent, {name = opts.name or "Shell", title = opts.title, size = size, anchor = opts.anchor or Vector2.new(0.5, 0.5),
+		position = opts.position or UDim2.fromScale(0.5, 0.5), visible = false, header = header})
+	frame.Active = true
+	Theme.fit(frame, {w = size.X.Offset, h = size.Y.Offset})
+	local close = Theme.button(frame, "✕", {name = "CloseShell", tone = "ghost", anchor = Vector2.new(1, 0), position = UDim2.new(1, -4, 0, 3),
+		size = UDim2.fromOffset(if opts.touch then 44 else 30, header - 6), textSize = Theme.text.label})
+	local shell = {frame = frame, body = body, close = close}
+	local top = 0
+	if opts.tabs and #opts.tabs > 0 then
+		local th = if opts.touch then Theme.space.touch + 6 else 32 -- the row's 3 px inset keeps each tab ≥ 44 px
+		shell.tabs = Theme.tabs(body, opts.tabs, opts.selected or opts.tabs[1], function(name) shell.setTab(name) end,
+			{position = UDim2.fromOffset(Theme.space.m, Theme.space.s), size = UDim2.new(1, -2 * Theme.space.m, 0, th)})
+		top = Theme.space.s + th
+	end
+	local content = make("ScrollingFrame", body, {Name = "Content", BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(Theme.space.m, top + Theme.space.s),
+		Size = UDim2.new(1, -2 * Theme.space.m, 1, -top - 2 * Theme.space.s), ScrollBarThickness = 4, ScrollBarImageColor3 = C.frame, CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y})
+	make("UIListLayout", content, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, Theme.space.s)})
+	make("UIPadding", content, {Name = "RevealPad", PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, Theme.space.s)})
+	shell.content = content
+	shell.selected = opts.selected or (opts.tabs and opts.tabs[1])
+	function shell.setTab(name)
+		shell.selected = name
+		if shell.tabs then Theme.selectTab(shell.tabs, name) end
+		Theme.reveal(content)
+		if opts.onTab then opts.onTab(name) end
+	end
+	function shell.open() Theme.open(frame) end
+	function shell.closeNow() Theme.close(frame) end
+	close.Activated:Connect(function()
+		Theme.close(frame)
+		if opts.onClose then opts.onClose() end
+	end)
+	return shell
+end
+
 -- The hotbar team's STYLE table (hotbar.client.lua) in this theme's colours.
 function Theme.hotbarStyle()
 	local HB = Theme.HOTBAR

@@ -278,6 +278,7 @@ local function shown(object: any): boolean
 	return o == playerGui
 end
 local function guiNamed(name: string): any return playerGui:FindFirstChild(name) end
+local function L_short(): boolean return layout().short == true end
 local function covered(): boolean
 	local atlas = guiNamed("AetherAtlas")
 	if atlas and shown(atlas:FindFirstChild("Atlas")) then return true end
@@ -286,6 +287,11 @@ local function covered(): boolean
 	local hud = guiNamed("IsleHud")
 	if hud and (shown(hud:FindFirstChild("ChartShade")) or shown(hud:FindFirstChild("SatchelShade"))) then return true end
 	if player:GetAttribute("IslandBuilding") then return true end
+	-- QC L5 (§61): a live duel owns the top lane (L.duelHud), which the phone
+	-- coach modal would cover; a held feature slot (crypt / story / raid HUD)
+	-- owns the left column the phone coach chip uses.
+	if player:GetAttribute("DuelLive") == true then return true end
+	if player:GetAttribute("IsleSlot_featureHud") ~= nil and L_short() then return true end
 	return false
 end
 local function trackersShown(): boolean
@@ -681,7 +687,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 end)
-for _, attr in ipairs({"IsleSatchelOpen", "IslandBuilding", "IsleSettingReducedMotion"}) do
+for _, attr in ipairs({"IsleSatchelOpen", "IslandBuilding", "IsleSettingReducedMotion", "DuelLive", "IsleSlot_featureHud"}) do
 	player:GetAttributeChangedSignal(attr):Connect(function() render(); placePointer() end)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() render(); placePointer() end)
