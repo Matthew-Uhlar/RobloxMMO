@@ -51,6 +51,24 @@ end
 local Theme = require(ReplicatedStorage:WaitForChild("AetherUiTheme"))
 -- Hitsplat styles and overhead bar colours (§34, shared/HudDepth.lua).
 local HD = require(ReplicatedStorage:WaitForChild("AetherHudDepth"))
+-- §62 Combat VFX (combatvfx.client.lua): when that layer runs (player
+-- attribute IsleCombatVfx) it draws projectiles, impacts, telegraph decals,
+-- swing trails and bursts, so the legacy parts below stand down. Its rules
+-- module adds damage-type accents (element edge / pip, poison) to hitsplats.
+local CVX
+do
+	local module = ReplicatedStorage:FindFirstChild("AetherCombatVfx")
+	if module then
+		local ok, value = pcall(require, module)
+		if ok and type(value) == "table" then CVX = value end
+	end
+end
+local function vfxLive() return player:GetAttribute("IsleCombatVfx") == true end
+-- Cues for the VFX layer: the click of a cast / swing (cosmetic only).
+local function vfxCue(kind, a, b)
+	local cue = ReplicatedStorage:FindFirstChild("IsleCombatCueLocal")
+	if cue and cue:IsA("BindableEvent") then cue:Fire(kind, a, b) end
+end
 local deep, ivory, gold, mint = Theme.color.inset, Theme.color.text, Theme.color.gold, Theme.color.mint
 local brass, brassDark, track, ember, raised = Theme.color.frame, Theme.color.frameLo, Theme.color.void, Theme.color.ember, Theme.color.raised
 local heavy, display = Enum.Font.BuilderSansExtraBold, Theme.font.display
@@ -668,7 +686,7 @@ local function slash(style, spell)
 	style = style or "melee"
 	local root = rootOf()
 	if not root then return end
-	if style == "melee" and not spell then
+	if style == "melee" and not spell and not vfxLive() then
 		local part = make("Part", nil, {
 			Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
 			Material = Enum.Material.Neon, Color = ivory, Size = Vector3.new(5.5, 0.18, 0.5), Transparency = 0.15,
@@ -750,6 +768,7 @@ local function castSpell(id, model)
 	end
 	S.lastCast = {id = id, at = now}
 	combat:FireServer("cast", model, id)
+	vfxCue("cast", id, S.loadout.weapon)
 	slash("magic", spell)
 	return true
 end
@@ -776,6 +795,7 @@ local function tryAttack(model)
 	S.swingLength = cooldown()
 	S.nextSwing = now + S.swingLength
 	combat:FireServer(if style == "ranged" then "ranged" else "attack", model)
+	vfxCue("swing", style, S.loadout.weapon)
 	slash(style)
 	return true
 end
@@ -974,9 +994,13 @@ function SP.new()
 	local value = make("TextLabel", board, {Name = "Value", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4),
 		Size = UDim2.new(1, 0, 0, 24), Font = display, TextSize = 16, TextColor3 = white, TextStrokeTransparency = 0, TextStrokeColor3 = deep, Text = "", ZIndex = 3,
 		RichText = true})
+	-- §62: a magic hit's school pip (beside the badge; colour = the element).
+	local pip = make("Frame", board, {Name = "Pip", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17, 0.4, -12), Size = UDim2.fromOffset(9, 9),
+		Rotation = 45, BorderSizePixel = 0, ZIndex = 4, Visible = false})
+	make("UIStroke", pip, {Color = deep, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
 	local tag = make("TextLabel", board, {Name = "Tag", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.68),
 		Size = UDim2.new(1, 0, 0, 14), Font = heavy, TextSize = 12, TextColor3 = gold, TextStrokeTransparency = 0.1, TextStrokeColor3 = deep, Text = "", ZIndex = 3})
-	return {anchor = anchor, board = board, burst = burst, badge = badge, edge = edge, value = value, tag = tag, token = 0, tweens = {}}
+	return {anchor = anchor, board = board, burst = burst, badge = badge, edge = edge, value = value, tag = tag, pip = pip, token = 0, tweens = {}}
 end
 -- Stops a pooled object's running tweens (a reused splat or bar must not keep
 -- fading from its previous life).
@@ -1044,6 +1068,8 @@ function SP.show(position, style, model)
 	s.tag.Text = style.tag or ""
 	s.tag.TextColor3 = if style.tagColor then rgb(style.tagColor) else gold
 	s.tag.Visible = style.tag ~= nil
+	s.pip.Visible = style.pip ~= nil and not text
+	if style.pip then s.pip.BackgroundColor3 = rgb(style.pip) end
 	for _, o in ipairs({s.value, s.tag}) do o.TextTransparency, o.TextStrokeTransparency = 0, 0.05 end
 	s.badge.BackgroundTransparency, s.burst.BackgroundTransparency, s.edge.Transparency = 0.04, 0.15, 0
 	s.board.Enabled = true
@@ -1388,19 +1414,26 @@ fx.OnClientEvent:Connect(function(kind, payload)
 		-- triangle tags WEAK! (gold) and resist (grey); a creature you hit (or your
 		-- current target) gets an overhead bar; other players' hits do not.
 		local model = if typeof(payload.model) == "Instance" then payload.model else nil
-		SP.show(payload.position, HD.splatStyle(payload, Theme), model)
+		local style = HD.splatStyle(payload, Theme)
+		if CVX and CVX.accentStyle then CVX.accentStyle(style, payload, Data) end -- §62 damage-type accents
+		SP.show(payload.position, style, model)
 		if model then
 			if payload.attacker == player.UserId or model == target then OB.touch(model) end
 			if not payload.miss then flash(model) end
 		end
 	elseif kind == "projectile" then
-		projectile(payload)
+		if not vfxLive() then projectile(payload) end
 	elseif kind == "snare" then
-		snare(payload)
+		if not vfxLive() then snare(payload) end
 	elseif kind == "heal" then
-		healBurst()
+		if vfxLive() then
+			local root = rootOf()
+			if root then floatText(root.Position + Vector3.new(0, 3, 0), "✚ Mend", rgb("8EE07F"), 18) end
+		else
+			healBurst()
+		end
 	elseif kind == "teleport" then
-		teleportFlash()
+		if not vfxLive() then teleportFlash() end
 	elseif kind == "denied" then
 		-- Nothing was fired: give the swing (and a just-sent spell's cooldown) back.
 		local last = S.lastCast
@@ -1414,7 +1447,7 @@ fx.OnClientEvent:Connect(function(kind, payload)
 		local root = rootOf()
 		if root then SP.show(root.Position + Vector3.new(0, 2.5, 0), HD.splatStyle({hurt = true, amount = payload.amount}, Theme), player) end
 	elseif kind == "death" and typeof(payload.position) == "Vector3" then
-		burst(payload.position, payload.color, if payload.boss then 2.2 else 1)
+		if not vfxLive() then burst(payload.position, payload.color, if payload.boss then 2.2 else 1) end
 	elseif kind == "bossSpawn" and payload.owner == player.UserId then
 		showBanner(tostring(payload.name) .. " has emerged!", rgb("FF7B6E"))
 	elseif kind == "bossFail" then
@@ -1600,11 +1633,39 @@ function WBH.hide()
 	WBH.publish()
 end
 -- Warning discs: a translucent cylinder that fills over the windup; "safe"
--- marks the shelter (green) inside a red arena ring.
+-- marks the shelter (§62 safe blue) inside a red arena ring.
 -- §53 Story: cross / beam / half telegraphs are flat bands (and a half-plane)
 -- along the server's direction (ux, uz); they fill over the windup like discs.
+-- §62 QC H2 / H3: while the VFX layer runs it draws the decal and claims the
+-- warning; any warning it did not claim (a full pool, an error) is drawn
+-- here a moment later, so a warning never vanishes.
 WBH.BANDS = {cross = "! Stand between the arms!", beam = "! Step out of the beam!", half = "! Cross the line!"}
-function WBH.bands(payload)
+WBH.SAFE_FILL = if CVX and CVX.TONES and CVX.TONES.safe then CVX.TONES.safe.fill else "3FA9F5" -- QC L3
+WBH.legacyDrawn = 0
+function WBH.legacy(payload, draw)
+	if not vfxLive() or not (CVX and CVX.claimed and CVX.telegraphKey) then
+		draw(payload)
+		return
+	end
+	local key = CVX.telegraphKey(payload)
+	task.delay(CVX.CLAIM_WAIT or 0.05, function()
+		if not CVX.claimed(key, os.clock()) or not vfxLive() then draw(payload) end
+	end)
+end
+function WBH.part(cframe, size, color, windup, shape)
+	local part = fxPart({Shape = shape or Enum.PartType.Block, Material = Enum.Material.Neon, Color = color, Transparency = 0.55, Size = size, CFrame = cframe})
+	part.Name = "BossTelegraph"
+	part.Parent = Workspace.CurrentCamera
+	TweenService:Create(part, TweenInfo.new(windup, Enum.EasingStyle.Linear), {Transparency = 0.25}):Play()
+	table.insert(WBH.discs, part)
+	WBH.legacyDrawn += 1
+	task.delay(windup + 0.15, function()
+		local i = table.find(WBH.discs, part)
+		if i then table.remove(WBH.discs, i) end
+		part:Destroy()
+	end)
+end
+function WBH.drawBands(payload)
 	local center = payload.center
 	local ux, uz = tonumber(payload.ux), tonumber(payload.uz)
 	if typeof(center) ~= "Vector3" or not ux or not uz then return end
@@ -1621,38 +1682,26 @@ function WBH.bands(payload)
 	elseif payload.kind == "half" then
 		bands = {{base * CFrame.new(0, 0, -20), Vector3.new(80, 0.2, 40)}}
 	end
-	for _, b in ipairs(bands) do
-		local band = fxPart({Shape = Enum.PartType.Block, Material = Enum.Material.Neon, Color = rgb("FF4F3A"), Transparency = 0.55, Size = b[2], CFrame = b[1]})
-		band.Name = "BossTelegraph"
-		band.Parent = Workspace.CurrentCamera
-		TweenService:Create(band, TweenInfo.new(windup, Enum.EasingStyle.Linear), {Transparency = 0.25}):Play()
-		table.insert(WBH.discs, band)
-		task.delay(windup + 0.15, function()
-			local i = table.find(WBH.discs, band)
-			if i then table.remove(WBH.discs, i) end
-			band:Destroy()
-		end)
-	end
-	if payload.name then toast(tostring(payload.name) .. (WBH.BANDS[payload.kind] or "!")) end
+	for _, b in ipairs(bands) do WBH.part(b[1], b[2], rgb("FF4F3A"), windup) end
 end
-function WBH.disc(payload)
-	if WBH.BANDS[payload.kind] then return WBH.bands(payload) end
+function WBH.drawDisc(payload)
 	local center = payload.center
 	if typeof(center) ~= "Vector3" then return end
 	local radius = math.clamp(tonumber(payload.radius) or 8, 2, 60)
 	local windup = math.clamp(tonumber(payload.windup) or 2, 0.3, 6)
 	local safe = payload.kind == "safe"
-	local disc = fxPart({Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = if safe then rgb("6BE38B") else rgb("FF4F3A"),
-		Transparency = 0.55, Size = Vector3.new(0.2, radius * 2, radius * 2), CFrame = CFrame.new(center + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.pi / 2)})
-	disc.Name = "BossTelegraph"
-	disc.Parent = Workspace.CurrentCamera
-	TweenService:Create(disc, TweenInfo.new(windup, Enum.EasingStyle.Linear), {Transparency = 0.25}):Play()
-	table.insert(WBH.discs, disc)
-	task.delay(windup + 0.15, function()
-		local i = table.find(WBH.discs, disc)
-		if i then table.remove(WBH.discs, i) end
-		disc:Destroy()
-	end)
+	WBH.part(CFrame.new(center + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(0.2, radius * 2, radius * 2),
+		if safe then rgb(WBH.SAFE_FILL) else rgb("FF4F3A"), windup, Enum.PartType.Cylinder)
+end
+function WBH.bands(payload)
+	WBH.legacy(payload, WBH.drawBands)
+	if payload.name then toast(tostring(payload.name) .. (WBH.BANDS[payload.kind] or "!")) end
+end
+function WBH.disc(payload)
+	if WBH.BANDS[payload.kind] then return WBH.bands(payload) end
+	if typeof(payload.center) ~= "Vector3" then return end
+	local safe = payload.kind == "safe"
+	WBH.legacy(payload, WBH.drawDisc)
 	if payload.name then toast(tostring(payload.name) .. (if safe then "! Get close to the boss!" elseif payload.kind == "ring" then "! Get clear of the boss!" else "! Leave the red circle!")) end
 end
 function WBH.lootCard(p)
@@ -1702,7 +1751,7 @@ fx.OnClientEvent:Connect(function(kind, payload)
 	elseif kind == "telegraph" then
 		WBH.disc(payload)
 	elseif kind == "bossStrike" and typeof(payload.center) == "Vector3" then
-		burst(payload.center, if payload.kind == "safe" then "B48CFF" else "FF7B6E", 2)
+		if not vfxLive() then burst(payload.center, if payload.kind == "safe" then "B48CFF" else "FF7B6E", 2) end
 	elseif kind == "worldBossAnnounce" then
 		WBH.announce(payload)
 		-- Only the boss this HUD shows (the server sends the nearest one) clears it.
@@ -2287,6 +2336,7 @@ do
 	api.Name = "IsleCombatApi"
 	api.OnInvoke = function(method)
 		if method == "state" then return S end
+		if method == "worldBoss" then return WBH end -- §62 QC: the legacy warning fallback
 		return nil
 	end
 	api.Parent = player

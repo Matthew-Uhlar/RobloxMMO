@@ -295,3 +295,40 @@ UI team (contract §61; not yet QC-reviewed or published). A whole-UI consistenc
 - **Orientation:** `StarterGui.ScreenOrientation = LandscapeSensor` is now explicit in `default.project.json` (the platform default); portrait is checked for menus and popups only.
 - Needs Studio: see contract §61 "Needs Studio check".
 - **§61 QC fix round (2026-12-06):** all findings fixed (H1 gui-space layout + inset strip gui, M1–M4, L1–L7); see contract §61 "QC fix round". verify-uipolish Part I holds one regression per finding.
+
+## Update: §62 Combat VFX (2026-12-06)
+
+VFX team (contract §62). Not yet QC-reviewed or published.
+
+**How it fits in:**
+- The layer is client-only: `shared/CombatVfx.lua` holds the rules and `combatvfx.client.lua` is the pooled renderer.
+- `combat.client.lua` hands its legacy effects over while the layer runs (the `IsleCombatVfx` attribute) and sends cast and swing cues.
+
+**What it draws:**
+- **Spells:** 12 spell schools, each with:
+  - a cast: hand glow and glyph circle, timed to the §47 gesture;
+  - a bolt;
+  - an impact: a ring plus a ground decal that fades (scorch, frost, crack, vine or sigil).
+  
+  The runes paying for a cast burst out at its release.
+- **Weapons:** swing trails per weapon class, with rarity and crit variants. Hit sparks depend on the creature's material.
+- **Telegraphs:**
+  - an animated decal for every telegraph shape, lattice tiles included, filling to the server window;
+  - danger, safe and lethal tones, each with a colour-blind-safe pattern. Safe is now blue;
+  - strike flashes honour Flashing effects.
+- **Boss signatures:** a short effect for each of the 22 bosses (Wardens, lair, raid, world and story bosses).
+- **Feedback:**
+  - hit-stop matches §47;
+  - screen shake, none under reduced motion;
+  - damage-number accents for element and poison;
+  - death motes timed to the §48 dissolve.
+
+**Budgets:** per graphics tier. Phone Lite allows 18 effects, 8 bolts, 4 decals, 3 trails, 1 light and 12 warnings. Other players' effects draw at low or minimal fidelity.
+
+**Tests:** `verify-combatvfx.luau`, 2,435 checks, in both build lists.
+
+**§62 QC fix round (2026-12-06):** all findings are fixed (H1–H3, M1–M7, L1–L5). Warnings never vanish: an unclaimed warning falls back to the legacy part, and an error turns the layer off. Lethal is now violet with a white rim, and charged tiles are in the danger hue. See contract §62 "QC fix round".
+
+**Previews:** `docs/screenshots/combatvfx-telegraphs.png` and `combatvfx-palettes.png`.
+
+**Needs Studio:** see the §62 checklist.

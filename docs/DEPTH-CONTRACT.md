@@ -1544,3 +1544,225 @@ Lead decision: the game stays landscape-locked; no portrait HUD pass.
 - **M3** `UI.slide` defers to `Theme.reveal` (one page motion); the notice rises through `Theme.tween`; `animate.client.lua` asks `AetherUiTheme.reducedMotion`; turning Reduced motion on clears every shimmer.
 - **M4** `Theme.contentHeight`: the crypt chest is sized to its loot (≤ 3 rows, then it scrolls; min 240) and the trade log to its entries (180–420).
 - **L1** strict verify-story needles (`T.fit(panel)`, `T.fit(title)`, `placeStrip` → `T.place(strip, …)` on `L.featureHud` in `T.screen(stripGui)`). **L2** the Popup-Kit shot asserts its client loaded; a live-motion scene (pop, shimmer). **L3** the leave dialog closes when the run ends. **L4** one Heartbeat driver (`Theme.SHIMMERS` weak set, `shimmerOffset`) instead of a tween per shimmer; the atlas re-renders only on a logical resize (not every frame of its open tween). **L5** one draw order `Theme.layer` (coach < atlas < HUDs < feature < requests < dialogs < modal < toasts < cutscenes); `Theme.claimSlot` gives `L.featureHud` to one panel (story 4 > crypt 3 > raid 2 > rift 1, published as `IsleSlot_featureHud`); the coach card steps aside during a duel and, on phones, while the feature slot is held. **L6** the press scale resets on touch `InputEnded` and `SelectionLost`. **L7** slots ≥ 44 px draw the tier letter (Divine D vs Special S).
+
+## 62. Combat VFX (spells, weapons, telegraphs, feedback)
+
+VFX team. **Client-only:** no server combat, damage, cadence, verb or remote changed.
+
+- **Code:**
+  - Rules: `shared/CombatVfx.lua` (ReplicatedStorage **AetherCombatVfx**, pure).
+  - Renderer: `combatvfx.client.lua` (StarterPlayerScripts **IsleCombatVfx**).
+- **Hand-off in `combat.client.lua`.** When the layer runs, it sets the player attribute `IsleCombatVfx`, and the legacy parts stand down:
+  - bolt / arrow, snare vines, heal motes and the teleport flash;
+  - the death burst and the melee arc slab;
+  - the cylinder discs and Story bands, and the bossStrike burst.
+  
+  The warning toasts and the Mend text stay.
+- **Cues and accents.** On the click, `combat.client` fires `IsleCombatCueLocal` with ("cast", spellId, weaponId) or ("swing", style, weaponId). It requires AetherCombatVfx optionally (pcall) for the hitsplat accents.
+- **Tests:** `verify-combatvfx.luau`, 2,435 checks after the QC round, in both build lists.
+- **Previews:** `python3 tools/render-combatvfx.py docs/screenshots` reads `tools/dump-combatvfx.luau` and writes `combatvfx-telegraphs.png` and `combatvfx-palettes.png`.
+
+### Spells
+
+There are twelve schools in `CV.ELEMENTS`:
+- the four elements: Gale, Tide, Stone and Ember;
+- Vita (Mend) and Bind (Rootbind);
+- Spark, Void and Torrent: the catalyst runes, which are also the Dart / Lance / Cascade tier accents;
+- Astral and Crown (Hubward);
+- Arcane, a fallback that no spell or rune uses (asserted).
+
+Each school has its own cast, bolt and impact:
+- **Cast.** A hand glow ramps up to the release on the casting hand. A glyph circle on the ground under the caster shows the school's points, spokes and rings, the tier's catalyst ring and centre, and its own spin. The circle does not spin under reduced motion. Every school's cast is distinct (asserted).
+- **Bolt.** Six shapes: wisp, droplet, shard, fireball, seed and mote. Each bolt has a core flicker (Hz), a wobble, a trail lifetime, sparks and a light.
+- **Impact.** A burst, an expanding ring and a ground decal on the floor below, which fades. The decals:
+  - Ember: scorch.
+  - Tide: frost.
+  - Stone: crack.
+  - Gale: swirl.
+  - Bind: vine, which lasts as long as the snare.
+  - Vita: bloom.
+  - Every other school: a sigil tinted with the school's colour.
+- **Tiers.** Dart, Lance and Cascade scale the size, rings, sparks and decal.
+- **Runes.** Every altar rune and every combination rune maps to a school (`CV.runeProfile`); a combination rune blends its two schools. On a local cast, the runes in the pay plan burst as coloured motes at the release. The pay plan is `RB.payPlan` over the snapshot's supplies, with the staff's free elements removed.
+
+### Cast timing
+
+`CV.CAST.release` equals the §47 gesture's impact or release key, parsed from `animate.client.lua`:
+
+| Gesture | Release |
+|---|---|
+| Staff | 0.32 s |
+| Wand | 0.2 s |
+| Bow | 0.4 s |
+| Mend | 0.25 s |
+
+A staff or wand cast's glow, flare and fade fit inside the fastest legal cadence: weapon speed / 2 at +100 % Attack Speed (asserted).
+
+### Weapons
+
+Every `Data.Held` weapon class has a look in `CV.WEAPONS`:
+- sword and shield: an arc ribbon;
+- greatblade and maul: a heavy cleave, plus a ground crack and dust at the impact;
+- dagger: a flick;
+- glaive: a sweep;
+- bows: a string-snap puff at the loose, then the arrow's vane trail;
+- staff and wand: a channel (the cast effect above).
+
+**The trail** is a pooled Trail on its own home part. Each frame, the home part copies the CFrame of the held item's longest part, so the trail follows the blade's long axis. Nothing is parented into the replicated HeldItem (QC H1). It is enabled from 0.1 s before the combo step's impact. The impacts, combo windows and hit-stops equal the §47 gestures (parsed and asserted).
+
+**Rarity tint.** The trail colour mixes the weapon base with the `Data.Rarity` colour, from 12 % for Common to 85 % for Mythic. Legendary and above get a full-emission sparkle.
+
+**Crits** are amber with a gold edge: width ×1.4, life ×1.35 and sparks ×1.6, plus a star burst and a ring.
+
+**Other players.** Another player's melee hit plays a short, low-fidelity trail on their held item.
+
+### Hit sparks by material
+
+Every §48 rig maps to a material (`CV.RIG_MATERIAL`):
+
+| Material | Sparks | Rigs |
+|---|---|---|
+| flesh | a red spurt with gravity | the rest |
+| stone | chips and dust | crab, crawler, colossus, sentinel, warden |
+| metal | fast, streaked sparks | golem |
+| ethereal | floating wisps | wisp, wraith, sprite, jelly, seer, riftmaw, sovereign |
+
+Players count as flesh. A magic hit shows the bolt's impact instead.
+
+### Telegraphs
+
+**Shapes.** Every server kind maps to an animated SurfaceGui decal (`CV.SHAPES`):
+
+| Server kind | Decal | How it fills |
+|---|---|---|
+| `disc` | circle | from the centre outward |
+| `ring` | circle with ripple rings | from the centre outward |
+| `safe` | a blue shelter disc with concentric rings | the danger closes in from the rim to the shelter's edge |
+| `cone` | seven rays from the apex | out from the apex (ready for a future cone attack) |
+| `line` | band | from the origin |
+| `beam` | band with a core line | from the origin |
+| `cross` | two bands | from the centre |
+| `half` | an 80 × 40 plane | from the dividing line |
+| lattice `tiles` | a cell decal on each charged tile | on each cell, timed to the nearest boss's `TelegraphAt` |
+
+The client spots charged tiles by watching `Tile_<n>` parts turn Neon. Every decal fills to the impact. Its rim pulses faster after 70 % of the windup, and holds steady under reduced motion.
+
+**Timing.** A decal resolves at the server's window, which is the arrival time plus the windup:
+- A boss's §48 `TelegraphAt` / `TelegraphWindup` re-times it when it is within 0.6 s.
+- The `bossStrike` event resolves it.
+- If the strike event is lost, the decal resolves 0.25 s after the window.
+
+Every roster windup is ≥ 1.5 s and sits inside the client's clamp, so the decal shows exactly the server's window (asserted).
+
+**Danger colour language.** Each tone has its own pattern, so it reads without colour:
+- **danger:** orange-red, 45° hazard stripes;
+- **safe:** sky blue, concentric rings. Safe was green before; red / green is the most common colour-blind confusion, so it is now blue;
+- **lethal:** deep violet `4A1A8C`, cross bars, a white double rim. Used for boss signatures (QC M5).
+
+verify-combatvfx simulates protanopia, deuteranopia and tritanopia with the Machado matrices. Under every simulation it asserts that danger and safe stay apart, that lethal and danger stay apart on fill (with a luminance gap) and on rim, and that lethal and safe stay apart.
+
+**Flashing effects.** This is the §50 setting `IsleSettingFlashing`, under the same rule as `L.flashingAllowed`; reduced motion turns it off.
+- **On:** a strike flashes white (0.85, decaying over 140 ms), and a signature adds a light pulse. Flashes are at least `CV.FLASH_GAP` (0.34 s) apart; a second strike inside the gap is calm.
+- **Off:** no white and no light. The decal eases out over 0.3 s.
+
+### Boss signatures
+
+All 22 bosses (Wardens, lair, raid, world and story bosses) have an authored motif (`CV.SIGNATURE_MOTIF`, `CV.signatureIndex`). The signature attack is the boss's `Data.Crypts.SIG_ATTACK` for a Warden, otherwise its heaviest telegraphed attack.
+
+While the warning builds, its decal draws in the lethal tone (a safe shelter stays blue) and a short intro plays. At the strike, the motif bursts for at most 1.1 s, with a ring.
+
+The six Wardens' motifs are all different:
+- Ossric: fire pillars.
+- Veyl: soul wisps.
+- Corvin: shadow volley.
+- Hollis: shroud.
+- Maul: bone quake.
+- Ysolde: crown sigils.
+
+### Feedback
+
+- **Hit-stop.** These are the §47 per-step values, mirrored in `CV.WEAPONS[*].hitstops`, and ordered by weight: light < medium ≤ heavy. `CV.hitstop` adds 20 ms on a crit, capped at 0.1 s. Bows and staves never hit-stop.
+- **Screen shake.** A camera offset bound after the Camera render step, so it never accumulates. There is no shake at all under reduced motion. It triggers:
+  - on your landed hit, by the class's weight (×1.5 on a crit);
+  - when you are hurt (a heavy shake at 20 % of max health);
+  - when a strike resolves while you stand inside it.
+- **Damage numbers** (`CV.accentStyle`, on top of the §34 style):
+  - magic hit: its school's edge, and a pip in the school's trail colour;
+  - crit: a gold edge; a magic crit keeps its pip;
+  - poison: a green pill with the word "poison" (ready for a damage-over-time source; none exists yet);
+  - heal: green "+N".
+- **Death.** Motes rise over the §48 dissolve: 0.9 s, or 0.4 s with reduced motion (`CreatureRules.TIMING`, asserted). They are ×2.2 for bosses, with a ground ring.
+
+### Budgets and fidelity
+
+`CV.Budgets` is keyed like §50: High, Balanced, Lite (phones) and Performance. Every cap is monotonic across the tiers.
+
+| Tier | Effects | Bolts | Decals | Trails | Warnings | Lights | Particles | Cull (studs) | Remote cull (studs) |
+|---|---|---|---|---|---|---|---|---|---|
+| High | 48 | 16 | 12 | 10 | 16 | 6 | ×1 | 220 | 140 |
+| Balanced | 32 | 12 | 8 | 6 | 16 | 4 | ×0.65 | 170 | 100 |
+| Lite | 18 | 8 | 4 | 3 | 12 | 1 | ×0.4 | 120 | 60 |
+| Performance | 10 | 5 | 2 | 2 | 12 | 0 | ×0.25 | 90 | 40 |
+
+- **Warnings.** Warning decals have their own pool of at least 2 × `CV.TELEGRAPH_PEAK`, and are acquired at priority 2, so a cosmetic effect can never evict one. Lattice cells use a lazy 25-cell pool.
+- **Fidelity:**
+  - Your own effects and your §58 duel foe's draw at full fidelity.
+  - Other players' effects draw at "low" on High and Balanced: half the bits, no light, no decal and shorter trails.
+  - They draw at "minimal" on Lite and Performance.
+  - Nothing is drawn beyond the cull distances.
+
+### Pooling
+
+Everything is built per tier at boot (`CV.newPool`):
+- hosts: a Neon ball with a Trail, a PointLight and two ParticleEmitters that `Emit`;
+- decals, trails and records.
+
+A tier change rebuilds them. One RenderStepped step animates every record.
+
+The suite's source checks: neither the step nor the telegraph step contains `{`, a closure, `Instance.new`, a tween, string building, or colour / sequence construction. Headless, nine rounds of every event create no instance after boot, and every pool drains back to zero.
+
+### Needs Studio check
+
+- Do SurfaceGui decals on invisible parts under the camera render, and are they bright enough at night?
+- Stripe density at 8 px per stud.
+- Beam and half fill direction. They should fill from the boss outward; if they fill from the far end, flip the Fill anchor (this depends on the Top-face GUI orientation).
+- The trail attachment on real held meshes.
+- Bolt speed against when the hit splat arrives.
+- The glyph circle on slopes (the floor ray reaches 14 studs down).
+- Flash strength with bloom.
+- Shake strength.
+- Rune-mote colours.
+- Phone frame rate in an eight-player raid on Lite.
+- Whether other players' trails read at low fidelity.
+
+#### §62 QC fix round (one behavioural regression each, verify-combatvfx Part J; 2,435 checks)
+- **H1 Trails stay on their home part.** Trails and their attachments live on pooled home parts, which copy the blade's CFrame every frame. A blade that leaves the world ends its trail at once. Tests:
+  - nothing pooled ever appears under the HeldItem;
+  - the home part follows the blade;
+  - destroying the HeldItem mid-swing is safe: the Parent-locked mock raises nothing, and the trail returns to its pool.
+- **H2 An error turns the layer off.** `IsleCombatVfx` is set only after every connection is wired. The events, cues, step and settings all run under pcall. Any error calls `V.fail`, which sets the attribute false at once and parks the pools; combat.client then draws its legacy visuals.
+  - **Per-warning hand-off:** the layer claims every warning it drew (`CV.claim` / `CV.claimed`, `CV.telegraphKey`; the module table is shared). combat.client's `WBH.legacy` waits `CV.CLAIM_WAIT` and draws the legacy part for any unclaimed warning. With the layer down it draws at once.
+  - Tests: an event error, a step error, a load that dies before the wiring, and combat.client headless with unclaimed, claimed and layer-down warnings.
+- **H3 Warning pools never evict.** Warning pools have `onRecycle = false`. A full pool, or a cross that only got one of its two decals, hands back what it took; that warning stays unclaimed and is drawn by the legacy part. Lattice cells:
+  - one pool per arena, sized to that arena's `Tile_` count;
+  - tiles beyond the tier's cull are left to the server's Neon.
+
+  Tests: 20 warnings on High (16 drawn, none evicted even under a burst of cosmetics, 4 left to the legacy part); 50 tiles across two arenas all drawn; a far arena culled.
+- **M1 Tier change mid-fight.** A tier change while a warning is live waits (`V.pendingKey`) until none is live. `V.applyTier` finishes every cosmetic first (trails detach), then rebuilds the pools and re-draws still-charged tiles (`V.rescanTiles`).
+- **M2 Hosts are fully reset.** On release and on eviction, `resetHost` restores the part's size and shape, each emitter's shape, shape style, rate and enabled state, the light and the trail. Emitters are built in that same state.
+- **M3 Light cap.** A live light counter (`V.light`) enforces the tier's light cap. Test: phone Lite never shows more than one light under load.
+- **M4 Flashing effects off.** `CV.urgency(..., flashing)` gives a steady rim, and bolts have no core flicker.
+- **M5 Lethal tone (lead).** Lethal is now a violet fill with a white rim, and the danger rim is `FFB070`. The assertions per simulation are:
+
+  | Pair | Distance | Contrast |
+  |---|---|---|
+  | lethal fill vs danger fill | ≥ 0.5 | ≥ 1.9 |
+  | lethal rim vs danger rim | ≥ 0.4 | |
+  | lethal fill vs safe fill | ≥ 0.5 | |
+- **M6 Charged tile colour (lead).** `LairRT.lightTiles` now paints charged tiles in the danger hue (255, 79, 58), which the suite asserts equals `CV.TONES.danger.fill`. Tile cell decals are drawn at 0.3 transparency.
+- **M7 Warnings end quietly when their boss goes.** A warning bound to its boss model fades with no strike, flash, shake or signature when that boss dies, despawns or clears its `TelegraphAt`. A boss `death` event fades the unresolved warnings near it, and a tile that goes dark before its strike time (the lair ending, `restoreTiles`) only fades.
+- **L1 Re-timing matches the right boss.** Only bosses within `CV.TELEGRAPH.SYNC_RANGE` (120 studs) can re-time a warning, and the payload's own `MonsterId` is preferred.
+- **L2 One reduced-motion rule and one swing shake.** Reduced motion goes through `Theme.reducedMotion`, so the device setting counts too. Your own swing's camera kick is animate.client.lua's; the VFX layer shakes only for being hurt and for strikes you stand in.
+- **L3 Legacy safe zone colour.** The legacy safe disc uses `CV.TONES.safe.fill`.
+- **L4 Tile watching.** A weak set guarantees one watcher per tile. When a cell ends, its tile is re-checked: a tile that is still Neon gets a fresh cell.
+- **L5 Behavioural tests.** Every item above is covered by behavioural tests in Part J, not source-string checks.
