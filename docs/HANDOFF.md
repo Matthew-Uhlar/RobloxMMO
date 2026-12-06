@@ -325,7 +325,9 @@ VFX team (contract §62). Not yet QC-reviewed or published.
 
 **Budgets:** per graphics tier. Phone Lite allows 18 effects, 8 bolts, 4 decals, 3 trails, 1 light and 12 warnings. Other players' effects draw at low or minimal fidelity.
 
-**Tests:** `verify-combatvfx.luau`, 2,320 checks, in both build lists.
+**Tests:** `verify-combatvfx.luau`, 2,435 checks, in both build lists.
+
+**§62 QC fix round (2026-12-06):** all findings are fixed (H1–H3, M1–M7, L1–L5). Warnings never vanish: an unclaimed warning falls back to the legacy part, and an error turns the layer off. Lethal is now violet with a white rim, and charged tiles are in the danger hue. See contract §62 "QC fix round".
 
 **Previews:** `docs/screenshots/combatvfx-telegraphs.png` and `combatvfx-palettes.png`.
 

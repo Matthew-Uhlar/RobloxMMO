@@ -36,7 +36,7 @@ end
 local Held = Data and Data.Held
 local RB = Data and Data.Runebinding
 
-local V = {active = {}, tele = {}, tiles = {}, tileParts = {}, live = {bolts = 0, decals = 0, trails = 0}, seq = {}, nseq = {},
+local V = {active = {}, tele = {}, tiles = {}, tileParts = {}, tilePools = {}, live = {bolts = 0, decals = 0, trails = 0, lights = 0}, seq = {}, nseq = {},
 	shakeAmp = 0, shakeUntil = 0, shakeTime = 0.2, lastFlash = -10, combo = {at = -10, step = 0}, supplies = {}, heldCache = setmetatable({}, {__mode = "k"}),
 	made = 0, events = 0}
 V.CV = CV
@@ -49,15 +49,24 @@ local WHITE = Color3.new(1, 1, 1)
 local BLACK = Color3.new(0, 0, 0)
 
 -- Effect kinds (numbers: the step compares integers, not strings).
+local NEON = Enum.Material.Neon
 local K_BOLT, K_HOST, K_DECAL, K_RING, K_GLYPH, K_TRAIL, K_HAND = 1, 2, 3, 4, 5, 6, 7
 
 ------------------------------------------------------------------------------
 -- Settings and context
 ------------------------------------------------------------------------------
+-- QC L2: the one reduced-motion rule (Settings › Reduced motion or the device's), from the shared theme.
+local Theme
+do
+	local module = ReplicatedStorage:FindFirstChild("AetherUiTheme")
+	if module then
+		local ok, value = pcall(require, module)
+		if ok and type(value) == "table" then Theme = value end
+	end
+end
 local function reducedMotion()
-	if player:GetAttribute(CV.REDUCED_ATTR) == true then return true end
-	local ok, on = pcall(function() return game:GetService("GuiService").ReducedMotionEnabled end)
-	return ok and on == true
+	if Theme and Theme.reducedMotion then return Theme.reducedMotion(player) == true end
+	return player:GetAttribute(CV.REDUCED_ATTR) == true
 end
 local function isMobile()
 	return UserInputService.TouchEnabled == true and UserInputService.KeyboardEnabled ~= true
@@ -67,11 +76,25 @@ function V.readContext()
 	V.flashing = CV.flashingAllowed(player:GetAttribute(CV.FLASHING_ATTR), V.reduced)
 	local tier = player:GetAttribute(CV.GRAPHICS_ATTR)
 	local key = CV.budgetKey(if type(tier) == "string" then tier else "High", isMobile())
-	if key ~= V.key then
-		V.key = key
-		V.b = CV.Budgets[key]
-		V.build()
+	if key == V.key then
+		V.pendingKey = nil
+	elseif V.key ~= nil and #V.tele > 0 then
+		-- QC M1: never tear warnings down mid-fight; switch once none is live.
+		V.pendingKey = key
+	else
+		V.applyTier(key)
 	end
+end
+function V.applyTier(key)
+	V.pendingKey = nil
+	-- Finish (and detach) every cosmetic first, then rebuild and re-read charged tiles.
+	if V.records then
+		for i = #V.active, 1, -1 do V.finish(i, false) end
+	end
+	V.key = key
+	V.b = CV.Budgets[key]
+	V.build()
+	if V.rescanTiles then V.rescanTiles() end
 end
 
 -- Cached sequences (built at event time once per colour; the step never makes one).
@@ -118,7 +141,8 @@ local function basePart(name, folder)
 end
 local function emitter(name, part, texture)
 	return new("ParticleEmitter", part, {Name = name, Enabled = false, Rate = 0, Texture = texture, LightEmission = 1, LightInfluence = 0,
-		SpreadAngle = Vector2.new(180, 180), Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(4, 8)})
+		SpreadAngle = Vector2.new(180, 180), Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(4, 8),
+		Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume})
 end
 local function makeHost(folder)
 	local part = basePart("VfxHost", folder)
@@ -176,15 +200,30 @@ end
 local function newRecord()
 	return {kind = 0, t0 = 0, life = 0, host = nil, decal = nil, trail = nil, from = Vector3.zero, to = Vector3.zero, dir = Vector3.zero,
 		color = WHITE, glow = WHITE, flicker = 0, wobble = 0, size = 1, radius = 1, alpha = 0, spin = 0, release = 0, linger = 0, follow = nil,
-		hand = nil, light = 0, onEnd = 0, endA = nil, endB = nil, endC = nil, fidelity = "full", grow = 0, scale = 1, held = nil, cls = "staff"}
+		hand = nil, light = 0, onEnd = 0, endA = nil, endB = nil, endC = nil, fidelity = "full", grow = 0, scale = 1, held = nil, cls = "staff", lit = false, half = Vector3.zero}
 end
-local function releaseHost(h)
-	h.part.CFrame = PARK
-	h.part.Transparency = 1
+-- QC M2: every borrower leaves a host as it was built (size, shape, emitter
+-- shape / rate / enabled, light, trail), on release and on eviction alike.
+local BOX = Enum.ParticleEmitterShape.Box
+local VOLUME = Enum.ParticleEmitterShapeStyle.Volume
+local BALL = Enum.PartType.Ball
+local ONE = Vector3.new(1, 1, 1)
+local function resetHost(h)
+	local part = h.part
+	part.CFrame = PARK
+	part.Transparency = 1
+	part.Size = ONE
+	part.Shape = BALL
 	h.trail.Enabled = false
 	h.light.Enabled = false
-	h.bits.Enabled = false
-	h.puff.Enabled = false
+	h.light.Brightness = 0
+	local bits, puff = h.bits, h.puff
+	bits.Enabled, bits.Rate, bits.Shape, bits.ShapeStyle = false, 0, BOX, VOLUME
+	puff.Enabled, puff.Rate, puff.Shape, puff.ShapeStyle = false, 0, BOX, VOLUME
+end
+V.resetHost = resetHost
+local function releaseHost(h)
+	resetHost(h)
 	V.hosts.release(h)
 end
 local function hideDecal(d)
@@ -197,15 +236,16 @@ function V.build()
 	table.clear(V.tele)
 	table.clear(V.tiles)
 	table.clear(V.tileParts)
-	V.live.bolts, V.live.decals, V.live.trails = 0, 0, 0
+	table.clear(V.tilePools)
+	V.live.bolts, V.live.decals, V.live.trails, V.live.lights = 0, 0, 0, 0
 	local camera = Workspace.CurrentCamera
 	local folder = new("Folder", camera or Workspace, {Name = "IsleCombatVfxLocal"})
 	V.folder = folder
 	local b = V.b
 	V.hosts = CV.newPool(function() return makeHost(folder) end, b.effects, function(h) V.evict(h) end)
 	V.decals = CV.newPool(function() return makeDecal(folder) end, b.decals + 4, function(d) V.evict(d) end)
-	V.teleDecals = CV.newPool(function() return makeDecal(folder) end, math.max(b.telegraphs, CV.TELEGRAPH_PEAK * 2), nil)
-	V.tileDecals = nil -- built on the first lattice (25 cells at most)
+	-- QC H3: live warnings are never evicted (false): a full pool falls back to the legacy part.
+	V.teleDecals = CV.newPool(function() return makeDecal(folder) end, math.max(b.telegraphs, CV.TELEGRAPH_PEAK * 2), false)
 	V.trails = CV.newPool(function() return makeTrail(folder) end, b.trails, function(t) V.evict(t) end)
 	-- Every record holds one pooled object, so records never run out first; they are never recycled (false).
 	V.records = CV.newPool(newRecord, b.effects + b.decals + b.trails + 8, false)
@@ -231,8 +271,18 @@ local function start(kind, life, priority)
 	r.host, r.decal, r.trail, r.follow, r.hand, r.held = nil, nil, nil, nil, nil, nil
 	r.onEnd, r.endA, r.endB, r.endC = 0, nil, nil, nil
 	r.flicker, r.wobble, r.light, r.spin, r.grow, r.scale = 0, 0, 0, 0, 0, 1
+	r.lit = false
 	table.insert(V.active, r)
 	return r
+end
+-- QC M3: lights on effects count against the tier's cap (a live counter).
+function V.light(r, h, color, range, brightness)
+	if r.lit or V.live.lights >= V.b.lights then return false end
+	V.live.lights += 1
+	r.lit = true
+	h.light.Color, h.light.Range, h.light.Brightness, h.light.Enabled = rgb(color), range, brightness, true
+	r.light = brightness
+	return true
 end
 -- Ends active record i (swap-remove) and returns its pooled objects.
 function V.finish(i, evicted)
@@ -241,10 +291,14 @@ function V.finish(i, evicted)
 	V.active[i] = V.active[n]
 	V.active[n] = nil
 	if r.kind == K_BOLT then V.live.bolts -= 1 end
+	if r.lit then
+		r.lit = false
+		V.live.lights -= 1
+	end
 	if r.host then
 		local h = r.host
 		r.host = nil
-		if not evicted then releaseHost(h) else h.part.CFrame, h.part.Transparency, h.light.Enabled, h.trail.Enabled = PARK, 1, false, false end
+		if not evicted then releaseHost(h) else resetHost(h) end
 	end
 	if r.decal then
 		local d = r.decal
@@ -254,13 +308,15 @@ function V.finish(i, evicted)
 		if not evicted then V.decals.release(d) end
 	end
 	if r.trail then
+		-- QC H1: trails live on their own home part (never inside a replicated HeldItem).
 		local t = r.trail
 		r.trail = nil
 		V.live.trails -= 1
 		t.trail.Enabled = false
-		t.a0.Parent, t.a1.Parent, t.trail.Parent = t.home, t.home, t.home
+		t.home.CFrame = PARK
 		if not evicted then V.trails.release(t) end
 	end
+	r.held = nil
 	V.records.release(r)
 end
 local function host(priority)
@@ -414,13 +470,7 @@ function V.burst(position, color, color2, count, speed, gravity, life, size, tex
 		h.puff.Acceleration = Vector3.new(0, 2, 0)
 		h.puff:Emit(CV.count(3, V.b, fidelity))
 	end
-	if light and light > 0 and fidelity == "full" and V.b.lights > 0 then
-		h.light.Color = rgb(color)
-		h.light.Range = 10
-		h.light.Brightness = light
-		h.light.Enabled = true
-		r.light = light
-	end
+	if light and light > 0 and fidelity == "full" then V.light(r, h, color, 10, light) end
 	return r
 end
 -- Impact of a spell school at `position` (tier scales the ring and decal).
@@ -473,7 +523,8 @@ function V.bolt(payload, profile, tierDef, fidelity)
 	part.Color = rgb(profile.core)
 	part.Transparency = 0.05
 	part.CFrame = CFrame.lookAt(from, to)
-	r.size, r.flicker, r.wobble = size, profile.bolt.flicker, profile.bolt.wobble
+	-- QC M4: no core flicker with Flashing effects off (or reduced motion).
+	r.size, r.flicker, r.wobble = size, if V.flashing then profile.bolt.flicker else 0, profile.bolt.wobble
 	r.color, r.glow = rgb(profile.core), rgb(profile.glow)
 	h.a0.Position, h.a1.Position = Vector3.new(0, size * 0.45, 0), Vector3.new(0, -size * 0.45, 0)
 	h.trail.Color = colorSeq(profile.glow, profile.trail)
@@ -490,10 +541,7 @@ function V.bolt(payload, profile, tierDef, fidelity)
 		h.bits.Acceleration = Vector3.zero
 		h.bits.Rate = profile.bolt.sparks * V.b.particles
 		h.bits.Enabled = true
-		if V.b.lights > 0 then
-			h.light.Color, h.light.Range, h.light.Brightness, h.light.Enabled = rgb(profile.glow), 8, 2, true
-			r.light = 2
-		end
+		V.light(r, h, profile.glow, 8, 2)
 	end
 	r.onEnd, r.endA, r.endB = 1, profile, tierDef
 end
@@ -545,10 +593,7 @@ function V.cast(spellId, weaponId, character, fidelity)
 			h.part.Shape = Enum.PartType.Ball
 			h.part.Color = rgb(p.profile.cast.hand)
 			h.part.Size = Vector3.new(0.1, 0.1, 0.1)
-			if fidelity == "full" and V.b.lights > 0 then
-				h.light.Color, h.light.Range, h.light.Brightness, h.light.Enabled = rgb(p.profile.glow), 7, 0, true
-				r.light = 2.5
-			end
+			if fidelity == "full" and V.light(r, h, p.profile.glow, 7, 0) then r.light = 2.5 end
 			r.color = rgb(p.profile.cast.hand)
 		else
 			V.hosts.release(h)
@@ -679,9 +724,10 @@ function V.swing(character, weaponId, fidelity, remote)
 	V.live.trails += 1
 	r.trail, r.release = t, math.max(0, impact - 0.1)
 	r.held = blade
+	-- QC H1: the attachments stay on the pooled home part, which copies the
+	-- blade's CFrame every frame (never parented into the replicated HeldItem).
 	t.a0.Position, t.a1.Position = half, -half * 0.35
-	t.a0.Parent, t.a1.Parent = blade, blade
-	t.trail.Parent = blade
+	t.home.CFrame = blade.CFrame
 	t.trail.Color = colorSeq(look.edge, look.color)
 	t.trail.Lifetime = look.life * (if fidelity == "full" then 1 else 0.6)
 	t.trail.WidthScale = numSeq(if w.trail == "flick" then 0.6 else 1, 0)
@@ -733,31 +779,44 @@ end
 ------------------------------------------------------------------------------
 -- The server time a warning resolves: a boss's §48 TelegraphAt when it
 -- matches (re-times the decal to the server's own clock), else now + windup.
-function V.resolveTime(windup, now)
+-- QC L1: only a boss near the warning qualifies, the payload's own boss
+-- (MonsterId) first. Returns at, the boss model (or nil).
+function V.resolveTime(windup, now, bossId, center)
 	local guess = now + windup
-	local best, bestGap = guess, CV.TELEGRAPH.SYNC_TOLERANCE
+	local best, bestGap, bestModel, bestOwn = guess, CV.TELEGRAPH.SYNC_TOLERANCE, nil, false
 	for _, model in ipairs(CollectionService:GetTagged("IsleMonster")) do
 		local at, w = model:GetAttribute("TelegraphAt"), model:GetAttribute("TelegraphWindup")
 		if type(at) == "number" and type(w) == "number" and math.abs(w - windup) < 0.05 then
+			local root = model.PrimaryPart
+			local near = center == nil or (root ~= nil and (root.Position - center).Magnitude <= CV.TELEGRAPH.SYNC_RANGE)
+			local own = bossId ~= nil and model:GetAttribute("MonsterId") == bossId
 			local gap = math.abs(at - guess)
-			if gap < bestGap then best, bestGap = at, gap end
+			if near and gap < CV.TELEGRAPH.SYNC_TOLERANCE and (bestModel == nil or (own and not bestOwn) or (own == bestOwn and gap < bestGap)) then
+				best, bestGap, bestModel, bestOwn = at, gap, model, own
+			end
 		end
 	end
-	return best
+	return best, bestModel
 end
 function V.serverNow()
 	local ok, t = pcall(Workspace.GetServerTimeNow, Workspace) -- no closure: runs every frame a warning shows
 	return if ok and type(t) == "number" then t else os.clock()
 end
 
--- One telegraph record: {shape, tone, at, windup, decals = {..}, center, kind, sig, resolved, flash}
-local function teleDecal(round, sx, sz, cf)
+-- One telegraph record: {shape, tone, at, windup, decals = {..}, pool, center, kind, sig, resolved, flash, bossModel}
+local function teleDecal(rec, round, sx, sz, cf)
 	local d = V.teleDecals.acquire(2)
-	if not d then return nil end
+	if not d then
+		rec.short = true
+		return nil
+	end
 	dressDecal(d, round, sx, sz)
 	d.part.CFrame = cf
+	table.insert(rec.decals, d)
 	return d
 end
+-- Returns the record, or nil when nothing was drawn (no claim: combat.client
+-- draws its legacy part for that warning, QC H2 / H3).
 function V.telegraph(payload)
 	local shapeName = CV.shapeFor(payload.kind)
 	local center = payload.center
@@ -770,7 +829,8 @@ function V.telegraph(payload)
 	local tone = shape.tone
 	local outer = if sig then "lethal" else "danger"
 	if tone == "danger" then tone = outer end
-	local rec = {shape = shapeName, tone = tone, at = V.resolveTime(windup, now), windup = windup, decals = {}, center = center,
+	local at, bossModel = V.resolveTime(windup, now, payload.boss, center)
+	local rec = {shape = shapeName, tone = tone, at = at, windup = windup, decals = {}, pool = V.teleDecals, center = center, bossModel = bossModel,
 		kind = payload.kind, sig = sig, resolved = nil, born = os.clock(), radius = 0, fillColor = rgb(CV.TONES[tone].fill)}
 	local base = CFrame.new(center + Vector3.new(0, T.HEIGHT, 0))
 	local ux, uz = tonumber(payload.ux), tonumber(payload.uz)
@@ -779,13 +839,13 @@ function V.telegraph(payload)
 	if shape.geometry == "circle" then
 		local radius = math.clamp(tonumber(payload.radius) or 8, 2, 60)
 		rec.radius = radius
-		local d = teleDecal(true, radius * 2, radius * 2, base)
-		if d then toneBase(d, tone, 0.6); table.insert(rec.decals, d) end
+		local d = teleDecal(rec, true, radius * 2, radius * 2, base)
+		if d then toneBase(d, tone, 0.6) end
 	elseif shape.geometry == "safe" then
 		local radius = math.clamp(tonumber(payload.radius) or 8, 2, 60)
 		rec.radius = radius
 		local outerR = radius + 14
-		local d = teleDecal(true, outerR * 2, outerR * 2, base)
+		local d = teleDecal(rec, true, outerR * 2, outerR * 2, base)
 		if d then
 			toneBase(d, outer, 0.62)
 			d.fill.BackgroundTransparency = 1
@@ -803,13 +863,12 @@ function V.telegraph(payload)
 				ring.stroke.Color, ring.stroke.Transparency, ring.stroke.Thickness = rgb(safe.edge), 0.2, 3
 			end
 			rec.frac = frac
-			table.insert(rec.decals, d)
 		end
 	elseif shape.geometry == "cone" then
 		local length = math.clamp(tonumber(payload.length) or T.CONE_LENGTH, 4, 80)
 		local angle = math.clamp(tonumber(payload.angle) or T.CONE_ANGLE, 10, 180)
 		rec.radius = length
-		local d = teleDecal(false, length * 2, length * 2, oriented)
+		local d = teleDecal(rec, false, length * 2, length * 2, oriented)
 		if d then
 			toneBase(d, tone, 1)
 			d.rim.Transparency = 1
@@ -821,12 +880,11 @@ function V.telegraph(payload)
 				spoke.BackgroundTransparency = 0.45
 				spoke.Rotation = ray.deg
 			end
-			table.insert(rec.decals, d)
 		end
 	elseif shape.geometry == "rect" then
 		local width = math.clamp(tonumber(payload.width) or T.LINE_WIDTH, 1, 40)
 		local length = math.clamp(tonumber(payload.length) or T.LINE_LENGTH, 4, 120)
-		local d = teleDecal(false, width, length, oriented * CFrame.new(0, 0, -length / 2))
+		local d = teleDecal(rec, false, width, length, oriented * CFrame.new(0, 0, -length / 2))
 		if d then
 			toneBase(d, tone, 0.6)
 			d.fill.AnchorPoint, d.fill.Position = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 1)
@@ -836,73 +894,106 @@ function V.telegraph(payload)
 				spoke.Size = UDim2.new(0, 3, 1, 0)
 				spoke.BackgroundColor3, spoke.BackgroundTransparency = rgb(CV.TONES[tone].edge), 0.2
 			end
-			table.insert(rec.decals, d)
 		end
 	elseif shape.geometry == "cross" then
 		local width = math.clamp(tonumber(payload.width) or 6, 1, 40)
 		local length = math.clamp(tonumber(payload.length) or 40, 4, 120)
 		for arm = 1, 2 do
-			local d = teleDecal(false, if arm == 1 then width else length, if arm == 1 then length else width, oriented)
-			if d then
-				toneBase(d, tone, 0.6)
-				table.insert(rec.decals, d)
-			end
+			local d = teleDecal(rec, false, if arm == 1 then width else length, if arm == 1 then length else width, oriented)
+			if d then toneBase(d, tone, 0.6) end
 		end
 		rec.cross = true
 	elseif shape.geometry == "half" then
-		local d = teleDecal(false, T.HALF_WIDTH, T.HALF_DEPTH, oriented * CFrame.new(0, 0, -T.HALF_DEPTH / 2))
+		local d = teleDecal(rec, false, T.HALF_WIDTH, T.HALF_DEPTH, oriented * CFrame.new(0, 0, -T.HALF_DEPTH / 2))
 		if d then
 			toneBase(d, tone, 0.6)
 			d.fill.AnchorPoint, d.fill.Position = Vector2.new(0.5, 1), UDim2.fromScale(0.5, 1)
-			table.insert(rec.decals, d)
 		end
 	end
-	if #rec.decals == 0 then return nil end
+	if rec.short or #rec.decals == 0 then
+		-- A full warning pool: hand back what we took; the legacy part draws it instead.
+		for _, d in ipairs(rec.decals) do
+			hideDecal(d)
+			V.teleDecals.release(d)
+		end
+		return nil
+	end
 	if shape.ripples then rec.ripples = true end
 	table.insert(V.tele, rec)
 	if sig then V.signature(sig, rec, false) end
 	return rec
 end
--- Lattice tiles: a charged tile (server Neon) gets a cell decal that fills
--- to the boss's TelegraphAt; it flashes when the tile goes dark.
+-- Lattice tiles: a charged tile (server Neon, in the danger hue) gets a cell
+-- decal that fills to the boss's TelegraphAt; it flashes when the tile goes
+-- dark at the strike. QC H3: one pool per arena, sized to its tiles, never
+-- evicting; tiles beyond the tier's cull are left to the server's Neon.
+function V.tilePool(part)
+	local arena = part.Parent
+	if not arena then return nil end
+	local pool = V.tilePools[arena]
+	if not pool then
+		local count = 0
+		for _, child in ipairs(arena:GetChildren()) do
+			if string.sub(child.Name, 1, 5) == "Tile_" then count += 1 end
+		end
+		pool = CV.newPool(function() return makeDecal(V.folder) end, math.max(1, count), false)
+		V.tilePools[arena] = pool
+		arena.AncestryChanged:Connect(function()
+			if arena.Parent == nil and V.tilePools[arena] == pool then V.tilePools[arena] = nil end
+		end)
+	end
+	return pool
+end
 function V.tileOn(part)
 	if V.tileParts[part] then return end
-	if not V.tileDecals then
-		V.tileDecals = CV.newPool(function() return makeDecal(V.folder) end, 25, nil)
-	end
-	local d = V.tileDecals.acquire(2)
+	if (part.Position - camPos()).Magnitude > V.b.cull then return end
+	local pool = V.tilePool(part)
+	local d = pool and pool.acquire(2)
 	if not d then return end
 	local size = part.Size
 	dressDecal(d, false, size.X - 0.3, size.Z - 0.3)
-	toneBase(d, "danger", 0.45)
+	toneBase(d, "danger", 0.3) -- QC M6: opaque enough to read on any floor
 	d.part.CFrame = CFrame.new(part.Position + Vector3.new(0, size.Y / 2 + CV.TELEGRAPH.HEIGHT, 0))
 	local now = V.serverNow()
-	local at, windup = now + 2.5, 2.5
+	local at, windup, boss = now + 2.5, 2.5, nil
 	local best = math.huge
 	for _, model in ipairs(CollectionService:GetTagged("IsleMonster")) do
 		local t, w = model:GetAttribute("TelegraphAt"), model:GetAttribute("TelegraphWindup")
 		local root = model.PrimaryPart
 		if type(t) == "number" and type(w) == "number" and t > now and root then
 			local gap = (root.Position - part.Position).Magnitude
-			if gap < best and gap < 80 then best, at, windup = gap, t, w end
+			if gap < best and gap < 80 then best, at, windup, boss = gap, t, w, model end
 		end
 	end
-	local rec = {shape = "tiles", tone = "danger", at = at, windup = windup, decals = {d}, center = part.Position, kind = "tiles", born = os.clock(), tile = part, radius = math.max(size.X, size.Z) / 2, fillColor = rgb(CV.TONES.danger.fill)}
+	local rec = {shape = "tiles", tone = "danger", at = at, windup = windup, decals = {d}, pool = pool, center = part.Position, kind = "tiles",
+		born = os.clock(), tile = part, bossModel = boss, radius = math.max(size.X, size.Z) / 2, fillColor = rgb(CV.TONES.danger.fill)}
 	V.tileParts[part] = rec
 	table.insert(V.tele, rec)
 end
+-- QC M7: a tile going dark before its strike time (a lair ending, restoreTiles) only fades.
 function V.tileOff(part)
 	local rec = V.tileParts[part]
 	if not rec then return end
 	V.tileParts[part] = nil
-	if not rec.resolved then V.resolve(rec) end
+	if rec.resolved then return end
+	if V.serverNow() >= rec.at - 0.4 then V.resolve(rec) else V.cancel(rec) end
 end
+-- QC L4: a weak set of watched tiles (one connection each).
+V.watched = setmetatable({}, {__mode = "k"})
 function V.watchTile(part)
-	if not part:IsA("BasePart") or not string.match(part.Name, "^Tile_%d+$") then return end
+	if V.watched[part] or not part:IsA("BasePart") or not string.match(part.Name, "^Tile_%d+$") then return end
+	V.watched[part] = true
 	part:GetPropertyChangedSignal("Material"):Connect(function()
+		if V.failed then return end
 		if part.Material == Enum.Material.Neon then V.tileOn(part) else V.tileOff(part) end
 	end)
 	if part.Material == Enum.Material.Neon then V.tileOn(part) end
+end
+-- QC M1: after a tier rebuild, re-draw every tile that is still charged.
+function V.rescanTiles()
+	for part in pairs(V.watched) do
+		if part.Parent and part.Material == Enum.Material.Neon then V.tileOn(part) end
+	end
 end
 -- The strike: flash (or the calm swell with Flashing effects off), shake
 -- when you stand in it, the signature's strike, then the decal fades.
@@ -910,11 +1001,25 @@ function V.resolve(rec)
 	rec.resolved = os.clock()
 	local fl = V.flashing and rec.resolved - V.lastFlash >= CV.FLASH_GAP
 	if fl then V.lastFlash = rec.resolved end
-	rec.flash = CV.impactFlash(fl)
+	rec.flash = if fl then V.HOT else V.CALM
 	if rec.sig then V.signature(rec.sig, rec, true) end
 	local root = rootOf(player.Character)
 	if root and CV.shakeAllowed(V.reduced) and rec.radius > 0 and (root.Position - rec.center).Magnitude <= rec.radius + 2 then
 		V.shake(CV.SHAKE.bossStrike.amp, CV.SHAKE.bossStrike.time)
+	end
+end
+V.HOT, V.CALM = CV.impactFlash(true), CV.impactFlash(false)
+-- QC M7: the boss died / despawned / dropped its warning: fade quietly
+-- (no strike flash, no shake, no signature).
+function V.cancel(rec)
+	rec.resolved = os.clock()
+	rec.flash = V.CALM
+	rec.cancelled = true
+end
+-- A boss death fades every unresolved warning near it.
+function V.cancelNear(position, range)
+	for _, rec in ipairs(V.tele) do
+		if not rec.resolved and (rec.center - position).Magnitude <= range then V.cancel(rec) end
 	end
 end
 function V.bossStrike(payload)
@@ -986,10 +1091,7 @@ function V.signature(sig, rec, strike)
 	bits.Acceleration = Vector3.new(0, -gravity, 0)
 	bits.SpreadAngle = Vector2.new(if motif == "pillars" or motif == "thorns" then 8 else 40, if motif == "pillars" or motif == "thorns" then 8 else 40)
 	bits:Emit(CV.count(count, V.b, fidelity))
-	if strike and V.flashing and fidelity == "full" and V.b.lights > 0 then
-		h.light.Color, h.light.Range, h.light.Brightness, h.light.Enabled = rgb(second), radius + 8, 4, true
-		r.light = 4
-	end
+	if strike and V.flashing and fidelity == "full" then V.light(r, h, second, radius + 8, 4) end
 	if strike and fidelity == "full" then V.ring(center, radius + 2, color, 0.6, fidelity) end
 end
 -- Steps the telegraphs (called from the one step; no allocation).
@@ -1013,11 +1115,15 @@ local function stepTelegraphs(now, clock)
 					d.rim.Transparency = k
 				end
 			end
+		elseif rec.bossModel ~= nil and (rec.bossModel.Parent == nil or rec.bossModel:GetAttribute("Dead") == true
+			or rec.bossModel:GetAttribute("Despawn") == true or rec.bossModel:GetAttribute("TelegraphAt") == nil) then
+			-- QC M7: its boss died, despawned or dropped the warning: fade, no strike.
+			V.cancel(rec)
 		elseif progress >= 1 and now > rec.at + 0.25 then
 			-- The strike event never came (out of range, lost): resolve on time.
 			V.resolve(rec)
 		else
-			local pulse = CV.urgency(progress, clock - rec.born, V.reduced)
+			local pulse = CV.urgency(progress, clock - rec.born, V.reduced, V.flashing)
 			for _, d in ipairs(rec.decals) do
 				d.rim.Transparency = 0.45 - 0.45 * pulse
 				if rec.shape == "safe" then
@@ -1049,12 +1155,17 @@ local function stepTelegraphs(now, clock)
 		if done then
 			for _, d in ipairs(rec.decals) do
 				hideDecal(d)
-				if rec.tile then V.tileDecals.release(d) else V.teleDecals.release(d) end
+				rec.pool.release(d)
 			end
-			if rec.tile and V.tileParts[rec.tile] == rec then V.tileParts[rec.tile] = nil end
 			local n = #V.tele
 			V.tele[i] = V.tele[n]
 			V.tele[n] = nil
+			local tile = rec.tile
+			if tile then
+				if V.tileParts[tile] == rec then V.tileParts[tile] = nil end
+				-- QC L4: a tile charged again while this cell faded gets its own cell now.
+				if tile.Parent and tile.Material == NEON and V.tileParts[tile] == nil then V.tileOn(tile) end
+			end
 		end
 	end
 end
@@ -1134,9 +1245,18 @@ function V.step()
 				V.releaseBurst(r)
 			end
 		elseif kind == K_TRAIL then
+			-- QC H1: the home part follows the blade (copied each frame); a
+			-- blade that left the world ends the trail at once.
 			local tr = r.trail
-			local on = t >= r.release and r.held ~= nil and r.held.Parent ~= nil
-			if tr.trail.Enabled ~= on and t < r.life - 0.04 then tr.trail.Enabled = on end
+			local blade = r.held
+			if blade == nil or blade.Parent == nil then
+				tr.trail.Enabled = false
+				r.life = t
+			else
+				tr.home.CFrame = blade.CFrame
+				local on = t >= r.release
+				if tr.trail.Enabled ~= on and t < r.life - 0.04 then tr.trail.Enabled = on end
+			end
 			if r.onEnd == 4 and t >= r.release + 0.1 then
 				r.onEnd = 0
 				V.groundDecal("crack", V.floorBelow(r.endA), 2.4, 1.6, "full")
@@ -1161,6 +1281,7 @@ function V.step()
 		end
 	end
 	if #V.tele > 0 then stepTelegraphs(V.serverNow(), clock) end
+	if V.pendingKey ~= nil and #V.tele == 0 then V.applyTier(V.pendingKey) end
 end
 -- <<< STEP
 -- The cast's release: the glyph flares and the paying runes burst as motes.
@@ -1208,9 +1329,9 @@ function V.onFx(kind, payload)
 		local fidelity = fidelityAt(payload.position, payload.attacker)
 		if payload.style == "magic" then return end -- the bolt's impact covers magic hits
 		V.hitSparks(payload, fidelity)
+		-- QC L2: your own swing's camera kick is animate.client.lua's (one shake source per swing).
 		if payload.attacker == player.UserId then
-			local class = V.classOf(V.weapon)
-			V.shake(CV.hitShake(class, payload.crit == true), 0.12)
+			V.lastOwnHit = os.clock()
 		elseif payload.attacker and fidelity ~= "cull" and payload.style == "melee" then
 			local attacker = Players:GetPlayerByUserId(payload.attacker)
 			if attacker and attacker.Character then V.swing(attacker.Character, attacker:GetAttribute("HeldItem"), fidelity, true) end
@@ -1243,6 +1364,8 @@ function V.onFx(kind, payload)
 		end
 	elseif kind == "death" and typeof(payload.position) == "Vector3" then
 		V.death(payload)
+		-- QC M7: a boss that dies takes its unresolved warnings with it (no strike).
+		if payload.boss then V.cancelNear(payload.position, CV.TELEGRAPH.SYNC_RANGE) end
 	elseif kind == "hurt" then
 		local _, humanoid = rootOf(player.Character), player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		local max = humanoid and humanoid.MaxHealth or 100
@@ -1250,7 +1373,8 @@ function V.onFx(kind, payload)
 		local s = if heavy then CV.SHAKE.heavyHurt else CV.SHAKE.hurt
 		V.shake(s.amp, s.time)
 	elseif kind == "telegraph" then
-		V.telegraph(payload)
+		-- QC H2 / H3: claim what we drew; combat.client draws anything unclaimed.
+		if V.telegraph(payload) then CV.claim(CV.telegraphKey(payload), os.clock()) end
 	elseif kind == "bossStrike" then
 		V.bossStrike(payload)
 	end
@@ -1274,11 +1398,46 @@ function V.acceptSnapshot(state)
 	if type(c.weapon) == "string" then V.weapon = c.weapon end
 end
 
+-- QC H2: any error turns the layer off for good: the attribute goes false at
+-- once (combat.client.lua's legacy visuals return), pooled parts are parked.
+function V.fail(problem)
+	if V.failed then return end
+	V.failed = true
+	V.problem = tostring(problem)
+	player:SetAttribute("IsleCombatVfx", false)
+	pcall(function()
+		for _, rec in ipairs(V.tele) do for _, d in ipairs(rec.decals) do d.gui.Enabled = false end end
+		if V.folder then V.folder:Destroy() end
+	end)
+	table.clear(V.active)
+	table.clear(V.tele)
+	warn("[IsleCombatVfx] disabled after an error: " .. V.problem)
+end
+function V.safeFx(kind, payload)
+	if V.failed then return end
+	local ok, problem = pcall(V.onFx, kind, payload)
+	if not ok then V.fail(problem) end
+end
+function V.safeCue(kind, a, b)
+	if V.failed then return end
+	local ok, problem = pcall(V.onCue, kind, a, b)
+	if not ok then V.fail(problem) end
+end
+function V.safeStep()
+	if V.failed then return end
+	local ok, problem = pcall(V.step)
+	if not ok then V.fail(problem) end
+end
+function V.safeContext()
+	if V.failed then return end
+	local ok, problem = pcall(V.readContext)
+	if not ok then V.fail(problem) end
+end
+
 V.readContext()
 V.sigIndex = if Data then CV.signatureIndex(Data) else {byBoss = {}, byName = {}}
-player:SetAttribute("IsleCombatVfx", true) -- combat.client.lua stops drawing its legacy effects
 for _, name in ipairs({CV.REDUCED_ATTR, CV.FLASHING_ATTR, CV.GRAPHICS_ATTR}) do
-	player:GetAttributeChangedSignal(name):Connect(V.readContext)
+	player:GetAttributeChangedSignal(name):Connect(V.safeContext)
 end
 local cue = ReplicatedStorage:FindFirstChild("IsleCombatCueLocal")
 if not cue then
@@ -1286,10 +1445,10 @@ if not cue then
 	cue.Name = "IsleCombatCueLocal"
 	cue.Parent = ReplicatedStorage
 end
-cue.Event:Connect(V.onCue)
+cue.Event:Connect(V.safeCue)
 local fx = ReplicatedStorage:WaitForChild("IsleCombatFx")
-fx.OnClientEvent:Connect(V.onFx)
-RunService.RenderStepped:Connect(V.step)
+fx.OnClientEvent:Connect(V.safeFx)
+RunService.RenderStepped:Connect(V.safeStep)
 if RunService.BindToRenderStep then
 	RunService:BindToRenderStep("IsleCombatShake", Enum.RenderPriority.Camera.Value + 1, V.cameraStep)
 end
@@ -1303,7 +1462,7 @@ task.spawn(function()
 end)
 -- Lattice tiles (lair / raid arenas are built on demand).
 Workspace.DescendantAdded:Connect(function(object)
-	if string.sub(object.Name, 1, 5) == "Tile_" then V.watchTile(object) end
+	if not V.failed and string.sub(object.Name, 1, 5) == "Tile_" then V.watchTile(object) end
 end)
 task.defer(function()
 	for _, object in ipairs(Workspace:GetDescendants()) do
@@ -1321,3 +1480,5 @@ do
 	end
 	api.Parent = player
 end
+-- QC H2: announce the layer only once everything above is wired.
+player:SetAttribute("IsleCombatVfx", true)

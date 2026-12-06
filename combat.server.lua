@@ -4353,7 +4353,7 @@ function LairRT.lightTiles(r, tg)
 		local part = tiles[cell]
 		if typeof(part) == "Instance" and part:IsA("BasePart") and part.Parent then
 			lit[part] = {color = part.Color, material = part.Material}
-			part.Color, part.Material = Color3.fromRGB(120, 200, 255), Enum.Material.Neon
+			part.Color, part.Material = Color3.fromRGB(255, 79, 58), Enum.Material.Neon -- §62 QC M6: the danger hue (CV.TONES.danger.fill)
 		end
 	end
 	LairRT.lit[r.fight] = lit

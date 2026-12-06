@@ -331,15 +331,16 @@ end
 --   danger   orange-red, diagonal hazard stripes: "get out of this area"
 --   safe     sky blue, concentric rings: "stand here" (blue, never green:
 --            red / green is the common colour-blind confusion)
---   lethal   crimson with a gold double rim and cross bars: a boss signature
+--   lethal   deep violet (a large luminance gap from danger) with a white double
+--            rim and cross bars: a boss signature (QC M5, lead decision)
 -- Each tone has its own pattern, so it reads without colour (verify-
 -- combatvfx: tones stay apart under simulated protanopia / deuteranopia /
 -- tritanopia, and no two tones share a pattern).
 ------------------------------------------------------------------------------
 CV.TONES = {
-	danger = {fill = "FF4F3A", edge = "FFD2A8", deep = "7A1408", pattern = "stripes", stripe = 0.55},
+	danger = {fill = "FF4F3A", edge = "FFB070", deep = "7A1408", pattern = "stripes", stripe = 0.55},
 	safe = {fill = "3FA9F5", edge = "E6F6FF", deep = "0C3A66", pattern = "rings", stripe = 0.5},
-	lethal = {fill = "D81B5C", edge = "FFD86B", deep = "4A0620", pattern = "bars", stripe = 0.6},
+	lethal = {fill = "4A1A8C", edge = "FFFFFF", deep = "C9A6FF", pattern = "bars", stripe = 0.6},
 }
 -- Shapes. fill = how the progress grows to the impact:
 --   radial (centre outward), apex (cone from the boss), along (from the
@@ -405,6 +406,7 @@ CV.TELEGRAPH = {
 	PULSE_HZ = 1.6, URGENT_HZ = 5,
 	STRIPE_SPEED = 0.6,     -- pattern scroll (cycles per second); 0 under reduced motion
 	SYNC_TOLERANCE = 0.6,   -- a boss's TelegraphAt within this many seconds re-times the decal (§48)
+	SYNC_RANGE = 120,       -- QC L1: only a boss this close to the warning can re-time it
 	HALF_WIDTH = 80, HALF_DEPTH = 40, -- the half-arena plane (covers every arena corner)
 	CONE_ANGLE = 60, CONE_LENGTH = 24,
 	LINE_WIDTH = 3, LINE_LENGTH = 40,
@@ -417,9 +419,10 @@ function CV.fillAt(now, at, windup)
 	return math.clamp(1 - (at - now) / windup, 0, 1) -- exactly 0 at the warning and 1 at the impact
 end
 -- Rim pulse (0..1) at `elapsed` seconds into a windup at `progress`: slow
--- before CV.TELEGRAPH.URGENT, fast after (reduced motion: a steady rim).
-function CV.urgency(progress, elapsed, reduced)
-	if reduced then return if progress >= CV.TELEGRAPH.URGENT then 1 else 0.6 end
+-- before CV.TELEGRAPH.URGENT, fast after. Reduced motion or Flashing effects
+-- off (QC M4): a steady rim (no blinking at all).
+function CV.urgency(progress, elapsed, reduced, flashing)
+	if reduced or flashing == false then return if progress >= CV.TELEGRAPH.URGENT then 1 else 0.6 end
 	local hz = if progress >= CV.TELEGRAPH.URGENT then CV.TELEGRAPH.URGENT_HZ else CV.TELEGRAPH.PULSE_HZ
 	return 0.5 + 0.5 * math.sin(elapsed * hz * 2 * math.pi)
 end
@@ -436,6 +439,28 @@ function CV.impactFlash(flashing)
 end
 -- Flashing allowed: the §50 rule (shared/LightingProfiles.lua L.flashingAllowed).
 function CV.flashingAllowed(setting, reduced) return reduced ~= true and setting ~= false end
+-- Hand-off (QC H2 / H3): the VFX layer claims every warning it drew; for any
+-- warning nobody claimed (a full pool, an error, the layer down)
+-- combat.client.lua draws its legacy part a moment later. The module table
+-- is shared by every LocalScript that requires it.
+CV.claims = {}
+CV.CLAIM_LIFE = 2
+CV.CLAIM_WAIT = 0.05 -- seconds combat.client waits before it checks a claim
+function CV.telegraphKey(payload)
+	if type(payload) ~= "table" then return "" end
+	local c = payload.center
+	local x, z = 0, 0
+	if typeof(c) == "Vector3" then x, z = math.floor(c.X + 0.5), math.floor(c.Z + 0.5) end
+	return string.format("%s:%d:%d:%s", tostring(payload.kind), x, z, tostring(payload.name))
+end
+function CV.claim(key, now)
+	for k, t in pairs(CV.claims) do if now - t > CV.CLAIM_LIFE then CV.claims[k] = nil end end
+	CV.claims[key] = now
+end
+function CV.claimed(key, now)
+	local t = CV.claims[key]
+	return t ~= nil and now - t <= CV.CLAIM_LIFE
+end
 CV.FLASHING_ATTR = "IsleSettingFlashing"
 CV.REDUCED_ATTR = "IsleSettingReducedMotion"
 CV.GRAPHICS_ATTR = "IsleSettingGraphics"

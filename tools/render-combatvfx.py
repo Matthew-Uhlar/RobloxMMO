@@ -295,7 +295,7 @@ def telegraphs(d, path):
     img = cv.image()
     draw = ImageDraw.Draw(img)
     label(draw, 20, 18, "Telegraph decals (§62): every shape, fill to the server's impact, Flashing on / off, lethal signature tone", 22, (255, 216, 107))
-    label(draw, 20, 50, "danger = orange-red diagonal stripes   ·   safe = sky blue concentric rings   ·   lethal = crimson bars + gold double rim", 15)
+    label(draw, 20, 50, "danger = orange-red diagonal stripes   ·   safe = sky blue concentric rings   ·   lethal = violet bars + white double rim", 15)
     for c, (title, _, _) in enumerate(cols):
         label(draw, 190 + c * cw + cw // 2, 76, title, 15, anchor="mm")
     for r, shape in enumerate(rows):
