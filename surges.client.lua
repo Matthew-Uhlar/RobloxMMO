@@ -131,49 +131,52 @@ local function settings()
 	local tier = player:GetAttribute("IsleSettingGraphics")
 	return V.budget(if type(tier) == "string" then tier else "High", isMobile()), V.rules(reduced, player:GetAttribute("IsleSettingFlashing"))
 end
+-- QC L6: pooled objects go through SG.Vfx.acquire, which rebuilds one whose
+-- reparent fails (destroyed / locked) instead of erroring every scan.
+local function parentTo(obj, parent)
+	return pcall(function() obj.Parent = parent end)
+end
 local function highlight(i)
-	local h = S.pool[i]
-	if not h then
-		h = Instance.new("Highlight")
+	S.maxH = math.max(S.maxH or 0, i)
+	return V.acquire(S.pool, i, fxFolder(), function()
+		local h = Instance.new("Highlight")
 		h.Name = "SurgeGlow"
 		h.DepthMode = Enum.HighlightDepthMode.Occluded
 		h.Enabled = false
-		h.Parent = fxFolder()
-		S.pool[i] = h
-	end
-	return h
+		return h
+	end)
 end
 local function emitter(i, part, look, rules)
-	local e = S.emitters[i]
-	if not e then
-		e = Instance.new("ParticleEmitter")
-		e.Name = "SurgeSparkle"
-		e.LightEmission, e.Rate, e.Speed = 0.8, 6, NumberRange.new(1, 2.5)
-		e.Lifetime = NumberRange.new(0.6, 1.2)
-		e.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0)})
-		S.emitters[i] = e
+	S.maxE = math.max(S.maxE or 0, i)
+	local e = V.acquire(S.emitters, i, part, function()
+		local o = Instance.new("ParticleEmitter")
+		o.Name = "SurgeSparkle"
+		o.LightEmission, o.Rate, o.Speed = 0.8, 6, NumberRange.new(1, 2.5)
+		o.Lifetime = NumberRange.new(0.6, 1.2)
+		o.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0)})
+		return o
+	end)
+	if e then
+		e.Color = ColorSequence.new(hex(look.particle))
+		e.Enabled = rules.particles
 	end
-	e.Color = ColorSequence.new(hex(look.particle))
-	e.Enabled = rules.particles
-	e.Parent = part
 	return e
 end
 local function light(i, part, look)
-	local l = S.lights[i]
-	if not l then
-		l = Instance.new("PointLight")
-		l.Name = "SurgeLantern"
-		l.Range, l.Brightness, l.Shadows = 14, 1.6, false
-		S.lights[i] = l
-	end
-	l.Color = hex(look.fill)
-	l.Parent = part
+	S.maxL = math.max(S.maxL or 0, i)
+	local l = V.acquire(S.lights, i, part, function()
+		local o = Instance.new("PointLight")
+		o.Name = "SurgeLantern"
+		o.Range, o.Brightness, o.Shadows = 14, 1.6, false
+		return o
+	end)
+	if l then l.Color = hex(look.fill) end
 	return l
 end
 local function clearFx(fromH, fromE, fromL)
-	for i = fromH, #S.pool do local h = S.pool[i]; h.Enabled = false; h.Adornee = nil end
-	for i = fromE, #S.emitters do S.emitters[i].Enabled = false; S.emitters[i].Parent = nil end
-	for i = fromL, #S.lights do S.lights[i].Parent = nil end
+	for i = fromH, S.maxH or 0 do local h = S.pool[i]; if h and not pcall(function() h.Enabled = false; h.Adornee = nil end) then S.pool[i] = nil end end
+	for i = fromE, S.maxE or 0 do local e = S.emitters[i]; if e then pcall(function() e.Enabled = false end); if not parentTo(e, nil) then S.emitters[i] = nil end end end
+	for i = fromL, S.maxL or 0 do local l = S.lights[i]; if l and not parentTo(l, nil) then S.lights[i] = nil end end
 end
 -- Rescan the nodes near the player (every V.SCAN s): the nearest event nodes, lit ones first.
 function S.scan()
@@ -203,20 +206,22 @@ function S.scan()
 	local nh, ne, nl = 0, 0, 0
 	for _, pick in ipairs(picks) do
 		if nh >= budget.highlights then break end
+		local h = highlight(nh + 1)
+		if not h then break end
 		nh += 1
-		local h = highlight(nh)
 		h.FillColor, h.OutlineColor = hex(look.fill), hex(look.outline)
 		h.FillTransparency, h.OutlineTransparency = 0.55, 0.1
 		h.Adornee = pick.node.Parent and pick.node.Parent:IsA("Model") and pick.node.Parent or pick.node
 		h.Enabled = true
-		if rules.particles and ne < budget.emitters then ne += 1; emitter(ne, pick.node, look, rules) end
-		if look.light and nl < budget.lights then nl += 1; light(nl, pick.node, look) end
+		if rules.particles and ne < budget.emitters and emitter(ne + 1, pick.node, look, rules) then ne += 1 end
+		if look.light and nl < budget.lights and light(nl + 1, pick.node, look) then nl += 1 end
 	end
 	-- The Sundered Champion: ringed while it stands.
 	for _, model in ipairs(Tags:GetTagged("IsleMonster")) do
 		if model:GetAttribute("SurgeChampion") == true and model:GetAttribute("Dead") ~= true and nh < budget.highlights + 1 then
+			local h = highlight(nh + 1)
+			if not h then break end
 			nh += 1
-			local h = highlight(nh)
 			h.FillColor, h.OutlineColor = hex(V.Looks.incursion.fill), hex(V.Looks.incursion.outline)
 			h.FillTransparency, h.OutlineTransparency = 0.7, 0
 			h.Adornee, h.Enabled = model, true
@@ -226,8 +231,9 @@ function S.scan()
 	S.windOn(look.wind == true and rules.particles and SG.gust(t) and budget.emitters > 0, root, look)
 end
 function S.windOn(on, root, look)
-	if not on then if S.wind then S.wind.Enabled = false end return end
-	if not S.wind then
+	if not on then if S.wind then pcall(function() S.wind.Enabled = false end) end return end
+	local holder = {S.wind}
+	S.wind = V.acquire(holder, 1, root, function()
 		local e = Instance.new("ParticleEmitter")
 		e.Name = "SurgeGust"
 		e.Rate, e.LightEmission = 18, 0.4
@@ -236,10 +242,10 @@ function S.windOn(on, root, look)
 		e.SpreadAngle = Vector2.new(25, 8)
 		e.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(1, 0.02)})
 		e.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1)})
-		S.wind = e
-	end
+		return e
+	end)
+	if not S.wind then return end
 	S.wind.Color = ColorSequence.new(hex(look.particle))
-	S.wind.Parent = root
 	S.wind.Enabled = true
 end
 -- Breathing highlights (not under reduced motion); a pulse at the champion call only with Flashing effects on.
@@ -248,7 +254,7 @@ function S.pulse(dt)
 	if not rules.pulse then return end
 	S.clock = (S.clock or 0) + dt
 	local a = 0.45 + 0.15 * math.sin(S.clock * 2 * math.pi / V.PULSE)
-	for _, h in ipairs(S.pool) do if h.Enabled then h.FillTransparency = a end end
+	for _, h in pairs(S.pool) do if h.Enabled then h.FillTransparency = a end end
 end
 function S.phaseChanged(live)
 	local key = live and (live.k .. ":" .. live.phase) or "none"

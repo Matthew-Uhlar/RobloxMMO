@@ -341,7 +341,7 @@ Surges team (contract §63; not yet QC-reviewed or published). Original hourly, 
 - **Mining:** Aether Vein Rush (lit veins), Delver's Raffle (tickets drawn at the bell).
 - **Woodcutting:** Gale Harvest (gusts knock bonus logs), Heartwood Bloom (blooming trees).
 - **Fishing:** Sky Shoal (shoals with rare catches), Lantern Tide (netted lanterns).
-- **Combat:** Sundered Incursion (faster respawns in one region, three waves on a shared bar, then the Sundered Champion), Bounty Hunt (a marked creature).
+- **Combat:** Sundered Incursion (extra event-only spawns in one region, three waves on a shared bar, then the Sundered Champion), Bounty Hunt (a marked creature).
 
 **How it plays:**
 - Toasts warn 2 minutes before the start, then at the start. The HUD panel sits in the §61 feature slot: countdown, shared bar, your points, active minutes, tier and what the next tier needs.
@@ -362,3 +362,12 @@ Surges team (contract §63; not yet QC-reviewed or published). Original hourly, 
 **Tests:** `verify-surges.luau`, about 15.6k checks, in both build lists.
 
 **Needs Studio:** see §63.
+
+**§63 QC fix round (2026-12-06):** all findings are fixed (H1, M1–M7, L1–L7), each with a regression test in verify-surges. Lead decisions applied:
+- the surge tools are bound;
+- brews are capped at 3 per 8-surge cycle;
+- the XP cap now covers festival × Council × mastery × pet;
+- ranks count points scored on that server, need 4 / 6 / 8 qualifying contributors, and never apply on private servers;
+- incursions add event-only spawns instead of speeding normal respawns.
+
+`Data.Surges.enabled = false` keeps the other suites surge-free. See contract §63 "QC fix round".

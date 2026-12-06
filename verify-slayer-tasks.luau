@@ -1323,7 +1323,7 @@ do
 end
 do
 	local source = fs.readFile("combat.server.lua")
-	ok(has(source, 'env.bridge("kill", player, {monster = r.id, task = L.taskCredit(r, player), champion = r.champion}, function(reply) L.onKillReply(player, r, reply) end)'), "kill bridge carries task credit, the §63 champion flag and the superior hook")
+	ok(has(source, 'env.bridge("kill", player, {monster = r.id, task = L.taskCredit(r, player), champion = r.champion, surge = r.surgeSpawn,\n\t\t\t\tdamage = if r.champion and r.contributors[player] then r.contributors[player].damage else nil}, function(reply) L.onKillReply(player, r, reply) end)'), "kill bridge carries task credit, the §63 champion flag and the superior hook")
 	ok(has(source, "slayerStep() -- Slayer tasks section"), "runtime spawns superiors")
 	ok(has(source, 'GetAttributeChangedSignal("SlayerTask"):Connect(function() Logic.invalidateStats(player) end)'), "task change drops cached stats")
 	ok(has(source, 'GetAttributeChangedSignal("SlayerVisor"):Connect(function() Logic.invalidateStats(player) end)'), "visor change drops cached stats")

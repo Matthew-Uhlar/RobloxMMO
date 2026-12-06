@@ -23,6 +23,9 @@ local function loadModule(path, env)
 	return luau.load(source, { debugName = path, environment = env or {}, injectGlobals = true })()
 end
 local Data = loadModule("shared/GameData.lua")
+-- §63 QC L7: this suite pins festival XP / yield exactly; Sky Surges (their own suite) never run here,
+-- whatever the calendar times, so SG.EPOCH / SG.OFFSET can move freely.
+Data.Surges.enabled = false
 local Progression = loadModule("shared/Progression.lua", { script = nil })
 Progression.useData(Data)
 local Cal = Data.Calendar
@@ -464,10 +467,7 @@ ok(has(state.message, "+24 Mining XP"), "harvest message shows doubled XP")
 eq(gather(a, "Timber").xp.Woodcutting, 24, "surge leaves Woodcutting XP alone")
 world:SetAttribute("AetherEventKey", "DeepveinSurge:" .. (surge.starts - 999))
 before = xp(a, "Mining")
--- §63: a Sky Surge for Mining may be running at this calendar time; its own capped uplift still applies.
-local sky = Data.Surges.at(utc + 30)
-local skyMult = if sky.active and sky.event.skill == "Mining" then Data.Surges.xpMult(sky.event, 1) else 1
-eq(gather(a, "Ore").xp.Mining - before, math.floor(12 * skyMult), "forged event end is ignored")
+eq(gather(a, "Ore").xp.Mining - before, 12, "forged event end is ignored")
 -- Glimmertide Festival: +1 fish and festival-only carp.
 jump(glimmer.starts + 5)
 a = rejoin(a)

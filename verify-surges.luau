@@ -160,8 +160,14 @@ do
 	eq(SG.breakOutcome(SG.EventById.VeinRush, ore, false, false, function() return 0 end).points, 2, "a dark vein: 1 + tier")
 	local litO = SG.breakOutcome(SG.EventById.VeinRush, ore, true, false, function() return 0.99 end)
 	ok(litO.points == 4 and litO.extra.Ore == 1, "a lit vein: double points, +1 ore")
-	local shoal = SG.breakOutcome(SG.EventById.SkyShoal, Data.ResourceTiers.Fishing[1], true, false, function() return 0.01 end)
+	local glass = Data.ResourceTiers.Fishing[2]
+	local shoal = SG.breakOutcome(SG.EventById.SkyShoal, Data.ResourceTiers.Fishing[1], true, false, function() return 0.01 end, {level = glass.level, rod = glass.tool})
 	ok(shoal.extra.Glassfin == 1, "a shoal's rare catch is the next tier fish")
+	-- QC M6: never a fish above the angler's level or rod.
+	local low = SG.breakOutcome(SG.EventById.SkyShoal, Data.ResourceTiers.Fishing[1], true, false, function() return 0.01 end, {level = glass.level - 1, rod = 9})
+	ok(low.extra.Fish == 1 and low.extra.Glassfin == nil, "QC M6: below the upgraded fish's level, the bonus is the same fish")
+	local norod = SG.breakOutcome(SG.EventById.SkyShoal, Data.ResourceTiers.Fishing[1], true, false, function() return 0.01 end, {level = 99, rod = glass.tool - 1})
+	ok(norod.extra.Fish == 1, "QC M6: below the upgraded fish's rod tier, the same fish")
 	local gustO = SG.breakOutcome(SG.EventById.GaleHarvest, Data.ResourceTiers.Woodcutting[1], false, true, function() return 0.1 end)
 	ok(gustO.extra.Timber == 1, "a gust knocks a bonus log")
 	eq(next(SG.breakOutcome(SG.EventById.GaleHarvest, Data.ResourceTiers.Woodcutting[1], false, false, function() return 0.1 end).extra), nil, "no gust, no bonus log")
@@ -386,6 +392,91 @@ do
 	ok(nf.particles and nf.pulse and not nf.flash, "Flashing effects off: no flash")
 	ok(SG.Vfx.rules(false, nil).flash, "flashing by default")
 end
+-- QC fix round (pure rules): one regression per finding.
+do
+	-- H1: the surge tools are bound (untradeable, value 1); unique offers tracked on the journal; brew cap.
+	for _, t in ipairs(SG.ToolDefs) do
+		local d = Data.Items[t.id]
+		ok(d.untradeable == true and d.value == 1, "QC H1: " .. t.id .. " is bound (untradeable, value 1)")
+		ok(not Data.Trade.tradeable(t.id, Data.Items) and has(Data.Trade.itemRefusal(t.id, Data.Items), "bound"), "QC H1: " .. t.id .. " refused by direct trade")
+		ok(SG.ShopById[t.id].unique, "QC H1: one per journal")
+	end
+	local mb = SG.migrate({bought = {SurgeglassPickaxe = true, ProspectorsBrew = true, Nope = true}, brews = {c = 7, n = 99}})
+	ok(mb.bought.SurgeglassPickaxe and mb.bought.ProspectorsBrew == nil and mb.bought.Nope == nil, "QC H1: bought keeps unique offers only")
+	ok(mb.brews.c == 7 and mb.brews.n == SG.BREW_CAP, "QC H1: the brew count is bounded")
+	local brewCoins = 0
+	for _, e in ipairs(SG.Shop) do
+		if e.group == "consumables" then brewCoins = math.max(brewCoins, Data.Items[e.item].value * e.amount) end
+	end
+	ok(brewCoins * SG.BREW_CAP <= 800, "QC H1: brews resell for at most " .. brewCoins * SG.BREW_CAP .. " coins per 8-hour cycle")
+	eq(SG.cycleNow(SG.window(15).starts), 1, "QC H1: surge 15 is in cycle 1")
+	-- M1: festival × council × mastery × pet; the surge fills only the gap to +25 %.
+	local vr = SG.EventById.VeinRush
+	local council = 1.15
+	local m = SG.xpMult(vr, council)
+	ok(m * council <= SG.XP_CAP + 1e-9 and m > 1, "QC M1: with Council +15 % the total stays at +25 % (×" .. m .. ")")
+	eq(SG.xpMult(vr, 1.15 * 1.1 * 1.05), 1, "QC M1: council × festival × pet already past the cap: no surge uplift")
+	eq(SG.xpMult(vr, 1), vr.xpMult, "QC M1: nothing else running: the event's full uplift")
+	-- M2 / L1: migration keeps the Champion flag and the minute bucket.
+	local k = 0
+	while SG.window(k).id ~= "SunderedIncursion" do k += 1 end
+	local mm = SG.migrate({cur = {k = k, e = "SunderedIncursion", s = 50, m = 3, b = 1, bp = 33, ch = true, kc = 5, nk = {a = 3, [5] = 1}, lb = {x = 9}}})
+	ok(mm.cur.ch == true and mm.cur.b == 1 and mm.cur.bp == 33 and mm.cur.kc == 5, "QC M2 / L1: ch, the minute bucket and kills survive a rejoin")
+	ok(mm.cur.nk.a == 3 and mm.cur.nk[5] == nil and mm.cur.lb.x == 9, "QC M7: node maps keep string keys only")
+	local bad = SG.migrate({cur = {k = k, e = "SunderedIncursion", b = 99, bp = 400}})
+	ok(bad.cur.b == -1 and bad.cur.bp == 0, "QC L1: a bucket outside the window resets")
+	-- L3: one stochastic rounding.
+	eq(SG.round(13.8, 0.5), 14, "QC L3: rounds up below the fraction")
+	eq(SG.round(13.8, 0.9), 13, "QC L3: rounds down above it")
+	eq(SG.round(14, 0), 14, "QC L3: whole numbers stay")
+	local sum = 0
+	for i = 0, 999 do sum += SG.round(13.8, (i + 0.5) / 1000) end
+	ok(math.abs(sum / 1000 - 13.8) < 0.01, "QC L3: exact on average")
+	-- M5: the bonus once per node key per lit slot / gust.
+	local cur = SG.newEntry(SG.window(1))
+	local t0 = SG.window(1).starts
+	ok(SG.bonusAllowed(cur, "n1", true, false, t0), "QC M5: a fresh lit node pays")
+	cur.lb.n1 = SG.litSlot(t0)
+	ok(not SG.bonusAllowed(cur, "n1", true, false, t0 + 1), "QC M5: not twice in one lit slot")
+	ok(SG.bonusAllowed(cur, "n2", true, false, t0 + 1), "QC M5: another lit node pays")
+	ok(SG.bonusAllowed(cur, "n1", true, false, t0 + SG.LIT_SLOT), "QC M5: the next slot pays again")
+	cur.gb.n1 = SG.gustIndex(t0)
+	ok(not SG.bonusAllowed(cur, "n1", false, true, t0) and SG.bonusAllowed(cur, "n1", false, true, t0 + SG.GUST_CYCLE), "QC M5: once per node per gust")
+	-- M7: node fading, distinct work for the top tier, bounded maps.
+	local seq = {}
+	for n = 1, 14 do table.insert(seq, SG.nodePoints(2, n)) end
+	eq(table.concat(seq, ","), "2,2,2,2,2,2,1,1,1,1,1,1,0,0", "QC M7: one node fades: full, half, none")
+	eq(SG.tierFor(840, 20, 3).id, "Contributor", "QC M7: the Champion tier needs 4 distinct nodes or kills")
+	eq(SG.tierFor(840, 20, 4).id, "Champion", "QC M7: 4 distinct is enough")
+	local map = {}
+	for i = 1, SG.NODE_MAP_MAX + 5 do SG.mapSet(map, "k" .. i, 1) end
+	local n = 0
+	for _ in pairs(map) do n += 1 end
+	eq(n, SG.NODE_MAP_MAX, "QC M7: node maps are bounded")
+	eq(SG.distinctOf({nk = {a = 1, b = 1}, kc = 5}), 5, "QC M7: kills count as distinct work")
+	-- M3: rank minimums.
+	ok(SG.RANK_MIN[1] == 4 and SG.RANK_MIN[2] == 6 and SG.RANK_MIN[3] == 8, "QC M3: 4 / 6 / 8 qualifying contributors per rank")
+	-- L6: a pooled object whose reparent fails is rebuilt.
+	local function obj(locked)
+		return setmetatable({}, {__newindex = function(t, key, v)
+			if key == "Parent" and locked then error("The Parent property is locked") end
+			rawset(t, key, v)
+		end})
+	end
+	local pool = {obj(true)}
+	local made = 0
+	local got = SG.Vfx.acquire(pool, 1, "folder", function() made += 1; return obj(false) end)
+	ok(got ~= nil and made == 1 and pool[1] == got and got.Parent == "folder", "QC L6: a locked pooled object is replaced")
+	local again = SG.Vfx.acquire(pool, 1, "part", function() made += 1; return obj(false) end)
+	ok(again == got and made == 1 and got.Parent == "part", "QC L6: a healthy one is reused")
+	eq(SG.Vfx.acquire({}, 1, "x", function() return obj(true) end), nil, "QC L6: nothing when even a fresh one cannot be placed")
+	eq(SG.Vfx.acquire({}, 1, "x", function() error("no instances") end), nil, "QC L6: a failed build is skipped")
+	-- L7: the switch the other suites use.
+	SG.enabled = false
+	ok(not SG.at(SG.window(3).starts + 5).active, "QC L7: a disabled schedule never runs")
+	SG.enabled = true
+	ok(SG.at(SG.window(3).starts + 5).active, "QC L7: and runs again when enabled")
+end
 local partA = checks
 print("PASS: " .. partA .. " Sky Surges rule assertions.")
 
@@ -509,7 +600,7 @@ local function newServer(store, clock, skew)
 		RunService = {IsStudio = function() return false end},
 	}
 	local env = {
-		game = {GetService = function(_, name) return S.services[name] end, BindToClose = function(_, f) S.onClose = f end},
+		game = {GetService = function(_, name) return S.services[name] end, BindToClose = function(_, f) S.onClose = f end, PrivateServerId = ""},
 		workspace = {GetAttribute = function(_, key) return S.wsAttrs[key] end, SetAttribute = function(_, key, v) S.wsAttrs[key] = v end,
 			FindFirstChild = function(_, name) return if name == "Townsfolk" then townsfolk else nil end},
 		Vector3 = Vector3, CFrame = CFrame,
@@ -555,6 +646,7 @@ local function newServer(store, clock, skew)
 		},
 	}
 	luau.load(serverSource, {environment = env, injectGlobals = true})()
+	S.game = env.game
 	S.trophyRandom = S.seedless[#S.seedless]
 	for _, o in ipairs(S.objects) do
 		if o.OnServerInvoke then S.remote = o end
@@ -620,6 +712,7 @@ end
 -- Part B helpers
 ------------------------------------------------------------------------------
 local X = Data.XP_TABLE
+local ORIG_COUNCIL_XP = Data.Council.xpMult
 local function profileOf(store, id) return store.data["p" .. id] and store.data["p" .. id].profile end
 local store = newStore()
 local clock = {utc = SG.EPOCH, cpu = 10}
@@ -655,29 +748,49 @@ local function toasted(s, phase)
 	return nil
 end
 local function curOf(s) return s.surges and s.surges.cur end
--- A node position (2-stud grid on x, z = 0) that is dark for every lit slot of surge k (or lit now).
-local function darkX(k)
+-- Node positions (2-stud grid on x, z = 0) that stay dark for every lit slot of surge k.
+local CURK = nil
+local darkCache = {}
+local function darkXs(k)
+	if darkCache[k] then return darkCache[k] end
 	local w = SG.window(k)
-	for x = 2, 40000, 2 do
+	local list = {}
+	for x = 2, 400000, 2 do
 		local dark = true
 		for t = w.starts, w.ends, SG.LIT_SLOT do if SG.lit(k, SG.nodeKey(x, 0), t) then dark = false; break end end
-		if dark then return x end
+		if dark then table.insert(list, x); if #list >= 24 then break end end
 	end
-	error("no dark node")
+	assert(#list == 24, "dark nodes")
+	darkCache[k] = list
+	return list
 end
-local function litX(k, t)
-	for x = 2, 40000, 2 do
-		if SG.lit(k, SG.nodeKey(x, 0), t) and SG.lit(k, SG.nodeKey(x, 0), t + 5) then return x end
+local function darkX(k) return darkXs(k)[1] end
+local function litX(k, t, skip)
+	skip = skip or 0
+	for x = 2, 400000, 2 do
+		if SG.lit(k, SG.nodeKey(x, 0), t) and SG.lit(k, SG.nodeKey(x, 0), t + 5) then
+			if skip == 0 then return x end
+			skip -= 1
+		end
 	end
 	error("no lit node")
 end
+-- A break at x, or (x nil) at the player's next dark node of surge CURK (players work many nodes).
 local function gatherAt(sv, p, item, x)
-	p.root.Position = Vector3.new(x or 0, 5000, 0)
+	if x == nil then
+		local list = darkXs(CURK)
+		p.cursor = ((p.cursor or 0) % #list) + 1
+		x = list[p.cursor]
+	end
+	p.root.Position = Vector3.new(x, 5000, 0)
 	return sv.gather(p, item)
 end
-local function kill(sv, p, monster, task, champion)
+local function kill(sv, p, monster, task, champion, extra)
 	clock.cpu += 1
-	return sv.bridge.OnInvoke("kill", p, {monster = monster, task = task, champion = champion})
+	local payload = {monster = monster, task = task, champion = champion}
+	for key, v in pairs(extra or {}) do payload[key] = v end
+	if champion and payload.damage == nil then payload.damage = Data.Monsters[monster].hp end
+	return sv.bridge.OnInvoke("kill", p, payload)
 end
 local function at(t)
 	clock.utc = t; clock.cpu += 1
@@ -698,7 +811,8 @@ end
 ------------------------------------------------------------------------------
 local KV = findK(24, function(w) return w.id == "VeinRush" end)
 local W = SG.window(KV)
-local DARK = darkX(KV)
+CURK = KV
+local SINGLE = darkXs(KV)[1]
 at(W.warn - 30)
 tickAll()
 local l0 = live(S1)
@@ -709,12 +823,15 @@ local Cb = seed(S1, 9103)
 local D = seed(S1, 9104)
 local E = seed(S1, 9105)
 local Kr = seed(S1, 9106)
+local Mac = seed(S1, 9107)
+local fillers = {}
+for i = 1, 5 do fillers[i] = seed(S1, 9110 + i) end
 local sa = st(S1, A)
 local axp, aitems = sa.xp, sa.items
 ok(type(sa.surges) == "table" and not sa.surges.active and sa.surges.next.e == "VeinRush", "the snapshot names the next surge")
 -- Baseline (no surge): one dark Ore break.
 local xp0, ore0 = axp.Mining, aitems.Ore or 0
-local g0 = gatherAt(S1, A, "Ore", DARK)
+local g0 = gatherAt(S1, A, "Ore")
 local baseXp, baseOre = axp.Mining - xp0, (aitems.Ore or 0) - ore0
 ok(baseXp > 0 and baseOre > 0 and not has(g0.message, "surge"), "a break before the surge earns no surge points (" .. tostring(g0.message) .. ")")
 eq(curOf(st(S1, A)), nil, "no entry before the bell")
@@ -735,25 +852,38 @@ ok(toasted(st(S1, B), "start"), "the start toast")
 local function minute(m) at(W.starts + m * 60 + 2) end
 minute(0)
 xp0, ore0 = axp.Mining, aitems.Ore or 0
-local g1 = gatherAt(S1, A, "Ore", DARK)
+local g1 = gatherAt(S1, A, "Ore")
 eq(axp.Mining - xp0, math.floor(baseXp * SG.xpMult(SG.EventById.VeinRush, 1)), "XP uplift during the surge (×" .. SG.EventById.VeinRush.xpMult .. ")")
 ok((axp.Mining - xp0) / baseXp <= SG.XP_CAP, "XP uplift ≤ +25 %")
 eq((aitems.Ore or 0) - ore0, baseOre, "a dark vein gives no bonus ore")
 ok(has(g1.message, "+2 surge pts"), "the harvest line names the surge points (" .. tostring(g1.message) .. ")")
-for _ = 1, 7 do gatherAt(S1, A, "Ore", DARK) end
-for _ = 1, 4 do gatherAt(S1, B, "Ore", DARK) end
-for _ = 1, 22 do gatherAt(S1, Cb, "Ore", DARK) end
-for _ = 1, 5 do gatherAt(S1, E, "Ore", DARK) end
-for _ = 1, 5 do gatherAt(S1, Kr, "Ore", DARK) end
-local sc = st(S1, Cb)
-eq(curOf(sc).s, SG.MINUTE_CAP, "a macro burst is capped at " .. SG.MINUTE_CAP .. " points a minute")
+-- QC L3: one stochastic rounding (a low roll rounds 12 × 1.15 = 13.8 up).
+S1.jitter = 0
+xp0 = axp.Mining
+gatherAt(S1, A, "Ore")
+eq(axp.Mining - xp0, math.ceil(baseXp * SG.EventById.VeinRush.xpMult), "QC L3: stochastic rounding (a low roll rounds up)")
+S1.jitter = nil
+for _ = 1, 6 do gatherAt(S1, A, "Ore") end
+for _ = 1, 4 do gatherAt(S1, B, "Ore") end
+for _ = 1, 22 do gatherAt(S1, Cb, "Ore") end
+for _ = 1, 5 do gatherAt(S1, E, "Ore") end
+for _ = 1, 5 do gatherAt(S1, Kr, "Ore") end
+eq(curOf(st(S1, Cb)).s, SG.MINUTE_CAP, "a macro burst is capped at " .. SG.MINUTE_CAP .. " points a minute")
+-- QC L1: leaving and rejoining in the same minute never resets the minute cap.
+S1.leave(Cb)
+Cb = S1.join(9103)
+gatherAt(S1, Cb, "Ore")
+gatherAt(S1, Cb, "Ore")
+eq(curOf(st(S1, Cb)).s, SG.MINUTE_CAP, "QC L1: a rejoin keeps the minute's cap")
 eq(curOf(st(S1, A)).s, 16, "8 dark breaks = 16 points")
 for m = 1, 7 do
 	minute(m)
-	for _ = 1, 8 do gatherAt(S1, A, "Ore", DARK) end
-	if m <= 3 then for _ = 1, 4 do gatherAt(S1, B, "Ore", DARK) end end
-	if m <= 2 then for _ = 1, 5 do gatherAt(S1, Cb, "Ore", DARK) end end
-	if m == 1 then for _ = 1, 5 do gatherAt(S1, E, "Ore", DARK) end; for _ = 1, 5 do gatherAt(S1, Kr, "Ore", DARK) end end
+	for _ = 1, 8 do gatherAt(S1, A, "Ore") end
+	if m <= 3 then for _ = 1, 4 do gatherAt(S1, B, "Ore") end end
+	if m <= 2 then for _ = 1, 5 do gatherAt(S1, Cb, "Ore") end end
+	if m >= 4 then for _, f in ipairs(fillers) do for _ = 1, 4 do gatherAt(S1, f, "Ore") end end end
+	if m == 5 or m == 6 then for _ = 1, 7 do gatherAt(S1, Mac, "Ore", SINGLE) end end -- QC M7: a macro on one node
+	if m == 1 then for _ = 1, 5 do gatherAt(S1, E, "Ore") end; for _ = 1, 5 do gatherAt(S1, Kr, "Ore") end end
 	if m == 2 then
 		-- E leaves S1 (journal saved with its entry) and hops to S2; Kr leaves for a minute.
 		S1.leave(E)
@@ -769,32 +899,43 @@ for m = 1, 7 do
 		ok(saved.cur and saved.cur.k == KV and saved.cur.s == 20, "the leaving journal saved its entry")
 		E = S2.join(9105)
 		eq(curOf(st(S2, E)).s, 20, "the entry follows the journal to another server")
-		for _ = 1, 5 do gatherAt(S2, E, "Ore", DARK) end
+		for _ = 1, 5 do gatherAt(S2, E, "Ore") end
 	end
 	if m == 3 then
-		for _ = 1, 5 do gatherAt(S2, E, "Ore", DARK) end
+		for _ = 1, 5 do gatherAt(S2, E, "Ore") end
 		Kr = S1.join(9106)
 		eq(curOf(st(S1, Kr)).s, 20, "a rejoin continues the entry")
-		for _ = 1, 5 do gatherAt(S1, Kr, "Ore", DARK) end
+		for _ = 1, 5 do gatherAt(S1, Kr, "Ore") end
 	end
-	if m == 4 then for _ = 1, 5 do gatherAt(S1, Kr, "Ore", DARK) end end
+	if m == 4 then for _ = 1, 5 do gatherAt(S1, Kr, "Ore") end end
 	tickAll()
 end
--- A lit vein: double points and one bonus ore.
+eq(curOf(st(S1, Mac)).s, 6 * 2 + 6 * 1 + 2 * 0, "QC M7: one node fades (6 full, 6 half, then nothing)")
+-- QC M3: the board ranks what was scored here: E has 40 in its journal, 20 on each server.
+local rowE
+for _, row in ipairs(st(S2, E).surges.board) do if row.me then rowE = row end end
+ok(rowE and rowE.s == 20 and curOf(st(S2, E)).s == 40, "QC M3: S2's board counts only the points scored on S2")
+-- A lit vein: double points and one bonus ore; QC M5: once per node per lit slot.
 minute(8)
 local tl = clock.utc + 1
-local LIT = litX(KV, tl)
+local LIT, LIT2 = litX(KV, tl), litX(KV, tl, 1)
 ore0 = aitems.Ore or 0
 local before = curOf(st(S1, A)).s
 local g2 = gatherAt(S1, A, "Ore", LIT)
 eq((aitems.Ore or 0) - ore0, baseOre + 1, "a lit vein gives exactly one bonus ore")
 eq(curOf(st(S1, A)).s - before, 4, "a lit vein scores double")
 ok(has(g2.message, "surge-lit"), "the harvest line says the vein was lit")
+ore0, before = aitems.Ore or 0, curOf(st(S1, A)).s
+gatherAt(S1, A, "Ore", LIT)
+ok((aitems.Ore or 0) - ore0 == baseOre and curOf(st(S1, A)).s - before == 2, "QC M5: the same lit vein again in its slot: no bonus, normal points")
+ore0 = aitems.Ore or 0
+gatherAt(S1, A, "Ore", LIT2)
+eq((aitems.Ore or 0) - ore0, baseOre + 1, "QC M5: another lit vein pays its bonus")
 -- Idle presence.
 eq(curOf(st(S1, D)), nil, "an idle journal has no entry")
 local view = SG.hudView(st(S1, A).surges, live(S1), clock.utc)
 ok(view.active and view.score >= 128 and view.minutes == 9 and view.tier == "Contributor", "the HUD view: score, minutes, tier")
-ok(live(S1).n == 5 and live(S1).progress > 0 and live(S1).goal == SG.goalFor(SG.EventById.VeinRush, 5), "the shared bar on S1 (5 contributors)")
+ok(live(S1).n == 11 and live(S1).progress > 0, "the shared bar on S1 (11 contributors)")
 ok(live(S2).n == 1, "S2's own board")
 noWarnings(S1, "B1 harvests")
 -- The bell.
@@ -807,15 +948,16 @@ local function rec(sv, p) return st(sv, p).surges end
 local ra, rb, rc, rd, rk, re = rec(S1, A), rec(S1, B), rec(S1, Cb), rec(S1, D), rec(S1, Kr), rec(S2, E)
 eq(ra.cur, nil, "the entry closes at the bell")
 ok(ra.history[1] and ra.history[1].k == KV and ra.history[1].t == "Contributor", "A: Contributor")
-eq(ra.tokens, 6 + SG.TOP_BONUS[1], "A: Contributor tokens + first on the server")
+eq(ra.tokens, 6 + SG.TOP_BONUS[1], "A: Contributor tokens + first on the server (8 qualifying present)")
 eq(rk.tokens, 3 + SG.TOP_BONUS[2], "Kr: Participant + second (left and came back before the bell)")
-eq(rb.tokens, 3 + SG.TOP_BONUS[3], "B: Participant + third")
+eq(rb.tokens, 3 + SG.TOP_BONUS[3], "B: Participant + third (ties go to the lower UserId)")
+eq(rec(S1, fillers[1]).tokens, 3, "a fourth place: Participant only")
 eq(rc.tokens, 0, "C: a burst in three minutes earns nothing")
 ok(rc.history[1] and rc.history[1].t == nil, "C's surge is recorded without a tier")
 ok(toasted(st(S1, Cb), "reward") and has(Data.Features.announceText(toasted(st(S1, Cb), "reward")).body, "No reward"), "C is told why")
 eq(rd.tokens, 0, "D: idle presence earns nothing")
 eq(#rd.history, 0, "D: no history")
-eq(re.tokens, 3 + SG.TOP_BONUS[1], "E: paid once, on the server holding the journal at the bell (first there)")
+eq(re.tokens, 3, "QC M3: E is paid once on S2 and unranked there (one qualifying contributor < 4)")
 ok(toasted(st(S1, A), "reward"), "the reward toast")
 ok((aitems.SunsteelOre or 0) >= 12, "A: the material reward (the best ore at Mining 31)")
 for _, p in ipairs({A, B, Cb, D, Kr}) do eq(st(S1, p).coins, coins[p], "no coins from a surge") end
@@ -829,7 +971,7 @@ A = S1.join(9101)
 eq(rec(S1, A).tokens, tokensA, "a rejoin pays nothing more")
 S2.leave(E)
 E = S1.join(9105)
-eq(rec(S1, E).tokens, 3 + SG.TOP_BONUS[1], "a hop back to the first server pays nothing more")
+eq(rec(S1, E).tokens, 3, "a hop back to the first server pays nothing more")
 S1.leave(E)
 ok(table.find(profileOf(store, 9105).surges.paid, KV) ~= nil and profileOf(store, 9105).surges.cur == nil, "the paid key persisted with the journal")
 ok(live(S1).k == KV + 1 and (live(S1).phase == "idle" or live(S1).phase == "soon"), "the attribute moved on to the next surge")
@@ -851,6 +993,7 @@ end
 assert(inR and outR, "incursion creatures")
 local F = seed(S1, 9201, function(pr) pr.xp.Combat = X[60] end)
 local G = seed(S1, 9202)
+local G2 = seed(S2, 9203, function(pr) pr.xp.Combat = X[60] end)
 at(WI.starts + 1)
 tickAll()
 local li = live(S1)
@@ -862,35 +1005,53 @@ kill(S1, G, inR, false)
 eq(curOf(st(S1, G)), nil, "a tag-along kill (no damage share) scores nothing")
 kill(S1, F, outR, true)
 eq(curOf(st(S1, F)).s, pts, "a kill outside the region scores nothing")
-local goal = SG.goalFor(WI.event, 1)
+-- QC M4: an event-only spawn pays surge points and nothing else.
+local fc0 = st(S1, F).coins
+local beforeSpawn = curOf(st(S1, F)).s
+local reply = kill(S1, F, inR, true, nil, {surge = true})
+ok(reply and next(reply.drops) == nil and st(S1, F).coins == fc0, "QC M4: an event-only spawn pays no coins or drops")
+eq(curOf(st(S1, F)).s - beforeSpawn, pts, "QC M4: but scores surge points")
 local waves = {}
 local m = 0
-while live(S1).phase ~= "champion" and m < SG.MINUTES - 2 do
+while (live(S1).phase ~= "champion" or live(S2).phase ~= "champion") and m < SG.MINUTES - 4 do
 	at(WI.starts + m * 60 + 2)
-	for _ = 1, math.ceil(SG.MINUTE_CAP / pts) + 1 do kill(S1, F, inR, true) end
+	if live(S1).phase ~= "champion" then for _ = 1, math.ceil(SG.MINUTE_CAP / pts) + 1 do kill(S1, F, inR, true) end end
+	if live(S2).phase ~= "champion" then for _ = 1, math.ceil(SG.MINUTE_CAP / pts) + 1 do kill(S2, G2, inR, true) end end
 	tickAll()
 	waves[live(S1).wave] = true
 	m += 1
 end
-ok(live(S1).phase == "champion", "the full bar calls the Champion (" .. m .. " minutes)")
+ok(live(S1).phase == "champion" and live(S2).phase == "champion", "full bars call the Champion on both servers (" .. m .. " minutes)")
 ok(waves[1] and waves[2] and waves[3], "three waves on the way")
 eq(live(S1).progress, live(S1).goal, "the bar holds at its goal")
 ok(toasted(st(S1, G), "champion"), "everyone hears the Champion")
+-- QC L5: G's credited kill (a quarter of the base health in damage) wins the surge and pays a quarter.
+local hp = Data.Monsters[inR].hp
+kill(S1, G, inR, true, true, {damage = hp / 4})
+tickAll()
+ok(live(S1).phase == "won", "QC L5: any credited Champion kill wins the surge")
+eq(curOf(st(S1, G)).s, math.floor(SG.CHAMPION_POINTS / 4), "QC L5: Champion points by damage share vs base health")
 local before2 = curOf(st(S1, F)).s
-kill(S1, G, inR, true, true) -- G joins the Champion fight with a real share
 kill(S1, F, inR, true, true)
 kill(S1, F, inR, true, true) -- a repeated report
-tickAll()
 local cf = curOf(st(S1, F))
 eq(cf.s - before2, SG.CHAMPION_POINTS, "the Champion pays its points once")
-ok(cf.goal == true and live(S1).phase == "won", "the Champion falls: the surge is won")
+ok(cf.goal == true, "the Champion falls: the goal is shared")
 ok(toasted(st(S1, F), "goal"), "the goal toast")
+-- QC M2: kill → hop → kill: the Champion flag travels with the journal.
+S1.leave(F)
+F = S2.join(9201)
+ok(profileOf(store, 9201).surges.cur.ch == true, "QC M2: the Champion flag is saved")
+local before3 = curOf(st(S2, F)).s
+kill(S2, F, inR, true, true)
+eq(curOf(st(S2, F)).s, before3, "QC M2: a second Champion on another server pays nothing more")
+tickAll()
+ok(live(S2).phase == "won", "but it still wins that server's surge")
 at(WI.ends + 1)
 tickAll()
-local rf = rec(S1, F)
-eq(rf.tokens, 3 + SG.TOP_BONUS[1] + SG.GOAL_BONUS, "F: Participant + first + goal")
+eq(rec(S2, F).tokens, 3 + SG.GOAL_BONUS, "F: Participant + goal (unranked: fewer than 4 qualifying contributors)")
 eq(rec(S1, G).tokens, 0, "G: one Champion share is not a surge's work (no tier)")
-ok((st(S1, F).items.ArcaneDust or 0) >= 6, "combat surges pay Arcane Dust")
+ok((st(S2, F).items.ArcaneDust or 0) >= 6, "combat surges pay Arcane Dust")
 
 ------------------------------------------------------------------------------
 -- B3. Bounty Hunt: the marked creature, its region, the shared goal.
@@ -916,8 +1077,8 @@ ok(live(S2).phase == "won", "the shared goal is reached")
 ok(curOf(st(S2, H)).goal == true and toasted(st(S2, H), "goal"), "the goal flag and toast")
 at(WB.ends + 1)
 tickAll()
-local th = SG.tierFor(rec(S2, H).history[1].s, m).id
-eq(rec(S2, H).tokens, SG.TierById[th].tokens + SG.TOP_BONUS[1] + SG.GOAL_BONUS, "H: tier + first + goal")
+local th = SG.tierFor(rec(S2, H).history[1].s, m, 99).id
+eq(rec(S2, H).tokens, SG.TierById[th].tokens + SG.GOAL_BONUS, "H: tier + goal (alone: no rank)")
 
 ------------------------------------------------------------------------------
 -- B4. Every event's lifecycle (one full rotation): warning, start, active
@@ -930,7 +1091,18 @@ local seenIds = {}
 for k = c0 * 8, c0 * 8 + 7 do
 	local w = SG.window(k)
 	local e = w.event
+	CURK = k
 	seenIds[e.id] = true
+	local councilBase
+	if e.id == "VeinRush" then
+		-- QC M1: with a Council +15 % XP perk running, a surge adds only what keeps the total at +25 %.
+		at(w.warn - 60)
+		Data.Council.xpMult = function() return 1.15 end
+		local lx = st(S2, L).xp
+		local x0 = lx.Mining
+		gatherAt(S2, L, "Ore")
+		councilBase = lx.Mining - x0
+	end
 	at(w.warn + 1)
 	tickAll()
 	ok(live(S2).phase == "soon" and live(S2).e == e.id, e.id .. ": soon")
@@ -947,7 +1119,7 @@ for k = c0 * 8, c0 * 8 + 7 do
 			end
 			kill(S2, L, id, true)
 		else
-			local g = gatherAt(S2, L, ITEM[e.skill], darkX(k))
+			local g = gatherAt(S2, L, ITEM[e.skill])
 			ok(g and has(g.message, "surge pts"), e.id .. ": the break scores (" .. tostring(g and g.message) .. ")")
 		end
 	end
@@ -959,6 +1131,16 @@ for k = c0 * 8, c0 * 8 + 7 do
 	end
 	local cur = curOf(st(S2, L))
 	ok(cur and cur.k == k and cur.s > 0, e.id .. ": a validated action scores")
+	if councilBase then
+		local lx = st(S2, L).xp
+		local x0 = lx.Mining
+		gatherAt(S2, L, "Ore")
+		local withSurge = lx.Mining - x0
+		local plain = Data.ResourceTiers.Mining[1].xp
+		ok(withSurge <= math.ceil(plain * SG.XP_CAP) and withSurge >= councilBase, "QC M1: Council +15 % and a surge stay within +25 % (" .. councilBase .. " → " .. withSurge .. " of " .. plain .. ")")
+		ok(withSurge < math.floor(plain * 1.15 * SG.EventById.VeinRush.xpMult), "QC M1: the surge no longer stacks its full ×1.15 on the Council's")
+		Data.Council.xpMult = ORIG_COUNCIL_XP
+	end
 	if e.kind == "gust" then
 		-- A gust knocks a bonus log (rolls forced low); outside a gust nothing extra.
 		local inGust, calm = nil, nil
@@ -1004,7 +1186,7 @@ for k = c0 * 8, c0 * 8 + 7 do
 	if e.kind == "raffle" then
 		local h = r.history[1]
 		ok(h.t == "Participant", "Delver's Raffle: a Participant (" .. tostring(h.t) .. " " .. h.s .. ")")
-		local expect = SG.settle({k = k, e = e.id, s = h.s, m = 31, l = 0}, {uid = 9401, rank = 1, skillLevel = 31})
+		local expect = SG.settle({k = k, e = e.id, s = h.s, m = 31, l = 0}, {uid = 9401, skillLevel = 31})
 		ok(expect.tickets >= 1 and h.tk == expect.tokens, "the raffle draws its tickets at the bell (" .. expect.tickets .. " tickets)")
 	end
 	ok(live(S2).k == k + 1, e.id .. ": the attribute moves on")
@@ -1023,13 +1205,14 @@ eq(nSeen, 8, "one rotation ran all eight events")
 ------------------------------------------------------------------------------
 local KH = findK(c0 * 8 + 8, function(w) return w.event.skill == "Mining" end)
 local WH = SG.window(KH)
+CURK = KH
 local S3 = server(0)
 local J = seed(S3, 9501)
 at(WH.starts + 1)
 tickAll()
 for mm = 0, 4 do
 	at(WH.starts + mm * 60 + 2)
-	for _ = 1, 5 do gatherAt(S3, J, "Ore", darkX(KH)) end
+	for _ = 1, 5 do gatherAt(S3, J, "Ore") end
 end
 local js = curOf(st(S3, J)).s
 ok(js >= SG.Tiers[1].min, "J reached Participant before the shutdown (" .. js .. ")")
@@ -1056,8 +1239,16 @@ eq(rec(S4, J).tokens, SG.Tiers[1].tokens, "and never twice")
 ------------------------------------------------------------------------------
 local Xp = seed(S2, 9601, function(pr) pr.surges = {tokens = 200}; pr.xp.Mining = X[20] end)
 local function buy(id) return S2.cmd(Xp, "surgeBuy", id).message end
+local wardenAt
+for i2, f in ipairs(Data.RegionArt.Folk) do if f.role == SG.NPC then wardenAt = Vector3.new(i2 * 100, 5, 0) end end
+assert(wardenAt, "the Warden stands in the harness town")
 local coinsX = st(S2, Xp).coins
 eq(rec(S2, Xp).tokens, 200, "seeded tokens migrate")
+-- QC L2: only beside the Surge Warden.
+Xp.root.Position = Vector3.new(0, 5000, 0)
+ok(has(buy("TitleSurgerider"), "Find Corvina Galewright"), "QC L2: the exchange refuses away from the Warden")
+eq(rec(S2, Xp).tokens, 200, "QC L2: nothing spent")
+Xp.root.Position = wardenAt
 ok(has(buy("Nope"), "does not stock"), "unknown offers refused")
 ok(has(buy("TitleSurgerider"), "Title unlocked"), "a title")
 ok(has(buy("TitleSurgerider"), "already hold"), "a title once")
@@ -1069,27 +1260,82 @@ ok(has(buy("SurgeglassPickaxe"), "requires Mining " .. need), "the tool's skill 
 eq(rec(S2, Xp).tokens, 180, "refusals spend nothing")
 S2.leave(Xp)
 Xp = S2.join(9601, function(pr) pr.xp.Mining = X[need] end)
+Xp.root.Position = wardenAt
 eq(Xp.attrs.SurgeTitle, "Surgerider", "the worn title comes back on join")
 ok(has(buy("SurgeglassPickaxe"), "Bought 1× Surgeglass Pickaxe"), "the tool")
 eq(st(S2, Xp).items.SurgeglassPickaxe, 1, "straight to the satchel")
-ok(has(buy("SurgeglassPickaxe"), "already own"), "one tool each")
+ok(has(buy("SurgeglassPickaxe"), "one per journal"), "one tool each")
+-- QC H1: the tool is bound (no drop, no sale) and the one-per-journal rule never reads holdings.
+ok(has(S2.cmd(Xp, "drop", "SurgeglassPickaxe").message, "bound to your journal"), "QC H1: the surge tool cannot be dropped")
+ok(has(S2.cmd(Xp, "sell", "SurgeglassPickaxe").message, "bound to your journal"), "QC H1: nor sold")
+S2.leave(Xp)
+Xp = S2.join(9601, function(pr) pr.items.SurgeglassPickaxe = nil end) -- however a copy leaves the satchel
+Xp.root.Position = wardenAt
+ok(has(buy("SurgeglassPickaxe"), "one per journal"), "QC H1: bought once per journal, tracked on the journal")
+-- QC H1: brews are capped per 8-surge cycle.
 local brew0 = st(S2, Xp).items.ProspectorsBrew or 0
-local bm = buy("ProspectorsBrew")
-ok(has(bm, "Bought 2×"), "a consumable: " .. tostring(bm))
-eq(st(S2, Xp).items.ProspectorsBrew, brew0 + 2, "two brews")
+for b = 1, SG.BREW_CAP do
+	local bm = buy("ProspectorsBrew")
+	ok(has(bm, "Bought 2×"), "a consumable " .. b .. ": " .. tostring(bm))
+end
+eq(st(S2, Xp).items.ProspectorsBrew, brew0 + 2 * SG.BREW_CAP, "brews to the satchel")
+ok(has(buy("MightDraught"), "brew stock is spent"), "QC H1: the cycle's brew cap covers every brew")
 local left = rec(S2, Xp).tokens
-eq(left, 200 - 20 - SG.ShopById.SurgeglassPickaxe.tokens - SG.ShopById.ProspectorsBrew.tokens, "token arithmetic")
+eq(left, 200 - 20 - SG.ShopById.SurgeglassPickaxe.tokens - SG.BREW_CAP * SG.ShopById.ProspectorsBrew.tokens, "token arithmetic")
+eq(rec(S2, Xp).brewsLeft, 0, "the snapshot shows the brews left")
+at(clock.utc + SG.PERIOD * #SG.Events)
+ok(has(buy("MightDraught"), "Bought 3×"), "QC H1: the next cycle restocks")
+left = rec(S2, Xp).tokens
 ok(has(buy("TitleSurgeEye"), "You need 150 Surge Tokens"), "not enough tokens")
 eq(st(S2, Xp).coins, coinsX, "the exchange never moves coins")
 ok(has(S2.cmd(Xp, "surgeInfo").message, "Surge Token"), "the schedule line")
 ok(has(S2.cmd(Xp, "surgeTitle", "none").message, "hidden") and Xp.attrs.SurgeTitle == "", "hide the title")
 S2.leave(Xp)
 local px = profileOf(store, 9601).surges
-ok(px.tokens == left and px.titles.Surgerider == true and px.spent == 200 - left, "tokens, titles and spending persist")
+ok(px.tokens == left and px.titles.Surgerider == true and px.spent == 200 - left and px.bought.SurgeglassPickaxe == true, "tokens, titles, purchases and spending persist")
 -- Malformed saved data is cleaned on load.
-Xp = S2.join(9601, function(pr) pr.surges = {tokens = "lots", cur = {k = -3}, paid = "x", titles = {Hack = true}} end)
+Xp = S2.join(9601, function(pr) pr.surges = {tokens = "lots", cur = {k = -3}, paid = "x", titles = {Hack = true}, bought = "x"} end)
 local rx = rec(S2, Xp)
-ok(rx.tokens == 0 and rx.cur == nil and rx.titles.Hack == nil, "a malformed record migrates to a clean one")
+ok(rx.tokens == 0 and rx.cur == nil and rx.titles.Hack == nil and next(rx.bought) == nil, "a malformed record migrates to a clean one")
+-- QC M7: identical cast→reel timings stop scoring; varied ones keep scoring (the server's own check).
+do
+	local okAll = true
+	for i3 = 1, SG.REEL_RING - 1 do okAll = okAll and S2.surges.reelOk(77, 2.05) end
+	ok(okAll and not S2.surges.reelOk(77, 2.05), "QC M7: " .. SG.REEL_RING .. " identical reels in a row stop scoring")
+	ok(S2.surges.reelOk(77, 2.6), "QC M7: a varied reel scores again")
+	local varied = true
+	for i3 = 1, 20 do varied = varied and S2.surges.reelOk(78, 1.5 + (i3 % 7) * 0.13) end
+	ok(varied, "QC M7: human-like timings always score")
+end
+-- QC M3: ranks need enough qualifying contributors present, and never on a private server.
+do
+	local KB2 = findK(SG.at(clock.utc).k + 1, function(w) return w.event.kind == "bounty" end)
+	local WB2 = SG.window(KB2)
+	local SQ, SP = server(0), server(0)
+	SP.game.PrivateServerId = "vip-1"
+	ok(SP.surges.privateServer() and not SQ.surges.privateServer(), "QC M3: the private server is recognised")
+	local pub, priv = {}, {}
+	for i4 = 1, 4 do
+		pub[i4] = seed(SQ, 9700 + i4, function(pr) pr.xp.Combat = X[70] end)
+		priv[i4] = seed(SP, 9710 + i4, function(pr) pr.xp.Combat = X[70] end)
+	end
+	at(WB2.starts + 1)
+	tickAll()
+	for mm = 0, 3 do
+		at(WB2.starts + mm * 60 + 2)
+		for i4 = 1, 4 do
+			for _ = 1, (if i4 == 1 then 3 else 2) do kill(SQ, pub[i4], WB2.bounty, true); kill(SP, priv[i4], WB2.bounty, true) end
+		end
+	end
+	at(WB2.ends + 1)
+	tickAll()
+	local t1, t2, t3 = rec(SQ, pub[1]).tokens, rec(SQ, pub[2]).tokens, rec(SQ, pub[3]).tokens
+	eq(t1 - t2, SG.TOP_BONUS[1], "QC M3: first place pays with 4 qualifying contributors")
+	eq(t2, t3, "QC M3: second place needs 6 (no bonus)")
+	eq(rec(SP, priv[1]).tokens, rec(SP, priv[2]).tokens, "QC M3: no ranks on a private server")
+	eq(rec(SP, priv[1]).tokens, t2, "QC M3: the private top scorer earns what an unranked public one does")
+	ok(SG.tierFor(rec(SQ, pub[1]).history[1].s, 4, 12) ~= nil, "QC M7: credited kills count as distinct work")
+end
 for _, sv in ipairs(servers) do if sv.up then noWarnings(sv, "server") end end
 local partB = checks - partA
 print("PASS: " .. partB .. " Sky Surges server assertions.")
@@ -1135,15 +1381,31 @@ do
 	end
 	killOne(mq, "q1")
 	local normal = mq.queue[#mq.queue] - w.clock
-	L2.setSurge("Quarry", SG.INCURSION_RESPAWN)
+	-- QC M4 (lead): ordinary markers keep their pace; the incursion adds event-only spawns.
+	L2.setSurgeWave(9, "Quarry")
+	local keys = L2.surgeWaveKeys()
+	eq(#keys, 1, "QC M4: one event-only spawn beside each region marker (one marker here)")
+	local wm = L2.marker(keys[1])
+	ok(wm and wm.surgeSpawn and wm.id == "ShaleCrawler" and wm.region == "Quarry", "QC M4: the event spawn copies its marker")
 	killOne(mq, "q2")
-	local fast = mq.queue[#mq.queue] - w.clock
-	ok(math.abs(fast - normal * SG.INCURSION_RESPAWN) < 1e-6, "the incursion region respawns " .. (1 / SG.INCURSION_RESPAWN) .. "× faster")
+	ok(math.abs((mq.queue[#mq.queue] - w.clock) - normal) < 1e-6, "QC M4: the ordinary marker keeps its normal respawn during the incursion")
+	w.calls = {}
+	local wr = killOne(wm, "wave1")
+	ok(wr.surgeSpawn, "QC M4: the record is an event spawn")
+	ok(math.abs((wm.queue[#wm.queue] - w.clock) - normal * SG.INCURSION_RESPAWN) < 1e-6, "QC M4: only event spawns run at the fast cadence")
+	local kp, xpCalls = nil, 0
+	for _, c in ipairs(w.calls) do
+		if c.op == "kill" then kp = c.payload end
+		if c.op == "combatXp" then xpCalls += 1 end
+	end
+	ok(kp and kp.surge == true, "QC M4: the kill bridge marks the event spawn")
+	eq(xpCalls, 0, "QC M4: event spawns pay no combat XP")
 	killOne(mm, "m1")
 	ok(math.abs((mm.queue[#mm.queue] - w.clock) - L2.respawnDelay(Data.Monsters.BramblebackBoar)) < 1e-6, "other regions keep their pace")
-	L2.setSurge(nil)
-	killOne(mq, "q3")
-	ok(math.abs((mq.queue[#mq.queue] - w.clock) - normal) < 1e-6, "the pace returns after the surge")
+	eq(#L2.setSurgeWave(9, "Quarry"), 0, "QC M4: the same surge never doubles its spawns")
+	L2.setSurgeWave(nil)
+	eq(L2.marker(keys[1]), nil, "QC M4: the bell removes the event spawns")
+	eq(#L2.surgeWaveKeys(), 0, "QC M4: none left")
 	eq(L2.championSpot("Quarry").id, "ShaleCrawler", "the Champion rises at the region's strongest marker")
 	local cm = L2.addMarker("surgeChampion:9", "ShaleCrawler", 1, origin, "Quarry", {champion = true, once = true})
 	local due = L2.dueSpawns()
@@ -1200,7 +1462,8 @@ local okc, err = pcall(luau.compile, client)
 ok(okc, "the client compiles: " .. tostring(err))
 local server = fs.readFile("server.server.lua")
 for _, verb in ipairs({"surgeBuy", "surgeTitle", "surgeInfo"}) do ok(has(server, 'verb=="' .. verb .. '"'), "server verb " .. verb) end
-ok(has(server, "Surges.harvest and Surges.harvest(player,p,resource,node,event.xpMult)"), "the §42 harvest hook")
+ok(has(server, "Surges.harvest and Surges.harvest(player,p,resource,node,xpRaw,event.xpMult,elapsed,result.tool)"), "the §42 harvest hook")
+ok(select(2, string.gsub(client, "V%.acquire%(", "")) >= 4, "QC L6: every pooled VFX object goes through SG.Vfx.acquire")
 ok(has(server, "pcall(Surges.kill,player,p,monsterId,monster,payload)"), "the kill hook")
 ok(has(server, "if Surges.drain then pcall(Surges.drain) end"), "the shutdown hook")
 print("PASS: " .. (checks - partA - partB - partC) .. " client / packaging assertions.")

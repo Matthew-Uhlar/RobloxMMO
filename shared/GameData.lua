@@ -21432,13 +21432,22 @@ SG.NPC = "SurgeWarden"
 SG.COLOR = "7FE0FF"
 SG.TITLE_ATTR = "SurgeTitle"
 SG.ATTR = "IsleSurge"      -- workspace attribute: the live server state (SG.encode)
+SG.enabled = true          -- false: no surge ever runs (headless suites that must not meet one stub it)
+-- QC fix round (§63):
+SG.RANK_MIN = {4, 6, 8}    -- M3: rank r pays only with ≥ RANK_MIN[r] qualifying contributors present (never on private servers)
+SG.BREW_CAP = 3            -- H1: brew purchases per 8-surge cycle (tokens → brews → coins stays small)
+SG.NODE_FULL, SG.NODE_HALF = 6, 12 -- M7: breaks of one node key per surge at full / half points (then none)
+SG.NODE_MAP_MAX = 64       -- bounded per-entry node maps (persisted with the entry)
+SG.REEL_RING = 6           -- M7: identical cast→reel timings in a row that stop scoring
+SG.CHAMPION_DISTINCT = 4   -- M7: distinct node keys (or credited kills) for the Champion tier
+SG.EXTRA_MARKERS = 4       -- M4: event-only incursion spawns (one per region marker, at most this many)
 
 -- Tiers by personal contribution. `minutes` = distinct event minutes with at
 -- least one scored action (idle presence never scores; a single burst never qualifies).
 SG.Tiers = {
 	{id="Participant", name="Participant", min=30, minutes=4, tokens=3, mat=6, color="9EE7D2"},
 	{id="Contributor", name="Contributor", min=120, minutes=8, tokens=6, mat=12, color="F7C548"},
-	{id="Champion", name="Surge Champion", min=300, minutes=12, tokens=10, mat=20, color="FF8AD8"},
+	{id="Champion", name="Surge Champion", min=300, minutes=12, distinct=4, tokens=10, mat=20, color="FF8AD8"},
 }
 SG.TierById = {}
 for i, t in ipairs(SG.Tiers) do t.index = i; SG.TierById[t.id] = t end
@@ -21543,6 +21552,12 @@ end
 -- Before SG.EPOCH nothing runs (next names the first surge).
 function SG.at(t)
 	t = tonumber(t) or 0
+	if SG.enabled == false then
+		local w = SG.window(0)
+		local out = table.clone(w)
+		out.active, out.soon, out.next = false, false, w
+		return out
+	end
 	if t < SG.EPOCH then
 		local w = SG.window(0)
 		local out = table.clone(w)
@@ -21559,6 +21574,8 @@ function SG.at(t)
 	return out
 end
 -- 0-based minute of the event at time t (clamped to the window).
+-- The 8-surge cycle at time t (QC H1 brew cap).
+function SG.cycleNow(t) return math.max(0, SG.at(t).k) // #SG.Events end
 function SG.minuteOf(w, t) return math.clamp(math.floor((t - w.starts) / 60), 0, SG.MINUTES - 1) end
 function SG.span(s)
 	s = math.max(0, math.floor(s))
@@ -21581,12 +21598,19 @@ end
 function SG.gust(t)
 	return ((math.floor(tonumber(t) or 0) - SG.EPOCH) % SG.GUST_CYCLE) < SG.GUST_LEN
 end
--- XP multiplier for a surge break: the event's, reduced so that with any
--- festival multiplier the total never passes SG.XP_CAP (never below 1).
-function SG.xpMult(e, festival)
-	festival = math.max(1, tonumber(festival) or 1)
+-- XP multiplier for a surge break (QC M1): `others` is the product of every
+-- other multiplier on this break (festival × council × mastery × pet). The
+-- surge only fills the gap up to SG.XP_CAP, so the total never passes +25 %
+-- because of a surge (never below 1: a surge never lowers XP).
+function SG.xpMult(e, others)
+	others = math.max(1, tonumber(others) or 1)
 	if not e then return 1 end
-	return math.max(1, math.min(e.xpMult or 1, SG.XP_CAP / festival))
+	return math.max(1, math.min(e.xpMult or 1, SG.XP_CAP / others))
+end
+-- QC L3: stochastic rounding (one multiply, no double floor): r in [0, 1).
+function SG.round(x, r)
+	local f = math.floor(x)
+	return if (tonumber(r) or 1) < x - f then f + 1 else f
 end
 -- Expected bonus items per break across the event's nodes (uniform choice).
 function SG.expectedExtra(e)
@@ -21597,7 +21621,9 @@ end
 -- One break during surge k (pure): resource = Data.ResourceTiers row; lit and
 -- gust are the server's checks; roll() in [0, 1). Returns
 -- {points, extra = {[item] = n} (≤ SG.YIELD_CAP items), lantern = bool}.
-function SG.breakOutcome(e, resource, lit, gust, roll)
+-- ctx (QC M6) = {level, rod}: a shoal's upgrade needs the upgraded fish's
+-- Fishing level and rod tier, else the bonus is the same fish.
+function SG.breakOutcome(e, resource, lit, gust, roll, ctx)
 	local out = {points=0, extra={}, lantern=false}
 	if not e or not resource or resource.skill ~= e.skill then return out end
 	local base = 1 + whole(resource.index)
@@ -21608,7 +21634,8 @@ function SG.breakOutcome(e, resource, lit, gust, roll)
 		if e.rareChance and roll() < e.rareChance then
 			local tiers = Data.ResourceTiers[resource.skill]
 			local up = tiers and tiers[whole(resource.index) + 1]
-			if up then give = up.id end
+			ctx = tab(ctx)
+			if up and whole(ctx.level) >= up.level and whole(ctx.rod) >= whole(up.tool) then give = up.id end
 		end
 		out.extra[give] = SG.YIELD_CAP
 	elseif e.kind == "gust" and gust then
@@ -21648,7 +21675,37 @@ end
 -- (points in that minute), l (lanterns), goal}. Adds `pts` at time t inside the
 -- window, bounded by SG.MINUTE_CAP per minute and SG.SCORE_CAP; `free` points
 -- (the Champion kill) skip the minute cap. Returns the points added.
-function SG.newEntry(w) return {k=w.k, e=w.id, s=0, m=0, b=-1, bp=0, l=0} end
+function SG.newEntry(w) return {k=w.k, e=w.id, s=0, m=0, b=-1, bp=0, l=0, kc=0, nk={}, lb={}, gb={}} end
+-- QC M7: points for the n-th break of one node key this surge (full, then half, then none).
+function SG.nodePoints(base, n)
+	base, n = whole(base), whole(n)
+	if n <= SG.NODE_FULL then return base end
+	if n <= SG.NODE_HALF then return math.max(1, base // 2) end
+	return 0
+end
+-- Bounded map write (≤ SG.NODE_MAP_MAX keys; a full map keeps its keys).
+function SG.mapSet(map, key, value)
+	if map[key] == nil then
+		local n = 0
+		for _ in pairs(map) do n += 1 end
+		if n >= SG.NODE_MAP_MAX then return false end
+	end
+	map[key] = value
+	return true
+end
+-- Distinct work on an entry: node keys broken or credited kills (QC M7).
+function SG.distinctOf(cur)
+	local n = 0
+	for _ in pairs(tab(tab(cur).nk)) do n += 1 end
+	return math.max(n, whole(tab(cur).kc))
+end
+-- QC M5: the lit / gust bonus once per node key per lit slot / per gust (per journal).
+function SG.gustIndex(t) return math.floor(((tonumber(t) or 0) - SG.EPOCH) / SG.GUST_CYCLE) end
+function SG.bonusAllowed(cur, key, lit, gust, t)
+	if lit then return tab(cur.lb)[key] ~= SG.litSlot(t) end
+	if gust then return tab(cur.gb)[key] ~= SG.gustIndex(t) end
+	return true
+end
 function SG.addPoints(cur, w, pts, t, free)
 	pts = whole(pts)
 	if pts <= 0 or t < w.starts or t >= w.ends or cur.k ~= w.k then return 0 end
@@ -21672,10 +21729,10 @@ function SG.activeMinutes(mask)
 	return n
 end
 -- The best tier for a score and active minutes (nil below Participant).
-function SG.tierFor(score, minutes)
+function SG.tierFor(score, minutes, distinct)
 	local best = nil
 	for _, t in ipairs(SG.Tiers) do
-		if whole(score) >= t.min and whole(minutes) >= t.minutes then best = t end
+		if whole(score) >= t.min and whole(minutes) >= t.minutes and (not t.distinct or distinct == nil or whole(distinct) >= t.distinct) then best = t end
 	end
 	return best
 end
@@ -21727,7 +21784,7 @@ function SG.settle(cur, ctx)
 	local out = {tokens=0, items={}, tickets=0, prizes={}}
 	if not e then return out end
 	local minutes = SG.activeMinutes(cur.m)
-	local t = SG.tierFor(cur.s, minutes)
+	local t = SG.tierFor(cur.s, minutes, SG.distinctOf(cur))
 	if not t then return out end
 	out.tier = t.id
 	out.tokens += t.tokens
@@ -21787,8 +21844,8 @@ for _, t in ipairs(SG.ToolDefs) do
 	if base then
 		t.base = base
 		Data.Items[t.id] = {id=t.id, name=t.name, kind="tool", toolKind=t.kind, slot=t.slot, toolTier=SG.TOOL_TIER, tier=SG.TOOL_TIER, rarity=base.rarity,
-			color=t.color, stats=stats, requires=base.requires and table.clone(base.requires) or nil, value=base.value, surge=true,
-			description="Tier " .. SG.TOOL_TIER .. " " .. string.lower(t.kind) .. " from the Event Exchange (Sky Surges)."}
+			color=t.color, stats=stats, requires=base.requires and table.clone(base.requires) or nil, value=1, untradeable=true, surge=true, -- QC H1: bound
+			description="Tier " .. SG.TOOL_TIER .. " " .. string.lower(t.kind) .. " from the Event Exchange (Sky Surges). Bound to your journal."}
 	end
 end
 SG.Titles = {
@@ -21827,6 +21884,14 @@ end
 -- last, ≤ PAID_MAX), events, best, tiers = {[tier] = n}, tops, titles = {[id] =
 -- true}, title, ann (last start toast k), soon (last warning k), history =
 -- {{k, e, s, t (tier), tk (tokens)}}}.
+-- A node map: string keys (DataStore-safe), whole values ≤ hi, ≤ SG.NODE_MAP_MAX entries.
+function SG.cleanMap(raw, hi)
+	local out, n = {}, 0
+	for key, v in pairs(tab(raw)) do
+		if type(key) == "string" and #key <= 24 and type(v) == "number" and n < SG.NODE_MAP_MAX then out[key] = whole(v, hi); n += 1 end
+	end
+	return out
+end
 function SG.migrate(raw)
 	raw = tab(raw)
 	local r = {v=SG.VERSION, tokens=whole(raw.tokens, 1e7), earned=whole(raw.earned, 1e8), spent=whole(raw.spent, 1e8),
@@ -21834,8 +21899,11 @@ function SG.migrate(raw)
 		ann=whole(raw.ann), soon=whole(raw.soon), paid={}, tiers={}, titles={}, history={}}
 	local cur = tab(raw.cur)
 	if type(cur.k) == "number" and cur.k >= 0 and cur.k % 1 == 0 and SG.EventById[cur.e] and SG.eventOf(cur.k).id == cur.e then
-		r.cur = {k=cur.k, e=cur.e, s=whole(cur.s, SG.SCORE_CAP), m=whole(cur.m, 2 ^ SG.MINUTES - 1), b=-1, bp=0,
-			l=whole(cur.l, 999), goal=if cur.goal == true then true else nil}
+		-- QC L1: the minute bucket survives a rejoin (no fresh minute cap); QC M2: so does the Champion flag.
+		local b = if type(cur.b) == "number" and cur.b % 1 == 0 and cur.b >= 0 and cur.b < SG.MINUTES then cur.b else -1
+		r.cur = {k=cur.k, e=cur.e, s=whole(cur.s, SG.SCORE_CAP), m=whole(cur.m, 2 ^ SG.MINUTES - 1), b=b, bp=if b >= 0 then whole(cur.bp, SG.MINUTE_CAP) else 0,
+			l=whole(cur.l, 999), kc=whole(cur.kc, 9999), goal=if cur.goal == true then true else nil, ch=if cur.ch == true then true else nil,
+			nk=SG.cleanMap(cur.nk, 9999), lb=SG.cleanMap(cur.lb, 1e9), gb=SG.cleanMap(cur.gb, 1e9)}
 	end
 	local seen = {}
 	for _, k in ipairs(tab(raw.paid)) do
@@ -21845,6 +21913,11 @@ function SG.migrate(raw)
 	if r.cur and seen[r.cur.k] then r.cur = nil end -- an entry already paid never pays twice
 	for id, n in pairs(tab(raw.tiers)) do if SG.TierById[id] then r.tiers[id] = whole(n, 1e6) end end
 	for id, on in pairs(tab(raw.titles)) do if SG.TitleById[id] and on == true then r.titles[id] = true end end
+	-- QC H1: one-per-journal offers bought (never re-bought by trading the copy away) and the brew cap per cycle.
+	r.bought = {}
+	for id, on in pairs(tab(raw.bought)) do if SG.ShopById[id] and SG.ShopById[id].unique and on == true then r.bought[id] = true end end
+	local brews = tab(raw.brews)
+	r.brews = {c=whole(brews.c), n=whole(brews.n, SG.BREW_CAP)}
 	if type(raw.title) == "string" and r.titles[raw.title] then r.title = raw.title end
 	for _, h in ipairs(tab(raw.history)) do
 		h = tab(h)
@@ -21911,6 +21984,19 @@ function SG.Vfx.budget(tier, mobile)
 	if mobile then return SG.Vfx.Budgets.Lite end
 	return SG.Vfx.Budgets[tier] or SG.Vfx.Budgets.High
 end
+-- QC L6: the pooled object at pool[i], parented to `parent`; one whose reparent
+-- fails (destroyed / locked) is dropped and rebuilt with create(); nil when even
+-- a fresh one cannot be parented (the caller skips that effect this scan).
+function SG.Vfx.acquire(pool, i, parent, create)
+	local function place(o) return pcall(function() o.Parent = parent end) end
+	local o = pool[i]
+	if o ~= nil and place(o) then return o end
+	pool[i] = nil
+	local okNew, fresh = pcall(create)
+	if not okNew or fresh == nil or not place(fresh) then return nil end
+	pool[i] = fresh
+	return fresh
+end
 -- Effects allowed: particles / pulses need motion; flashes need both settings.
 function SG.Vfx.rules(reduced, flashing)
 	return {particles=reduced ~= true, pulse=reduced ~= true, flash=reduced ~= true and flashing ~= false}
@@ -21929,7 +22015,7 @@ function SG.hudView(state, live, now)
 	local mine = cur.k == w.k
 	view.score = if mine then whole(cur.s) else 0
 	view.minutes = if mine then SG.activeMinutes(cur.m) else 0
-	local tier = SG.tierFor(view.score, view.minutes)
+	local tier = SG.tierFor(view.score, view.minutes, if mine then cur.d else nil)
 	view.tier = tier and tier.name or "—"
 	view.need = SG.nextNeed(view.score, view.minutes)
 	if live and live.k == w.k then

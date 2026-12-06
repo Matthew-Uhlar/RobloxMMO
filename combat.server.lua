@@ -787,24 +787,44 @@ local function createLogic(env)
 		count = math.clamp(math.floor(tonumber(count) or C.DEFAULT_COUNT), 1, C.MAX_COUNT)
 		local now = env.now()
 		local marker = {key = key, id = monsterId, def = def, count = count, home = home, region = region, live = {}, queue = {},
-			champion = type(opts) == "table" and opts.champion == true or nil, once = type(opts) == "table" and opts.once == true or nil}
+			champion = type(opts) == "table" and opts.champion == true or nil, once = type(opts) == "table" and opts.once == true or nil,
+			surgeSpawn = type(opts) == "table" and opts.surgeSpawn == true or nil}
 		for i = 1, count do marker.queue[i] = now end
 		markers[key] = marker
 		return marker
 	end
 	function L.marker(key) return markers[key] end
-	-- §63 Sky Surges (Sundered Incursion): the region whose creatures respawn
-	-- faster while the surge runs (L.surgeRegion, factor L.surgeRespawn), and the
-	-- Champion's spawn: the highest-level ordinary marker of that region.
-	L.surgeRegion, L.surgeRespawn = nil, 1
-	function L.setSurge(region, factor)
-		L.surgeRegion = if type(region) == "string" and region ~= "" then region else nil
-		L.surgeRespawn = math.clamp(tonumber(factor) or 1, 0.1, 1)
+	-- §63 Sky Surges (Sundered Incursion; QC M4, lead decision): ordinary markers keep
+	-- their normal respawns. The incursion adds event-only spawns ("surgeWave:<k>:<i>",
+	-- one beside each of up to SG.EXTRA_MARKERS ordinary markers of the region) that
+	-- respawn at L.surgeRespawn × the normal delay and pay surge points only (no coins,
+	-- drops or XP: r.surgeSpawn; the kill bridge carries surge = true).
+	L.surgeRespawn = (Data.Surges and Data.Surges.INCURSION_RESPAWN) or 0.4
+	local waveKeys, waveTag = {}, nil
+	function L.setSurgeWave(k, region)
+		local tag = if k ~= nil and type(region) == "string" then tostring(k) .. ":" .. region else nil
+		local removed = {}
+		if tag == waveTag then return removed end
+		for _, key in ipairs(waveKeys) do for _, r in ipairs(L.removeMarker(key)) do table.insert(removed, r) end end
+		waveKeys, waveTag = {}, tag
+		if not tag then return removed end
+		local list = {}
+		for _, m in pairs(markers) do
+			if m.region == region and not m.champion and not m.surgeSpawn then table.insert(list, m) end
+		end
+		table.sort(list, function(a, b) return tostring(a.id) .. tostring(a.home) < tostring(b.id) .. tostring(b.home) end)
+		local cap = (Data.Surges and Data.Surges.EXTRA_MARKERS) or 4
+		for i = 1, math.min(cap, #list) do
+			local key = "surgeWave:" .. tag .. ":" .. i
+			if L.addMarker(key, list[i].id, 1, list[i].home, region, {surgeSpawn = true}) then table.insert(waveKeys, key) end
+		end
+		return removed
 	end
+	function L.surgeWaveKeys() return table.clone(waveKeys) end
 	function L.championSpot(region)
 		local best = nil
 		for _, m in pairs(markers) do
-			if m.region == region and not m.champion and (not best or (m.def.level or 0) > (best.def.level or 0)
+			if m.region == region and not m.champion and not m.surgeSpawn and (not best or (m.def.level or 0) > (best.def.level or 0)
 				or ((m.def.level or 0) == (best.def.level or 0) and tostring(m.id) < tostring(best.id))) then best = m end
 		end
 		return best
@@ -847,7 +867,7 @@ local function createLogic(env)
 		local name, hp, lvl = def.name, def.hp, def.level
 		if marker.champion then name, hp, lvl = L.championStats(def) end -- §63
 		local r = newRecord({
-			id = marker.id, def = def, name = name, level = lvl, maxHp = hp, hp = hp, champion = marker.champion,
+			id = marker.id, def = def, name = name, level = lvl, maxHp = hp, hp = hp, champion = marker.champion, surgeSpawn = marker.surgeSpawn,
 			damage = def.damage, defense = def.defense or 0, speed = def.speed or 12,
 			attackCooldown = L.monsterCooldown(def.speed), passive = L.isPassive(def),
 			marker = marker, home = marker.home, position = position, model = model,
@@ -893,7 +913,7 @@ local function createLogic(env)
 				if markers[marker.key] == marker and not next(marker.live) then markers[marker.key] = nil end -- §63: the Champion never respawns
 			elseif not noRespawn and markers[marker.key] == marker then
 				local delay = L.respawnDelay(marker.def)
-				if L.surgeRegion and marker.region == L.surgeRegion then delay *= L.surgeRespawn end -- §63 incursion waves
+				if marker.surgeSpawn then delay *= L.surgeRespawn end -- §63 QC M4: only the event-only spawns run fast
 				table.insert(marker.queue, env.now() + delay)
 			end
 		end
@@ -993,6 +1013,7 @@ local function createLogic(env)
 	-- Pays each credited contributor the damage XP they accrued on r.
 	local XP_STYLES = {"melee", "ranged", "magic"}
 	function L.payXp(r, credited)
+		if r.surgeSpawn then return end -- §63 QC M4: event-only spawns pay no XP
 		for _, player in ipairs(credited) do
 			local c = r.contributors[player]
 			if c then
@@ -1508,7 +1529,8 @@ local function createLogic(env)
 			L.payXp(r, credited)
 			-- Slayer tasks section: the reply may raise a superior (L.onKillReply).
 			-- task = Slayer task credit (L.taskCredit: a real damage share), separate from kill credit.
-			for _, player in ipairs(credited) do env.bridge("kill", player, {monster = r.id, task = L.taskCredit(r, player), champion = r.champion}, function(reply) L.onKillReply(player, r, reply) end) end
+			for _, player in ipairs(credited) do env.bridge("kill", player, {monster = r.id, task = L.taskCredit(r, player), champion = r.champion, surge = r.surgeSpawn,
+				damage = if r.champion and r.contributors[player] then r.contributors[player].damage else nil}, function(reply) L.onKillReply(player, r, reply) end) end
 		end
 		return credited
 	end
@@ -4080,7 +4102,7 @@ local function removeMarker(part)
 	for _, r in ipairs(Logic.removeMarker(part)) do destroyView(r, false) end
 end
 -- §63 Sky Surges: the live surge (workspace IsleSurge, Data.Surges.encode). A
--- Sundered Incursion speeds its region's respawns; its "champion" phase raises
+-- Sundered Incursion adds event-only spawns in its region (QC M4); its "champion" phase raises
 -- the Sundered Champion once at the region's strongest marker; any other phase
 -- (won, the bell, the next surge) despawns a Champion still standing.
 local surgeChampion = nil -- marker key of the live Champion
@@ -4089,7 +4111,7 @@ local function onSurge()
 	if not SG then return end
 	local live = SG.parse(Workspace:GetAttribute(SG.ATTR))
 	local incursion = live and live.event.kind == "incursion" and (live.phase == "active" or live.phase == "champion") and live.region or nil
-	Logic.setSurge(incursion, SG.INCURSION_RESPAWN)
+	for _, r in ipairs(Logic.setSurgeWave(if incursion then live.k else nil, incursion)) do destroyView(r, false) end
 	local want = if live and live.event.kind == "incursion" and live.phase == "champion" and live.region then "surgeChampion:" .. live.k else nil
 	if surgeChampion and surgeChampion ~= want then
 		for _, r in ipairs(Logic.removeMarker(surgeChampion)) do destroyView(r, false) end
