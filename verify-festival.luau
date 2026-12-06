@@ -464,7 +464,10 @@ ok(has(state.message, "+24 Mining XP"), "harvest message shows doubled XP")
 eq(gather(a, "Timber").xp.Woodcutting, 24, "surge leaves Woodcutting XP alone")
 world:SetAttribute("AetherEventKey", "DeepveinSurge:" .. (surge.starts - 999))
 before = xp(a, "Mining")
-eq(gather(a, "Ore").xp.Mining - before, 12, "forged event end is ignored")
+-- §63: a Sky Surge for Mining may be running at this calendar time; its own capped uplift still applies.
+local sky = Data.Surges.at(utc + 30)
+local skyMult = if sky.active and sky.event.skill == "Mining" then Data.Surges.xpMult(sky.event, 1) else 1
+eq(gather(a, "Ore").xp.Mining - before, math.floor(12 * skyMult), "forged event end is ignored")
 -- Glimmertide Festival: +1 fish and festival-only carp.
 jump(glimmer.starts + 5)
 a = rejoin(a)

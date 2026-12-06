@@ -211,6 +211,8 @@ local Tutorial={verbs={tutorial=true}}
 -- Combat Feats (§45: tiered boss tasks, points, tier rewards, feat teleports); filled in by the Feats block before perform().
 local Feats={verbs={featClaim=true,featTeleport=true,featsSync=true},tpAt={}}
 local Contests={verbs={contestEnter=true,contestBuy=true,contestTitle=true,trophyBait=true,trophyClaim=true,trophyTitle=true}}
+-- Sky Surges (§63: hourly server-wide skill events, the Event Exchange); filled in by the Sky Surges block after Contests.
+local Surges={verbs={surgeBuy=true,surgeTitle=true,surgeInfo=true}}
 -- Gathering Hearts (§46: Heart of the Deep, Rootheart, Loamheart); filled in by the Hearts block after the Gathering Feel section.
 local Hearts={verbs={heartPerk=true,heartRespec=true,heartAbility=true},next={},seq={}}
 -- Direct Trade (§57: secure two-player trade window, two-phase commit); filled in by the Direct Trade block after the IsleAction wiring.
@@ -4646,6 +4648,7 @@ local function snapshot(player,message)
 	Held.tick(os.clock()) -- Held items: settle any due auto-return before HeldItem is published
 	local power=Progression.magicalPower(p) -- computed once per snapshot (§31 resonance + the stat sheet)
 	if QoL.refresh then QoL.refresh(player,p) end -- §41: lectern day roll / timed-out trials, vault interest (notes before the message)
+	if Surges.refresh then Surges.refresh(player,p) end -- §63: pay an ended surge entry, surge toasts (before §31 flushes announcements)
 	if Contests.refresh then Contests.refresh(player,p) end -- §39: close / pay contest entries, contest toasts (before §31 flushes announcements)
 	if Council.refresh then Council.refresh(player,p) end -- §36: re-queue an unacknowledged ballot, phase toasts, p.perkStats.council (before §31 flushes announcements)
 	if Story.refresh then Story.refresh(player,p) end -- §53: encounter step, counting steps settle (before the §33 pin reads the story)
@@ -4697,6 +4700,7 @@ local function snapshot(player,message)
 		resonance=Features.resonanceState and Features.resonanceState(player,p,power), -- §31 Resonance page
 		announce=Features.announceState and Features.announceState(player), -- §31 toasts: {seq, list} (recent ring)
 		council=Council.state and Council.state(player,p), -- §36 Journal › Council: election, cached tally, term, history
+		surges=Surges.state and Surges.state(player,p), -- §63 Sky Surges: schedule, entry, board, tokens, titles, history
 		contests=Contests.state and Contests.state(player,p), -- §39 Workshop › Contests: schedule, entry, live estimate, leaderboard, medals
 		trophies=Contests.trophyState and Contests.trophyState(player,p), -- §39 Hunt › Trophies: ledger, pity, bait, conditions
 		qol=QoL.state and QoL.state(player,p), -- §41: lectern, wardrobe, vault charter, tethers
@@ -4809,6 +4813,7 @@ local function migrate(profile)
 	if Systems.migrate then Systems.migrate(profile) end -- §33: p.goals, p.goalSeq, p.helperPin, p.shopStock
 	if Council.migrate then Council.migrate(profile) end -- §36: p.council ballot record, p.perkStats.council
 	if Contests.migrate then Contests.migrate(profile) end
+	if Surges.migrate then Surges.migrate(profile) end -- §63: p.surges (tokens, the running entry, paid keys, titles, history)
 	if Tutorial.migrate then Tutorial.migrate(profile) end -- §43: p.tutorial (after §31 marks a veteran's skipped Path)
 	if Hearts.migrate then Hearts.migrate(profile) end -- §46: p.hearts (veteran tree XP seed once, perks / timers sanitised)
 	if Duel.migrate then Duel.migrate(profile) end -- §58: p.duel (season ladder record; a past season archives its cosmetic reward)
@@ -4970,6 +4975,7 @@ local function open(player)
 	for attr,value in pairs(profile.settings) do player:SetAttribute(attr,value) end
 	if Classes.publish then Classes.publish(player,profile) end -- Dungeon classes: DungeonClass / DungeonMasterOn attributes
 	if Contests.publish then Contests.publish(player,profile) end -- §39: ContestTitle / TrophyTitle attributes
+	if Surges.publishTitle then Surges.publishTitle(player,profile) end -- §63: SurgeTitle attribute
 	if Raids.publishTitle then Raids.publishTitle(player,profile) end -- Raids (§38): worn raid title (RaidTitle)
 	for name in pairs(decorations) do player:SetAttribute("Home"..name,profile.decorations[name]==true) end
 	leaseEnd[player]=if preview[player] then os.time()+180 else committed.expires
@@ -9799,6 +9805,363 @@ do
 end
 -- <<< END Contests & Trophy Angling <<<
 ------------------------------------------------------------------------------
+-- >>> BEGIN Sky Surges (Surges team; docs/DEPTH-CONTRACT.md §63) >>>
+-- Hourly server-wide skill events. Data and every pure rule: the "Sky Surges"
+-- section of shared/GameData.lua (Data.Surges = SG).
+-- * Schedule: SG.at(os.time()) names the surge (k, event, window), identical on
+--   every server; one 20-minute surge an hour, eight events in rotation.
+-- * Contribution comes only from validated actions: a §42 struck-node break of
+--   the event's skill (Surges.harvest, from Strike.harvest) or a credited kill
+--   with a real damage share (Surges.kill, from bridge "kill"). Presence alone
+--   never scores; SG.addPoints caps each event minute and the total, and tiers
+--   need points in several distinct minutes (anti-AFK).
+-- * The journal is the source of truth for a contribution (p.surges.cur): it
+--   follows the journal through a leave, a rejoin or a server hop, and is paid
+--   exactly once per surge key (p.surges.paid) by whichever server holds the
+--   journal's lease once the surge has ended (online at the bell: right away,
+--   with this server's top-3 rank; otherwise on the next load, without a rank).
+-- * This server's board (boards[k]) keeps a departed contributor's score until
+--   the surge ends here; ranks (finals[k]) are drawn only among journals
+--   present at the bell. Shared progress / goal / waves / the Champion live in
+--   shared[k] and are published as the workspace attribute IsleSurge (SG.encode)
+--   for the client HUD and combat.server.lua (incursion respawns, the Champion).
+-- * BindToClose settles ended entries of live journals; a surge still running
+--   simply saves with the journal (paid after its bell, anywhere).
+------------------------------------------------------------------------------
+do
+	local SG=Data.Surges
+	local whole=SG.whole
+	local function itemName(id) return Data.Items[id] and Data.Items[id].name or tostring(id) end
+	local boards={}   -- [k] = {[uid] = {s, m, n}}: this server's contributors (departed kept until the bell here)
+	local shared={}   -- [k] = {progress, goal, n, champion, won}
+	local finals={}   -- [k] = {[uid] = rank}: drawn at the bell among present contributors
+	local published=nil
+	local rng=nil      -- own stream (created on first use; never shifts the shared gather rolls)
+	local function roll()
+		rng=rng or Random.new()
+		return rng:NextNumber()
+	end
+	local function rec(p)
+		local r=p.surges
+		if type(r)~="table" or r.v~=SG.VERSION or type(r.paid)~="table" or type(r.titles)~="table" then r=SG.migrate(r); p.surges=r end
+		return r
+	end
+	local function uidOf(player) return tonumber(player.UserId) or 0 end
+	local function nameOf(player)
+		local ok,n=pcall(function() return player.DisplayName end)
+		if ok and type(n)=="string" and n~="" then return string.sub(n,1,20) end
+		ok,n=pcall(function() return player.Name end)
+		return if ok and type(n)=="string" then string.sub(n,1,20) else "Wayfarer"
+	end
+	local function announce(p,entry) if Features.announce then Features.announce(p,entry) end end
+	local function boardOf(k) local b=boards[k]; if not b then b={}; boards[k]=b end return b end
+	local function sharedOf(w)
+		local s=shared[w.k]
+		if not s then s={progress=0,goal=SG.goalFor(w.event,1),n=0}; shared[w.k]=s end
+		return s
+	end
+	local function present()
+		local here={}
+		for player in pairs(profiles) do if player.Parent then here[uidOf(player)]=player end end
+		return here
+	end
+	-- Ranks at the bell (idempotent): present journals at Participant or better, by score.
+	local function finalize(k)
+		if finals[k] then return finals[k] end
+		local f={}
+		finals[k]=f
+		local here=present()
+		local list={}
+		for uid,e in pairs(boards[k] or {}) do
+			if here[uid] and SG.tierFor(e.s,SG.activeMinutes(e.m)) then table.insert(list,{uid=uid,s=e.s}) end
+		end
+		table.sort(list,function(a,b) if a.s~=b.s then return a.s>b.s end return a.uid<b.uid end)
+		for i=1,math.min(#list,#SG.TOP_BONUS) do f[list[i].uid]=i end
+		return f
+	end
+	-- Pays a closed entry once (only while the journal's lease is held). Returns true when it changed the journal.
+	local function settle(player,p,now)
+		local r=rec(p)
+		local cur=r.cur
+		if not cur then return false end
+		local w=SG.window(cur.k)
+		if now<w.ends or not live(player) then return false end
+		r.cur=nil
+		if SG.isPaid(r,cur.k) then return true end
+		local rank=boards[cur.k] and finalize(cur.k)[uidOf(player)] or nil
+		local skill=w.event.skill
+		local out=SG.settle(cur,{uid=uidOf(player),rank=rank,skillLevel=level(p.xp and p.xp[skill] or 0)})
+		SG.markPaid(r,cur.k)
+		r.events+=1
+		r.best=math.max(r.best,whole(cur.s))
+		if out.tier then
+			r.tiers[out.tier]=(r.tiers[out.tier] or 0)+1
+			r.tokens+=out.tokens
+			r.earned+=out.tokens
+			if out.rank then r.tops+=1 end
+			for id,n in pairs(out.items) do if Data.Items[id] and n>0 then pickup(p,id,n) end end
+			p.started=true
+		end
+		table.insert(r.history,1,{k=cur.k,e=cur.e,s=whole(cur.s),t=out.tier,tk=out.tokens})
+		while #r.history>SG.HISTORY do table.remove(r.history) end
+		if whole(cur.s)>0 then
+			announce(p,{kind="surge",phase="reward",event=cur.e,tier=out.tier,tokens=out.tokens,rank=out.rank})
+			if out.tier then
+				local parts={"+"..out.tokens.." Surge Tokens"}
+				for id,n in pairs(out.items) do table.insert(parts,"+"..n.." "..itemName(id)) end
+				if #out.prizes>0 then table.insert(parts,#out.prizes.." raffle ticket"..(if #out.prizes==1 then "" else "s").." drawn") end
+				note(p,w.event.name..": "..SG.TierById[out.tier].name.." • "..table.concat(parts,", "))
+			end
+		end
+		return true
+	end
+	Surges.settle=settle
+	-- Credits points to the running surge (validated action only). Returns the points added.
+	local function credit(player,p,w,pts,now,free)
+		local r=rec(p)
+		if r.cur and r.cur.k~=w.k then settle(player,p,now) end
+		if r.cur and r.cur.k~=w.k then return 0 end -- an older entry still waits for its lease (never mixed)
+		if SG.isPaid(r,w.k) then return 0 end
+		if not r.cur then r.cur=SG.newEntry(w) end
+		local add=SG.addPoints(r.cur,w,pts,now,free)
+		if add<=0 then return 0 end
+		local uid=uidOf(player)
+		local b=boardOf(w.k)
+		b[uid]={s=r.cur.s,m=r.cur.m,n=nameOf(player)}
+		local s=sharedOf(w)
+		local n=0
+		for _ in pairs(b) do n+=1 end
+		s.n=n
+		s.goal=math.max(s.goal,SG.goalFor(w.event,n))
+		if w.event.kind=="incursion" then
+			s.progress=math.min(s.goal,s.progress+add)
+			if not s.champion and s.progress>=s.goal then
+				s.champion=true
+				local where=Data.RegionArt and Data.RegionArt.Regions and Data.RegionArt.Regions[w.region]
+				for other,op in pairs(profiles) do
+					if live(other) then announce(op,{kind="surge",phase="champion",event=w.id,where=where and where.name or w.region}) end
+				end
+			end
+		else
+			s.progress+=add
+			if not s.won and s.progress>=s.goal then
+				s.won=true
+				for other,op in pairs(profiles) do
+					local oc=live(other) and rec(op).cur
+					if oc and oc.k==w.k and whole(oc.s)>0 then oc.goal=true; announce(op,{kind="surge",phase="goal",event=w.id}) end
+				end
+			end
+		end
+		if s.won then r.cur.goal=true end
+		p.started=true
+		return add
+	end
+	local function nodeXZ(node)
+		local ok,pos=pcall(function() return node.Position end)
+		if ok and typeof(pos)=="Vector3" then return pos.X,pos.Z end
+		return nil
+	end
+	-- §42 Strike.harvest hook (a validated break that succeeded). Returns nil outside a
+	-- surge of this skill, else {xpMult (capped with the festival's), extra = {[item] = n}, text}.
+	function Surges.harvest(player,p,resource,node,festivalMult)
+		local now=os.time()
+		local w=SG.at(now)
+		if not w.active or type(resource)~="table" or resource.skill~=w.event.skill then return nil end
+		local e=w.event
+		local lit=false
+		if e.kind=="lit" then
+			local x,z=nodeXZ(node)
+			lit=x~=nil and SG.lit(w.k,SG.nodeKey(x,z),now,e)
+		end
+		local gust=e.kind=="gust" and SG.gust(now)
+		local o=SG.breakOutcome(e,resource,lit,gust,roll)
+		local add=credit(player,p,w,o.points,now)
+		if o.lantern and add>0 then local c=rec(p).cur; if c then c.l=math.min(999,whole(c.l)+1) end end
+		local bits={}
+		if lit then table.insert(bits,"surge-lit") end
+		if next(o.extra) then for id,n in pairs(o.extra) do table.insert(bits,"+"..n.." "..itemName(id)) end end
+		if o.lantern and add>0 then table.insert(bits,"a lantern") end
+		table.insert(bits,"+"..add.." surge pts")
+		return {xpMult=SG.xpMult(e,festivalMult),extra=o.extra,points=add,lit=lit,text="   ·   "..table.concat(bits," · ")}
+	end
+	-- Bridge "kill" hook: only a credited kill with a real damage share (payload.task) scores.
+	function Surges.kill(player,p,monsterId,monster,payload)
+		local now=os.time()
+		local w=SG.at(now)
+		if not w.active or w.event.family~="Combat" or type(payload)~="table" or payload.task~=true then return 0 end
+		if payload.champion==true then
+			local s=shared[w.k]
+			if w.event.kind~="incursion" or not s or not s.champion then return 0 end
+			local r=rec(p)
+			local add=0
+			if not (r.cur and r.cur.k==w.k and r.cur.ch) then
+				add=credit(player,p,w,SG.killPoints(w,monsterId,monster,true),now,true)
+				if r.cur and r.cur.k==w.k then r.cur.ch=true end
+			end
+			if not s.won then
+				s.won=true
+				for other,op in pairs(profiles) do
+					local oc=live(other) and rec(op).cur
+					if oc and oc.k==w.k and whole(oc.s)>0 then oc.goal=true; announce(op,{kind="surge",phase="goal",event=w.id}) end
+				end
+			end
+			return add
+		end
+		local pts=SG.killPoints(w,monsterId,monster,false)
+		if pts<=0 then return 0 end
+		return credit(player,p,w,pts,now)
+	end
+	-- Snapshot / heartbeat hook: pay an ended entry, the "soon" and "start" toasts.
+	-- Returns "full" (journal changed), "toast" (toast only) or nil.
+	function Surges.refresh(player,p)
+		local now=os.time()
+		local r=rec(p)
+		local changed=nil
+		if r.cur and settle(player,p,now) then changed="full" end
+		local at=SG.at(now)
+		if at.soon and r.soon~=at.k+1 then
+			r.soon=at.k+1
+			announce(p,{kind="surge",phase="soon",event=at.id,left=at.starts-now})
+			changed=changed or "toast"
+		elseif at.active and r.ann~=at.k+1 then
+			r.ann,r.soon=at.k+1,at.k+1
+			announce(p,{kind="surge",phase="start",event=at.id})
+			changed=changed or "toast"
+		end
+		return changed
+	end
+	local function liveState(now,at)
+		if at.active then
+			local s=shared[at.k]
+			local phase=if s and s.won then "won" elseif s and s.champion then "champion" else "active"
+			local goal=s and s.goal or SG.goalFor(at.event,1)
+			local progress=s and s.progress or 0
+			return {k=at.k,e=at.id,phase=phase,progress=progress,goal=goal,wave=if at.event.kind=="incursion" then SG.waveOf(at.event,progress,goal) else 0,
+				n=s and s.n or 0,region=at.region,bounty=at.bounty}
+		elseif at.soon then
+			return {k=at.k,e=at.id,phase="soon",progress=0,goal=SG.goalFor(at.event,1),wave=0,n=0,region=at.region,bounty=at.bounty}
+		end
+		return {k=at.k,e=at.id,phase="idle",progress=0,goal=1,wave=0,n=0}
+	end
+	function Surges.publish(now)
+		local text=SG.encode(liveState(now,SG.at(now)))
+		if text~=published then
+			published=text
+			pcall(function() workspace:SetAttribute(SG.ATTR,text) end)
+		end
+		return text
+	end
+	function Surges.live(now) return liveState(now or os.time(),SG.at(now or os.time())) end
+	-- Heartbeat: bells, payouts, toasts, the live attribute, pruning.
+	function Surges.tick()
+		local now=os.time()
+		local at=SG.at(now)
+		for k in pairs(boards) do if now>=SG.window(k).ends then finalize(k) end end
+		for player,p in pairs(profiles) do
+			if live(player) then
+				local ok,changed=pcall(Surges.refresh,player,p)
+				if ok and changed and player.Parent then
+					if changed=="full" then update:FireClient(player,snapshot(player))
+					elseif Features.toastPayload then update:FireClient(player,Features.toastPayload(player,p)) end
+				end
+			end
+		end
+		local keep=at.k-2
+		for _,t in ipairs({boards,shared,finals}) do
+			for k in pairs(t) do if k<keep then t[k]=nil end end
+		end
+		Surges.publish(now)
+	end
+	-- Shutdown: ended entries of live journals settle before the journals save
+	-- (a surge still running saves with the journal and pays after its bell, anywhere).
+	function Surges.drain()
+		local now=os.time()
+		for player,p in pairs(profiles) do if live(player) then pcall(settle,player,p,now) end end
+	end
+	local function loop()
+		pcall(Surges.tick)
+		task.delay(SG.TICK,loop)
+	end
+	task.delay(SG.TICK,loop)
+	function Surges.migrate(p) p.surges=SG.migrate(p.surges) end
+	function Surges.publishTitle(player,p)
+		local r=rec(p)
+		local t=r.title and SG.TitleById[r.title]
+		pcall(function() player:SetAttribute(SG.TITLE_ATTR,t and t.title or "") end)
+	end
+	function Surges.state(player,p)
+		local now=os.time()
+		local at=SG.at(now)
+		local r=rec(p)
+		local w=if at.active or at.soon then at else at.next
+		local rows={}
+		local uid=uidOf(player)
+		for id,e in pairs(boards[w.k] or {}) do table.insert(rows,{n=e.n,s=e.s,me=id==uid or nil,uid=id}) end
+		table.sort(rows,function(a,b) if a.s~=b.s then return a.s>b.s end return a.uid<b.uid end)
+		while #rows>SG.BOARD_TOP do table.remove(rows) end
+		for _,row in ipairs(rows) do row.uid=nil end
+		local cur=r.cur
+		return {now=now,k=w.k,e=w.id,active=at.active,soon=at.soon,starts=w.starts,ends=w.ends,region=w.region,bounty=w.bounty,
+			next={e=at.next.id,starts=at.next.starts},
+			cur=cur and {k=cur.k,e=cur.e,s=cur.s,m=cur.m,l=cur.l,goal=cur.goal} or nil,
+			tokens=r.tokens,earned=r.earned,spent=r.spent,events=r.events,best=r.best,tops=r.tops,tiers=table.clone(r.tiers),
+			titles=table.clone(r.titles),title=r.title,history=table.clone(r.history),board=rows}
+	end
+	-- Verbs ----------------------------------------------------------------------------
+	local function buy(player,p,item)
+		local r=rec(p)
+		local e=validId(item) and SG.ShopById[item]
+		if not e then return "The Event Exchange does not stock that." end
+		if e.kind=="title" and r.titles[e.title] then return "You already hold that title." end
+		if e.kind=="item" then
+			local def=Data.Items[e.item]
+			if not def then return "The Event Exchange does not stock that." end
+			if e.unique and ((p.items[e.item] or 0)>0 or isEquipped(p,e.item)) then return "You already own a "..def.name.."." end
+			if def.kind=="tool" then -- a tool keeps its tier's skill gate (brews are drunk without Alchemy, as everywhere)
+				for skill,lvl in pairs(def.requires or {}) do
+					if level(p.xp[skill] or 0)<lvl then return def.name.." requires "..skill.." "..lvl.."." end
+				end
+			end
+		end
+		if r.tokens<e.tokens then return "You need "..e.tokens.." Surge Tokens (you have "..r.tokens..")." end
+		r.tokens-=e.tokens
+		r.spent+=e.tokens
+		p.started=true
+		if e.kind=="title" then
+			r.titles[e.title]=true
+			return "Title unlocked: "..SG.TitleById[e.title].title.." • wear it from the Surge Warden • -"..e.tokens.." Surge Tokens"
+		end
+		p.items[e.item]=(p.items[e.item] or 0)+e.amount -- shop purchases go straight to the satchel (never collect())
+		return "Bought "..e.amount.."× "..itemName(e.item).." • -"..e.tokens.." Surge Tokens"
+	end
+	function Surges.action(player,p,verb,item,prompt)
+		local now=os.time()
+		if verb=="surgeBuy" then
+			return buy(player,p,item)
+		elseif verb=="surgeTitle" then
+			local r=rec(p)
+			if item=="none" then r.title=nil; Surges.publishTitle(player,p); return "Surge title hidden." end
+			if not (validId(item) and r.titles[item]) then return "Buy that title at the Event Exchange first." end
+			r.title=item
+			Surges.publishTitle(player,p)
+			return "Now wearing: "..SG.TitleById[item].title.."."
+		elseif verb=="surgeInfo" then
+			local at=SG.at(now)
+			local r=rec(p)
+			local tokens=" • You hold "..r.tokens.." Surge Token"..(if r.tokens==1 then "" else "s").."."
+			if at.active then
+				local c=r.cur
+				local mine=if c and c.k==at.k then " Your score: "..whole(c.s).." over "..SG.activeMinutes(c.m).." active minutes." else " You have not scored yet."
+				return at.event.name.." is running: "..SG.span(at.ends-now).." left."..mine..tokens
+			end
+			return "Next: "..at.event.name.." ("..at.event.family..") in "..SG.span(at.starts-now).."."..tokens
+		end
+		return "Unknown action."
+	end
+	if __SurgesHarness then __SurgesHarness(Surges) end -- headless tests only (nil in Roblox)
+end
+-- <<< END Sky Surges <<<
+------------------------------------------------------------------------------
 ------------------------------------------------------------------------------
 -- >>> QoL Depth (§41) >>>
 -- QoL Depth team; docs/DEPTH-CONTRACT.md §41. Rules in the "QoL Depth"
@@ -10347,6 +10710,9 @@ do
 		end
 		-- Events hook: festival yield/XP multipliers apply exactly once, after fortune; festival-only catches.
 		result.amount*=event.mult; result.xp=math.floor(result.xp*event.xpMult)
+		-- §63 Sky Surges: contribution for this validated break, the capped XP uplift (festival included) and at most one bonus item.
+		local surge=Surges.harvest and Surges.harvest(player,p,resource,node,event.xpMult)
+		if surge then result.xp=math.floor(result.xp*surge.xpMult) end
 		-- QC L4: the per-player regrowth is set before any reward is granted, so a
 		-- hook that throws mid-harvest can never leave the node harvestable again.
 		-- Skill Mastery / Steadfast Pick shorten the base timer (Progression.regrowthTime,
@@ -10363,14 +10729,16 @@ do
 		-- Pets depth: the doubled-harvest ability is one more yield candidate inside
 		-- Progression.gatherYieldMult (never stacks with mastery procs/surges).
 		local petDouble=result.petDouble==true
+		local mastered0=""
 		pickup(p,item,result.amount)
+		if surge then for id,n in pairs(surge.extra) do pickup(p,id,n) end; mastered0=surge.text end
 		if skill=="Farming" and Contests.harvest then Contests.harvest(p,item,result.amount) end -- §39: Harvest Contest entry score
 		grantXp(p,skill,result.xp)
 		if Hearts.gather then Hearts.gather(player,p,resource) end -- §46: tree XP + Deepdust / Rootsap / Loamglow (never a coin or item)
 		Held.gather(player,p,skill) -- Held items: the node's tool is in hand (auto switch, returns when idle)
 		if skill=="Farming" and Garden.fieldSeed then Garden.fieldSeed(p,item) end -- Verdant Garden seed pouch
 		Trails.event(p,"gather",item) -- Treasure Trails: scroll drops + trail tasks (Fishing counts as "fish")
-		local mastered=Mastery.gather(p,result) -- Skill Mastery: bonus ingots, coins, regrowth skip
+		local mastered=mastered0..Mastery.gather(p,result) -- Skill Mastery: bonus ingots, coins, regrowth skip (§63: the surge line first)
 		mastered..=Logs.gather(p,item,result,resource) -- Commissions & Logs: commission progress, Gemseeker
 		mastered..=Crafting.gather(p,resource) -- Crafting: rare rough gem roll on Mining harvests
 		if region then Journal.count(p,"gathers",region,1) end
@@ -11176,6 +11544,8 @@ local function perform(player,verb,item,prompt)
 		return Council.action(player,p,verb,item,prompt) -- §36: Isle Council ballot, view, clerk
 	elseif QoL.verbs[verb] then
 		return QoL.action(player,p,verb,item,prompt) -- §41: Lumen Lectern, Wardrobe, Vault Charters, Roost tethers
+	elseif Surges.verbs[verb] then
+		return Surges.action(player,p,verb,item,prompt) -- §63: Event Exchange, surge titles, the schedule
 	elseif Contests.verbs[verb] then
 		return Contests.action(player,p,verb,item,prompt) -- §39: contest entry, Medal Exchange, titles, trophy bait / ledger
 	elseif Systems.verbs[verb] then
@@ -16289,6 +16659,7 @@ game:BindToClose(function()
 	if Runebinding.drain then pcall(Runebinding.drain) end -- §49 QC L3: a running Glyph Rift round settles as a loss for present members
 	if Skysailing.drain then pcall(Skysailing.drain) end -- §51: every ship docks (crews landed, hulls saved) before the journals save
 	if Story.drain then pcall(Story.drain) end -- §53: settle won encounters and tear the arenas down before the journals save
+	if Surges.drain then pcall(Surges.drain) end -- §63: ended surge entries settle before the journals save
 	if Crypts.drain then pcall(Crypts.drain) end -- §60: settle won Warden fights and tear the crypts down before the journals save
 	local pending=0
 	for player in pairs(profiles) do
@@ -16809,6 +17180,7 @@ bridge.OnInvoke=function(op,player,payload)
 		if Crypts.wear then Crypts.wear(player,p,Data.Crypts.WEAR.kill) end -- §60: worn crypt pieces degrade with use
 		Trails.event(p,"kill",monsterId) -- Treasure Trails: scroll drops + trail tasks
 		Logs.event(p,"kill",monsterId) -- Commissions & Logs: kill commissions
+		if Surges.kill then pcall(Surges.kill,player,p,monsterId,monster,payload) end -- §63: incursion / bounty contribution (credited, real damage share)
 		local quest=p.slayerQuest
 		if quest and not quest.bossReady and monster.slayer==quest.line then
 			quest.progress=math.min(quest.needed,quest.progress+math.floor(monster.xp*(1+family/100)))

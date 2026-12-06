@@ -332,3 +332,33 @@ VFX team (contract §62). Not yet QC-reviewed or published.
 **Previews:** `docs/screenshots/combatvfx-telegraphs.png` and `combatvfx-palettes.png`.
 
 **Needs Studio:** see the §62 checklist.
+
+## Update: §63 Sky Surges (2026-12-06)
+
+Surges team (contract §63; not yet QC-reviewed or published). Original hourly, server-wide skill events, inspired by mining events.
+
+**Schedule:** a 20-minute surge every hour, 15 minutes past the hour, from 2026-12-07 00:00 UTC. It runs on server time, so every server agrees. The eight events rotate, two per family, each played once per 8-hour cycle and never twice in a row:
+- **Mining:** Aether Vein Rush (lit veins), Delver's Raffle (tickets drawn at the bell).
+- **Woodcutting:** Gale Harvest (gusts knock bonus logs), Heartwood Bloom (blooming trees).
+- **Fishing:** Sky Shoal (shoals with rare catches), Lantern Tide (netted lanterns).
+- **Combat:** Sundered Incursion (faster respawns in one region, three waves on a shared bar, then the Sundered Champion), Bounty Hunt (a marked creature).
+
+**How it plays:**
+- Toasts warn 2 minutes before the start, then at the start. The HUD panel sits in the §61 feature slot: countdown, shared bar, your points, active minutes, tier and what the next tier needs.
+- Only validated breaks and credited kills with a real damage share score. Each minute caps at 40 points. Tiers need points **and** distinct active minutes, so idle or burst play earns nothing.
+- **Rewards** come as Surge Tokens and materials, never coins. Participant / Contributor / Champion pay 3 / 6 / 10 tokens; the top 3 on the server at the bell get +5 / +3 / +2, and the shared goal adds +2. At most 77 tokens per surge.
+- **Paid exactly once per journal**, from the journal's own entry, whichever server holds it after the bell. A leave, hop or shutdown keeps the contribution.
+
+**Balance:** XP uplift ≤ +25 % with any festival included; at most +1 bonus item per break, and an expected ≤ 0.25 per break.
+
+**Event Exchange:** the Surge Warden, Corvina Galewright, in Compass Quay. She sells titles, three tier-4 tools (95 % of the tier's weakest tool) and existing brews. No-mint rule: tokens × 50 / 1.3 ≥ sell value.
+
+**Code:**
+- `shared/GameData.lua` "Sky Surges" section (`Data.Surges`);
+- the server.server.lua "Sky Surges" block, with hooks in `Strike.harvest`, the kill bridge and `BindToClose`;
+- `combat.server.lua`: incursion respawns, the Champion marker and payload;
+- `surges.client.lua`: HUD and VFX on the §62 tier budgets, reduced motion and flashing aware.
+
+**Tests:** `verify-surges.luau`, about 15.6k checks, in both build lists.
+
+**Needs Studio:** see §63.

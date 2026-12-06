@@ -86,7 +86,8 @@
         "IsleWorldDress": { "$path": "dress.client.lua" },
         "IsleDuelTitles": { "$path": "titles.client.lua" },
         "IsleCrypts": { "$path": "crypts.client.lua" },
-        "IsleCombatVfx": { "$path": "combatvfx.client.lua" }
+        "IsleCombatVfx": { "$path": "combatvfx.client.lua" },
+        "IsleSurges": { "$path": "surges.client.lua" }
       }
     },
     "Lighting": {

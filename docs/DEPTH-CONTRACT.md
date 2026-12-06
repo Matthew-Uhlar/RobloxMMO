@@ -1766,3 +1766,97 @@ The suite's source checks: neither the step nor the telegraph step contains `{`,
 - **L3 Legacy safe zone colour.** The legacy safe disc uses `CV.TONES.safe.fill`.
 - **L4 Tile watching.** A weak set guarantees one watcher per tile. When a cell ends, its tile is re-checked: a tile that is still Neon gets a fresh cell.
 - **L5 Behavioural tests.** Every item above is covered by behavioural tests in Part J, not source-string checks.
+
+## 63. Sky Surges (hourly server-wide skill events, the Event Exchange)
+
+Surges team. Original timed skill events, inspired by mining events: once an hour, for 20 minutes, the whole server works one skill for bonus yield, points and Surge Tokens. Data and every pure rule: the "Sky Surges" section at the end of `shared/GameData.lua` (`Data.Surges` = `SG`, appended before `return Data`; it also wraps `Data.Features.announceText` and registers the Surge Warden). Server: the "Sky Surges" block in `server.server.lua` (right after Contests; `Surges` is forward-declared beside `Contests`) plus hooks in `Strike.harvest` (§42), bridge op `kill`, `snapshot` (refresh + the `surges` field), `migrate`, `open` (`SurgeTitle`), the verb router and `BindToClose`. Combat: `combat.server.lua` (incursion respawns, the Sundered Champion). Client: `surges.client.lua` (StarterPlayerScripts.IsleSurges). Tests: **`verify-surges.luau`** (both build lists).
+
+- **Schedule (server time; every server agrees).**
+  - `SG.EPOCH` = 2026-12-07 00:00 UTC. Nothing runs before it.
+  - Surge `k` opens at `EPOCH + k × 3600 + 900` (15 minutes past the hour) and runs `SG.DURATION` = 1,200 s. The warning (`SG.WARN`) comes 120 s before.
+  - `SG.at(os.time())` → `{k, id, event, active, soon, starts, ends, region, bounty, next}`; `SG.window(k)`.
+  - **Rotation:** each cycle of eight surges (8 h) plays every event once, in an order drawn by a Park–Miller generator seeded by the cycle. A cycle never opens with the event that closed the one before, so no event runs twice in a row (asserted over 2,400 surges).
+  - The incursion region and the bounty creature come from `SG.hash(k, …)` (Park–Miller rounds with XOR mixing).
+  - All of it is pure: two fresh module loads agree everywhere (asserted).
+- **The eight events** (`SG.Events`, two per family):
+
+  | Event | Family / skill | Mechanic | XP | Bonus yield |
+  |---|---|---|---|---|
+  | Aether Vein Rush | Mining | 20 % of veins are lit (`SG.lit`; they move every 120 s); a lit vein scores ×2 | ×1.15 | +1 ore on a lit vein |
+  | Delver's Raffle | Mining | a ticket per 25 points (≤ 12), drawn at the bell (`SG.rafflePrize`, deterministic per journal: 1 / 2 / 5 tokens or 3 material) | ×1.10 | — |
+  | Gale Harvest | Woodcutting | a 30 s gust every 90 s (`SG.gust`) | ×1.15 | 50 % chance of +1 log in a gust |
+  | Heartwood Bloom | Woodcutting | 20 % of trees bloom; a bloom scores ×2 | ×1.20 | +1 log on a blooming tree |
+  | Sky Shoal | Fishing | 20 % of spots surface a shoal; a shoal scores ×2 | ×1.15 | +1 catch; 20 % of those are the next tier's fish |
+  | Lantern Tide | Fishing | 20 % of catches net a lantern (+4 points; 1 token per 3 lanterns at the bell, ≤ 4) | ×1.10 | — |
+  | Sundered Incursion | Combat | one region's creatures respawn 2.5× faster; their kills fill a shared bar in three waves; a full bar raises the **Sundered Champion** | none | — |
+  | Bounty Hunt | Combat | one marked creature scores ×3; its region's other creatures score a little | none | — |
+- **Balance caps.**
+  - **XP:** `SG.XP_CAP` = 1.25. `SG.xpMult(e, festival)` = max(1, min(e.xpMult, 1.25 / festival)), so a surge plus any festival multiplier never passes +25 % XP / hour. A festival already above it gets nothing more from a surge.
+  - **Yield:** at most `SG.YIELD_CAP` = 1 bonus item per break. The expected bonus over an event's nodes (`SG.expectedExtra`) is ≤ 0.25 items per break: lit 0.2, gust 0.167. The suite also measures it over 6,000 simulated breaks.
+  - **Combat:** surges change no XP, drops or coins. The Champion pays its base creature's normal kill.
+  - Applied once, in `Strike.harvest`, after the festival multipliers.
+- **Scoring (validated actions only; anti-AFK).**
+  - Points come only from:
+    1. a §42 struck-node break of the event's skill that succeeded (`Surges.harvest`): 1 + the resource tier, doubled on a lit node;
+    2. a credited kill **with a real damage share** (bridge `kill` with `task = true`, `Surges.kill`): incursion region kills 2 + level / 10, a bounty ×3, the Champion `SG.CHAMPION_POINTS` = 40 once (outside the minute cap).
+  - Presence, toasts, trades, crafting, shops and workers never score. Tag-alongs (no damage share), kills elsewhere and other skills score nothing.
+  - `SG.addPoints` caps every event minute at `SG.MINUTE_CAP` = 40 points (macro bursts) and the total at `SG.SCORE_CAP` = 840. It records a 20-bit mask of the minutes that scored.
+- **Tiers** (`SG.Tiers`; by personal points **and** distinct active minutes):
+
+  | Tier | Points | Active minutes | Tokens | Material |
+  |---|---|---|---|---|
+  | Participant | 30 | 4 | 3 | 6 |
+  | Contributor | 120 | 8 | 6 | 12 |
+  | Surge Champion | 300 | 12 | 10 | 20 |
+
+  - A one-minute burst or a three-minute flurry earns nothing. An idle journal earns nothing and gets no entry.
+  - Material = the best resource of the event's skill the journal can gather (combat: Arcane Dust).
+  - **Top contributors:** the top three qualifying journals **present on that server at the bell** earn +5 / +3 / +2 tokens.
+  - **Shared goal** (`SG.goalFor`: a base plus a share per contributor, ≤ 40 contributors): reaching it, or the Champion's fall, gives every contributor +2 tokens. It is a flag on the entry, so a later contributor shares it.
+  - `SG.maxTokens()` = 77 tokens per surge at most.
+- **One journal, one entry, paid once.**
+  - `p.surges.cur = {k, e, s, m, l, goal, ch}` is the source of truth. It follows the journal through a leave, a rejoin, a server hop and a shutdown.
+  - Each server keeps its own board (`boards[k]`: score, minutes, name). The board **keeps a departed contributor's score until the bell on that server** (shown on the HUD board) and drives the shared bar.
+  - Payment (`settle`) happens once the surge has ended, only while the journal's lease is held, in the same mutation that clears the entry and adds `k` to `p.surges.paid` (≤ 24 keys).
+    - Online at the bell: the heartbeat pays, with that server's rank.
+    - Otherwise: the next load anywhere pays, with no rank.
+  - A journal that hopped is ranked only where it stood at the bell. The paid key makes every other server, tick, rejoin and replay a no-op: no cross-server duplication, and nothing is written outside the journal.
+- **Shutdown.** `BindToClose` runs `Surges.drain` before the journals save: it settles the ended entries of live journals. A surge still running simply saves with the journal and is paid once, after its bell, wherever the journal loads next.
+- **Live state.** Workspace attribute `IsleSurge` = `SG.encode{k, e, phase, progress, goal, wave, n, region, bounty}` (`1|k|event|phase|…`; phase idle / soon / active / champion / won). The heartbeat (`SG.TICK` 2 s) writes it only when it changes. `SG.parse` rejects anything malformed.
+- **Sundered Champion (`combat.server.lua`).** Combat watches `IsleSurge`.
+  - During an incursion, `L.setSurge(region, SG.INCURSION_RESPAWN = 0.4)` shortens that region's respawn queue (the "waves").
+  - In the `champion` phase it adds one `once` marker (`surgeChampion:<k>`) at the region's highest-level ordinary marker (`L.championSpot`): ×`SG.CHAMPION_HP` = 8 health, +5 levels, named "Sundered <creature>", model attribute `SurgeChampion`.
+  - The Champion never respawns. Any other phase (won, the bell) despawns it.
+  - Its kill bridge carries `champion = true`. The server accepts it only in the champion phase, and pays its points once per journal.
+- **Toasts** (§31 kind `surge`, priority): `soon` (SKY SURGE IN 2:00), `start` (the event and its blurb), `champion` (everyone on the server), `goal`, and `reward` (tier, tokens and rank, or "No reward: score 30 points over 4 active minutes"). The heartbeat pushes toast-only payloads (`Features.toastPayload`); a payout pushes a full snapshot.
+- **Event Exchange.** The **Surge Warden**, Corvina Galewright, stands in Compass Quay. Dialogue verbs: `surgeBuy <offer>`, `surgeTitle <id>|none`, `surgeInfo`.
+  - Surge Tokens are a journal currency (`p.surges.tokens`): never an item, never sold for coins.
+  - **Titles:** Surgerider 20, Stormchaser 60, Eye of the Surge 150 (attribute `SurgeTitle`).
+  - **Tools (tier 4, 60 tokens each, one each):** Surgeglass Pickaxe, Galecarver Hatchet, Shoalcaller Rod. Stats are 95 % of the weakest same-tier tool, with the tier's skill gate; the suite asserts them ≤ every tier-4 and next-tier tool.
+  - **Consumables (existing brews):** Prospector's Brew ×2 for 5, Harvest Cordial ×2 for 7, Angler's Infusion ×2 for 8, Might Draught ×3 for 3.
+  - **No coin mint:** every item sells for ≤ tokens × `SG.TOKEN_VALUE` (50) / 1.3; prices are raised automatically to meet it. Purchases go straight to `p.items`; coins never move.
+- **Client** (`surges.client.lua`).
+  - **HUD:** the §61 feature slot (`Theme.claimSlot("featureHud", "surge")`, priority 0.5, so story, crypt, raid and rift panels win). It shows the event name in its colour, the countdown or time left, the shared bar (waves, Champion, goal), your points, active minutes and tier, what the next tier needs, the region or bounty, and tickets or lanterns (`SG.hudView`).
+  - **VFX** on the §62 tier budgets (`SG.Vfx.budget`): High 12 highlights / 8 emitters / 3 lights; Lite 4 / 2 / 1; Performance none.
+    - Highlights and sparkles on lit veins, blooms and shoals, from the same `SG.lit` hash the server pays on;
+    - lantern lights, a wind streak in gusts, a ring on the Champion;
+    - reduced motion: colour only; Flashing effects off: no pulse at the champion call (`SG.Vfx.rules`).
+  - Phase changes fire the §50 hook `IsleAmbienceCue("surge", event, phase)`.
+- **Profile.** `p.surges = {v, tokens, earned, spent, cur, paid, events, best, tiers, tops, titles, title, ann, soon, history (≤ 10)}`. `SG.migrate` is bounded and idempotent; an entry naming the wrong event, or a key already paid, is dropped. Static parts: +1 (the Warden's anchor): 3,397 + Colosseum 28 = 3,425 / 4,000 (verify-crypts L7 updated; the §59 cap of ≤ ~3,600 holds).
+- **Tests** (`verify-surges.luau`, ~15.6k checks).
+  - **Part A (rules):** the schedule (determinism across loads, rotation, windows, epoch); lit shares and slots; gusts; the XP cap with festivals; ≤ 1 bonus item per break for every event × resource × roll, and the measured uplift; kill points; the minute and total caps and active minutes; tiers; settlement (ranks, goal, lanterns, the raffle); the exchange's no-mint, stat-budget and existing-brew rules; migration; the attribute; toasts; the Warden; the HUD view; VFX budgets.
+  - **Part B (four `server.server.lua` instances on one DataStore double):**
+    - Vein Rush with six journals: warning, start and bell; XP ×1.15; a lit vein's +1 ore and ×2 points; the minute cap; an idle and a burst journal earning nothing; a leave, with the board keeping the score; a rejoin; a hop to another server, paid there once; ranks; no coins; paid once across ticks, rejoins and a hop back.
+    - The incursion: tag-alongs, other regions, three waves, the Champion toast, its kill paid once, won, the goal bonus.
+    - The bounty and its goal.
+    - Every one of the eight events through warning → start → a scoring action → the bell (gust log, shoal rare catch, lantern, raffle tickets).
+    - A shutdown mid-surge, paid once on a fresh server.
+    - The exchange: gates, uniques, titles, persistence, malformed records.
+  - **Part C:** combat's incursion respawn factor; the Champion's marker, stats and payload; no respawn; despawn.
+  - **Part D:** packaging and client rules.
+- **Decisions for the lead:**
+  1. Epoch 2026-12-07, 15 minutes past each hour. Move `SG.EPOCH` / `SG.OFFSET` to re-time.
+  2. Top-3 ranks are per server, among journals present at the bell. A leaver keeps tier rewards, not a rank.
+  3. The Champion pays its base creature's normal kill (coins and drops) on top of the surge points. Set its coins to 0 if that should change.
+  4. Titles are an attribute only. Nameplate display is a follow-up, like `ContestTitle`.
+- **Needs Studio:** the HUD in the feature slot on phones; Highlight density on lit veins in Brassfall; the gust streak's feel; the Champion's size and label; the toast cadence (two per hour).

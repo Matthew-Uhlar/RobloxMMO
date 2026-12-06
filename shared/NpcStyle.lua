@@ -139,6 +139,7 @@ S.ROLES = {
 	CouncilClerk = {trade = "clerk"}, ContestSteward = {trade = "clerk", hat = "straw"}, TrophyKeeper = {trade = "angler", extras = {"mantle"}},
 	RoostKeeper = {trade = "keeper", extras = {"satchel"}}, Runebinder = {trade = "runebinder", hat = "mage"}, -- Maelis Quillstone: traces glyphs
 	Barrowsmith = {trade = "smith", held = "hammer", hat = "hood"}, -- §60 Oswin Cairnwright: hammers at the Barrowgate
+	SurgeWarden = {trade = "clerk", extras = {"mantle"}}, -- §63 Corvina Galewright: keeps the Event Exchange ledger
 	-- §53 The Sundered Sky cast.
 	StoryArchivist = {trade = "scholar", held = "tome", hat = "feather"}, StoryMiller = {trade = "farmer", hat = "straw", held = "crate", extras = {"scarf"}},
 	StoryQuarrymaster = {trade = "miner", hat = "minerhelm", held = "hammer", extras = {"belt"}}, StorySeer = {trade = "druid", held = "staff", hat = "hood"},

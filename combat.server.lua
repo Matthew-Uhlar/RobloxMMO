@@ -777,18 +777,42 @@ local function createLogic(env)
 	end
 
 	-- Spawn bookkeeping ------------------------------------------------------
-	function L.addMarker(key, monsterId, count, home, region)
+	-- §63 Sky Surges: opts.champion (the Sundered Champion: SG.CHAMPION_HP × health,
+	-- +5 levels, "Sundered <name>") and opts.once (never respawns; the marker is
+	-- dropped when its monster dies).
+	function L.addMarker(key, monsterId, count, home, region, opts)
 		if markers[key] then return markers[key] end
 		local def = type(monsterId) == "string" and Data.Monsters[monsterId]
 		if not def or def.seaCreature or def.worldBoss then return nil, "unknown monster" end
 		count = math.clamp(math.floor(tonumber(count) or C.DEFAULT_COUNT), 1, C.MAX_COUNT)
 		local now = env.now()
-		local marker = {key = key, id = monsterId, def = def, count = count, home = home, region = region, live = {}, queue = {}}
+		local marker = {key = key, id = monsterId, def = def, count = count, home = home, region = region, live = {}, queue = {},
+			champion = type(opts) == "table" and opts.champion == true or nil, once = type(opts) == "table" and opts.once == true or nil}
 		for i = 1, count do marker.queue[i] = now end
 		markers[key] = marker
 		return marker
 	end
 	function L.marker(key) return markers[key] end
+	-- §63 Sky Surges (Sundered Incursion): the region whose creatures respawn
+	-- faster while the surge runs (L.surgeRegion, factor L.surgeRespawn), and the
+	-- Champion's spawn: the highest-level ordinary marker of that region.
+	L.surgeRegion, L.surgeRespawn = nil, 1
+	function L.setSurge(region, factor)
+		L.surgeRegion = if type(region) == "string" and region ~= "" then region else nil
+		L.surgeRespawn = math.clamp(tonumber(factor) or 1, 0.1, 1)
+	end
+	function L.championSpot(region)
+		local best = nil
+		for _, m in pairs(markers) do
+			if m.region == region and not m.champion and (not best or (m.def.level or 0) > (best.def.level or 0)
+				or ((m.def.level or 0) == (best.def.level or 0) and tostring(m.id) < tostring(best.id))) then best = m end
+		end
+		return best
+	end
+	function L.championStats(def)
+		local mult = (Data.Surges and Data.Surges.CHAMPION_HP) or 8
+		return "Sundered " .. def.name, math.floor(def.hp * mult), (def.level or 1) + 5
+	end
 	function L.liveCount() return liveCount end
 	function L.dueSpawns()
 		local now, due = env.now(), {}
@@ -820,8 +844,10 @@ local function createLogic(env)
 	function L.register(marker, model, position, opts)
 		local def = marker.def
 		opts = opts or {}
+		local name, hp, lvl = def.name, def.hp, def.level
+		if marker.champion then name, hp, lvl = L.championStats(def) end -- §63
 		local r = newRecord({
-			id = marker.id, def = def, name = def.name, level = def.level, maxHp = def.hp, hp = def.hp,
+			id = marker.id, def = def, name = name, level = lvl, maxHp = hp, hp = hp, champion = marker.champion,
 			damage = def.damage, defense = def.defense or 0, speed = def.speed or 12,
 			attackCooldown = L.monsterCooldown(def.speed), passive = L.isPassive(def),
 			marker = marker, home = marker.home, position = position, model = model,
@@ -863,8 +889,12 @@ local function createLogic(env)
 		local marker = r.marker
 		if marker then
 			marker.live[r] = nil
-			if not noRespawn and markers[marker.key] == marker then
-				table.insert(marker.queue, env.now() + L.respawnDelay(marker.def))
+			if marker.once then
+				if markers[marker.key] == marker and not next(marker.live) then markers[marker.key] = nil end -- §63: the Champion never respawns
+			elseif not noRespawn and markers[marker.key] == marker then
+				local delay = L.respawnDelay(marker.def)
+				if L.surgeRegion and marker.region == L.surgeRegion then delay *= L.surgeRespawn end -- §63 incursion waves
+				table.insert(marker.queue, env.now() + delay)
 			end
 		end
 	end
@@ -1478,7 +1508,7 @@ local function createLogic(env)
 			L.payXp(r, credited)
 			-- Slayer tasks section: the reply may raise a superior (L.onKillReply).
 			-- task = Slayer task credit (L.taskCredit: a real damage share), separate from kill credit.
-			for _, player in ipairs(credited) do env.bridge("kill", player, {monster = r.id, task = L.taskCredit(r, player)}, function(reply) L.onKillReply(player, r, reply) end) end
+			for _, player in ipairs(credited) do env.bridge("kill", player, {monster = r.id, task = L.taskCredit(r, player), champion = r.champion}, function(reply) L.onKillReply(player, r, reply) end) end
 		end
 		return credited
 	end
@@ -3893,6 +3923,10 @@ local function buildModel(name, plan, opts)
 		model:SetAttribute("OwnerUserId", opts.owner.UserId)
 		model:SetAttribute("ExpiresAt", Workspace:GetServerTimeNow() + Logic.seaDuration())
 		label.TextColor3 = Color3.fromRGB(158, 231, 210)
+	elseif opts.surgeChampion then
+		-- §63: the Sundered Champion (surges.client.lua rings it; anyone may fight it).
+		model:SetAttribute("SurgeChampion", true)
+		label.TextColor3 = Color3.fromRGB(255, 107, 107)
 	end
 	CollectionService:AddTag(model, "IsleMonster")
 	return model, root, {label = label, fill = fill, welds = welds}
@@ -3966,7 +4000,9 @@ local function spawnMarkerMonster(marker)
 	local angle, dist = random:NextNumber(0, math.pi * 2), random:NextNumber(0, 6)
 	local spot = marker.home + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
 	local position = Vector3.new(spot.X, groundY(spot, marker.home.Y) + plan.hip, spot.Z)
-	local ok, model, root, parts = pcall(buildModel, def.name, plan, {id = marker.id, level = def.level, hp = def.hp, color = def.color})
+	local name, hp, lvl = def.name, def.hp, def.level
+	if marker.champion then name, hp, lvl = Logic.championStats(def) end -- §63 the Sundered Champion
+	local ok, model, root, parts = pcall(buildModel, name, plan, {id = marker.id, level = lvl, hp = hp, color = def.color, surgeChampion = marker.champion})
 	if not ok then
 		warn("[Combat] could not build " .. marker.id .. ": " .. tostring(model))
 		Logic.spawnFailed(marker)
@@ -4043,6 +4079,32 @@ local function removeMarker(part)
 	if markerConnections[part] then markerConnections[part]:Disconnect(); markerConnections[part] = nil end
 	for _, r in ipairs(Logic.removeMarker(part)) do destroyView(r, false) end
 end
+-- §63 Sky Surges: the live surge (workspace IsleSurge, Data.Surges.encode). A
+-- Sundered Incursion speeds its region's respawns; its "champion" phase raises
+-- the Sundered Champion once at the region's strongest marker; any other phase
+-- (won, the bell, the next surge) despawns a Champion still standing.
+local surgeChampion = nil -- marker key of the live Champion
+local function onSurge()
+	local SG = Data.Surges
+	if not SG then return end
+	local live = SG.parse(Workspace:GetAttribute(SG.ATTR))
+	local incursion = live and live.event.kind == "incursion" and (live.phase == "active" or live.phase == "champion") and live.region or nil
+	Logic.setSurge(incursion, SG.INCURSION_RESPAWN)
+	local want = if live and live.event.kind == "incursion" and live.phase == "champion" and live.region then "surgeChampion:" .. live.k else nil
+	if surgeChampion and surgeChampion ~= want then
+		for _, r in ipairs(Logic.removeMarker(surgeChampion)) do destroyView(r, false) end
+		surgeChampion = nil
+	end
+	if want and not surgeChampion then
+		local spot = Logic.championSpot(live.region)
+		if spot then
+			surgeChampion = want
+			Logic.addMarker(want, spot.id, 1, spot.home, live.region, {champion = true, once = true})
+		end
+	end
+end
+Workspace:GetAttributeChangedSignal(Data.Surges and Data.Surges.ATTR or "IsleSurge"):Connect(function() pcall(onSurge) end)
+task.defer(function() pcall(onSurge) end)
 task.spawn(function()
 	local spawns = Workspace:WaitForChild("MonsterSpawns", math.huge)
 	spawnsFolder = spawns

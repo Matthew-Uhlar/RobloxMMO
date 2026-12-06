@@ -21382,4 +21382,665 @@ end
 -- <<< END UI polish <<<
 ------------------------------------------------------------------------------
 
+------------------------------------------------------------------------------
+-- >>> BEGIN Sky Surges (Surges team; append-only section; docs/DEPTH-CONTRACT.md §63) >>>
+-- Timed, server-wide skill events (original; inspired by mining events).
+-- Everything here is pure: the schedule (server time, identical on every
+-- server and client), the eight events, lit nodes and gusts, scoring with the
+-- anti-AFK rules, the reward settlement, the Event Exchange, the journal
+-- migration, the HUD / VFX rules and the announcement text. The server block
+-- "Sky Surges" in server.server.lua applies it; surges.client.lua draws it.
+------------------------------------------------------------------------------
+do
+local SG = {}
+Data.Surges = SG
+local function tab(v) return if type(v) == "table" then v else {} end
+local function whole(v, hi)
+	if type(v) ~= "number" or v ~= v or v < 0 or v == math.huge then return 0 end
+	v = math.floor(v)
+	return if hi and v > hi then hi else v
+end
+SG.whole, SG.tab = whole, tab
+
+SG.VERSION = 1
+SG.EPOCH = 1796601600      -- 2026-12-07 00:00 UTC: the first surge hour (nothing runs before it)
+SG.PERIOD = 3600           -- one surge an hour
+SG.OFFSET = 900            -- each opens 15 minutes past the hour (server time)
+SG.DURATION = 1200         -- and runs 20 minutes
+SG.WARN = 120              -- "Sky Surge in 2:00" toast and HUD countdown
+SG.TICK = 2                -- server heartbeat (seconds; unique among the server's task.delay loops)
+SG.MINUTES = SG.DURATION // 60
+SG.MINUTE_CAP = 40         -- points a journal can score in one event minute (anti-macro)
+SG.CHAMPION_POINTS = 40    -- a credited Sundered Champion kill (outside the minute cap, once)
+SG.SCORE_CAP = SG.MINUTE_CAP * SG.MINUTES + SG.CHAMPION_POINTS
+SG.XP_CAP = 1.25           -- XP / hour uplift ceiling during a surge (festival multipliers included)
+SG.YIELD_CAP = 1           -- bonus items per break, never more
+SG.YIELD_UPLIFT_CAP = 0.25 -- expected bonus items per break over the event's nodes
+SG.LIT_SLOT = 120          -- lit veins / blooms / shoals move every two minutes
+SG.GUST_CYCLE, SG.GUST_LEN = 90, 30 -- Gale Harvest: a 30 s gust every 90 s
+SG.TOKEN_VALUE = 50        -- coin-equivalent of one Surge Token for the no-mint rule (tokens are never sold for coins)
+SG.PAID_MAX = 24           -- event keys remembered as paid (≈ a day of surges)
+SG.HISTORY = 10
+SG.BOARD_TOP = 5
+SG.TOP_BONUS = {5, 3, 2}   -- tokens for 1st / 2nd / 3rd on this server at the bell (present, at least Participant)
+SG.GOAL_BONUS = 2          -- tokens when the server's shared goal was reached while you contributed
+SG.CHAMPION_HP = 8         -- Sundered Champion health × its base creature
+SG.INCURSION_RESPAWN = 0.4 -- incursion region creatures respawn 2.5× faster ("waves")
+SG.LANTERN_TOKENS = 3      -- Lantern Tide: one token per 3 lanterns netted...
+SG.LANTERN_TOKEN_CAP = 4   -- ...at most 4
+SG.NPC = "SurgeWarden"
+SG.COLOR = "7FE0FF"
+SG.TITLE_ATTR = "SurgeTitle"
+SG.ATTR = "IsleSurge"      -- workspace attribute: the live server state (SG.encode)
+
+-- Tiers by personal contribution. `minutes` = distinct event minutes with at
+-- least one scored action (idle presence never scores; a single burst never qualifies).
+SG.Tiers = {
+	{id="Participant", name="Participant", min=30, minutes=4, tokens=3, mat=6, color="9EE7D2"},
+	{id="Contributor", name="Contributor", min=120, minutes=8, tokens=6, mat=12, color="F7C548"},
+	{id="Champion", name="Surge Champion", min=300, minutes=12, tokens=10, mat=20, color="FF8AD8"},
+}
+SG.TierById = {}
+for i, t in ipairs(SG.Tiers) do t.index = i; SG.TierById[t.id] = t end
+
+SG.INCURSION_REGIONS = {"Meadow", "Quarry", "Windpine", "Skyreach", "Gloomhollow", "Tidewater", "Tempest"}
+SG.BOUNTIES = {"BramblebackBoar", "Thornling", "ShaleCrawler", "CinderMite", "BarkStalker", "GaleSprite", "BrassGolem",
+	"StormHarrier", "GloomfangSpider", "VoidWisp", "ReefLurker", "TempestWraith", "StarbornSentinel"}
+
+-- The eight events, two per family. kind: lit (bright nodes give +1 item and
+-- double points), raffle (tickets drawn at the bell), gust (a wind gust may knock
+-- a bonus log), lantern (netted lanterns: points + tokens), incursion (waves, a
+-- shared bar, the Sundered Champion), bounty (a marked creature).
+SG.Events = {
+	{id="VeinRush", name="Aether Vein Rush", family="Mining", skill="Mining", kind="lit", xpMult=1.15, litShare=0.2, color="7FE0FF",
+		goalBase=300, goalPer=120, vfx="veins",
+		blurb="Aether surges through the rock: glowing veins give +1 ore and double points."},
+	{id="DelversRaffle", name="Delver's Raffle", family="Mining", skill="Mining", kind="raffle", xpMult=1.10, ticketEvery=25, ticketCap=12, color="F2C14E",
+		goalBase=300, goalPer=120, vfx="raffle",
+		blurb="Every 25 points earns a raffle ticket, drawn when the surge ends."},
+	{id="GaleHarvest", name="Gale Harvest", family="Foraging", skill="Woodcutting", kind="gust", xpMult=1.15, gustChance=0.5, color="A8F0E0",
+		goalBase=300, goalPer=120, vfx="gale",
+		blurb="Gusts sweep the groves: a tree felled in a gust may drop a bonus log."},
+	{id="HeartwoodBloom", name="Heartwood Bloom", family="Foraging", skill="Woodcutting", kind="lit", xpMult=1.20, litShare=0.2, color="F7B2D9",
+		goalBase=300, goalPer=120, vfx="bloom",
+		blurb="Blooming heartwoods give +1 log and double points."},
+	{id="SkyShoal", name="Sky Shoal", family="Fishing", skill="Fishing", kind="lit", xpMult=1.15, litShare=0.2, rareChance=0.2, color="5EC8D8",
+		goalBase=240, goalPer=100, vfx="shoal",
+		blurb="Shoals surface at bright spots: +1 catch, sometimes a rarer fish, and double points."},
+	{id="LanternTide", name="Lantern Tide", family="Fishing", skill="Fishing", kind="lantern", xpMult=1.10, lanternChance=0.2, lanternPoints=4, color="FFD166",
+		goalBase=240, goalPer=100, vfx="lantern",
+		blurb="Drifting lanterns: a catch may net one (+4 points; every 3 pay a token at the bell)."},
+	{id="SunderedIncursion", name="Sundered Incursion", family="Combat", skill="Combat", kind="incursion", xpMult=1, waves=3, color="FF6B6B",
+		goalBase=120, goalPer=60, vfx="incursion",
+		blurb="Creatures pour into one region in waves. Fill the shared bar to call out the Sundered Champion."},
+	{id="BountyHunt", name="Bounty Hunt", family="Combat", skill="Combat", kind="bounty", xpMult=1, color="E07A3F",
+		goalBase=120, goalPer=60, vfx="bounty",
+		blurb="One creature carries a bounty: it scores triple; its region's other creatures score a little."},
+}
+SG.EventById = {}
+for i, e in ipairs(SG.Events) do e.index = i; SG.EventById[e.id] = e end
+SG.Families = {"Mining", "Foraging", "Fishing", "Combat"}
+
+-- Hash / generator -------------------------------------------------------------
+local M = 2147483647
+local function pm(s) return (s * 16807) % M end
+-- XOR between Park–Miller rounds keeps the hash non-linear (neighbouring keys and
+-- slots are independent); every product stays below 2^46 (exact in a double).
+local function mix(s, v)
+	s = bit32.bxor(s, whole(v) % 2147483648) % M
+	if s == 0 then s = 1 end
+	return pm(pm(s))
+end
+function SG.hash(a, b, c)
+	local s = mix(mix(mix(mix(12345, a), b), c), 1540483477)
+	return s / M
+end
+
+-- Schedule ---------------------------------------------------------------------
+-- Rotation: each run of eight surges (an 8-hour cycle) plays every event once in
+-- an order drawn from the cycle number; a cycle never opens with the event that
+-- closed the one before, so no event ever runs twice in a row.
+local orderCache = {}
+local function rawOrder(c)
+	local o = {}
+	for i = 1, #SG.Events do o[i] = i end
+	local s = (c % (M - 1)) + 1
+	for i = #o, 2, -1 do
+		s = pm(pm(s))
+		local j = (s % i) + 1
+		o[i], o[j] = o[j], o[i]
+	end
+	return o
+end
+function SG.cycleOrder(c)
+	c = math.floor(c)
+	local hit = orderCache[c]
+	if hit then return hit end
+	local o = rawOrder(c)
+	local prev = rawOrder(c - 1)
+	if o[1] == prev[#prev] then o[1], o[2] = o[2], o[1] end
+	if next(orderCache) and #orderCache > 64 then orderCache = {} end
+	orderCache[c] = o
+	return o
+end
+function SG.eventOf(k)
+	k = math.floor(k)
+	local n = #SG.Events
+	local o = SG.cycleOrder(k // n)
+	return SG.Events[o[(k % n) + 1]]
+end
+-- Window of surge k: {k, event, starts, ends, warn, region (incursion), bounty}.
+function SG.window(k)
+	k = math.floor(k)
+	local e = SG.eventOf(k)
+	local starts = SG.EPOCH + k * SG.PERIOD + SG.OFFSET
+	local w = {k=k, event=e, id=e.id, starts=starts, ends=starts + SG.DURATION, warn=starts - SG.WARN}
+	if e.kind == "incursion" then w.region = SG.INCURSION_REGIONS[(math.floor(SG.hash(k, 7, 1) * #SG.INCURSION_REGIONS)) + 1] end
+	if e.kind == "bounty" then w.bounty = SG.BOUNTIES[(math.floor(SG.hash(k, 11, 3) * #SG.BOUNTIES)) + 1] end
+	return w
+end
+-- The surge at server time t: {k, active, soon, starts, ends, event, region, bounty, next = window}.
+-- Before SG.EPOCH nothing runs (next names the first surge).
+function SG.at(t)
+	t = tonumber(t) or 0
+	if t < SG.EPOCH then
+		local w = SG.window(0)
+		local out = table.clone(w)
+		out.active, out.soon, out.next = false, t >= w.warn, w
+		return out
+	end
+	local k = math.floor((t - SG.EPOCH) / SG.PERIOD)
+	local w = SG.window(k)
+	if t >= w.ends then w = SG.window(k + 1) end
+	local out = table.clone(w)
+	out.active = t >= w.starts and t < w.ends
+	out.soon = not out.active and t >= w.warn
+	out.next = if out.active then SG.window(w.k + 1) else w
+	return out
+end
+-- 0-based minute of the event at time t (clamped to the window).
+function SG.minuteOf(w, t) return math.clamp(math.floor((t - w.starts) / 60), 0, SG.MINUTES - 1) end
+function SG.span(s)
+	s = math.max(0, math.floor(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+-- Nodes: lit veins / blooms / shoals and gusts --------------------------------------
+-- A node is keyed by its position on a 2-stud grid (the server's node part and
+-- the client's see the same key).
+function SG.nodeKey(x, z)
+	return (math.floor((tonumber(x) or 0) / 2) + 100000) * 200003 + (math.floor((tonumber(z) or 0) / 2) + 100000)
+end
+function SG.litSlot(t) return math.floor((tonumber(t) or 0) / SG.LIT_SLOT) end
+function SG.lit(k, key, t, e)
+	e = e or SG.eventOf(k)
+	if e.kind ~= "lit" then return false end
+	local key2 = whole(key)
+	return SG.hash(k * 31 + SG.litSlot(t), key2 % 1000003, (key2 // 1000003) % 1000003) < (e.litShare or 0)
+end
+function SG.gust(t)
+	return ((math.floor(tonumber(t) or 0) - SG.EPOCH) % SG.GUST_CYCLE) < SG.GUST_LEN
+end
+-- XP multiplier for a surge break: the event's, reduced so that with any
+-- festival multiplier the total never passes SG.XP_CAP (never below 1).
+function SG.xpMult(e, festival)
+	festival = math.max(1, tonumber(festival) or 1)
+	if not e then return 1 end
+	return math.max(1, math.min(e.xpMult or 1, SG.XP_CAP / festival))
+end
+-- Expected bonus items per break across the event's nodes (uniform choice).
+function SG.expectedExtra(e)
+	if e.kind == "lit" then return (e.litShare or 0) * SG.YIELD_CAP end
+	if e.kind == "gust" then return SG.GUST_LEN / SG.GUST_CYCLE * (e.gustChance or 0) * SG.YIELD_CAP end
+	return 0
+end
+-- One break during surge k (pure): resource = Data.ResourceTiers row; lit and
+-- gust are the server's checks; roll() in [0, 1). Returns
+-- {points, extra = {[item] = n} (≤ SG.YIELD_CAP items), lantern = bool}.
+function SG.breakOutcome(e, resource, lit, gust, roll)
+	local out = {points=0, extra={}, lantern=false}
+	if not e or not resource or resource.skill ~= e.skill then return out end
+	local base = 1 + whole(resource.index)
+	out.points = base
+	if e.kind == "lit" and lit then
+		out.points = base * 2
+		local give = resource.id
+		if e.rareChance and roll() < e.rareChance then
+			local tiers = Data.ResourceTiers[resource.skill]
+			local up = tiers and tiers[whole(resource.index) + 1]
+			if up then give = up.id end
+		end
+		out.extra[give] = SG.YIELD_CAP
+	elseif e.kind == "gust" and gust then
+		if roll() < (e.gustChance or 0) then out.extra[resource.id] = SG.YIELD_CAP end
+	elseif e.kind == "lantern" then
+		if roll() < (e.lanternChance or 0) then out.lantern = true; out.points += e.lanternPoints or 0 end
+	end
+	return out
+end
+-- Points for a credited kill during surge window w (pure).
+function SG.killPoints(w, monsterId, monster, champion)
+	local e = w and w.event
+	if not e or type(monster) ~= "table" then return 0 end
+	if champion then return if e.kind == "incursion" then SG.CHAMPION_POINTS else 0 end
+	local lvl = whole(monster.level)
+	if e.kind == "incursion" then
+		return if monster.region == w.region then 2 + lvl // 10 else 0
+	elseif e.kind == "bounty" then
+		if monsterId == w.bounty then return 3 * (2 + lvl // 10) end
+		local b = Data.Monsters[w.bounty]
+		return if b and monster.region == b.region then 1 + lvl // 20 else 0
+	end
+	return 0
+end
+-- Shared goal on one server: grows with the contributors (bounded).
+function SG.goalFor(e, contributors)
+	return (e.goalBase or 200) + (e.goalPer or 100) * math.clamp(whole(contributors), 1, 40)
+end
+-- Incursion waves: wave i of e.waves closes at i / waves of the goal; then the Champion.
+function SG.waveOf(e, progress, goal)
+	local waves = e.waves or 1
+	return math.min(waves, math.floor(whole(progress) * waves / math.max(1, goal)) + 1)
+end
+
+-- Scoring (anti-AFK) --------------------------------------------------------------
+-- cur = the journal's entry {k, e, s, m (minute bitmask), b (bucket minute), bp
+-- (points in that minute), l (lanterns), goal}. Adds `pts` at time t inside the
+-- window, bounded by SG.MINUTE_CAP per minute and SG.SCORE_CAP; `free` points
+-- (the Champion kill) skip the minute cap. Returns the points added.
+function SG.newEntry(w) return {k=w.k, e=w.id, s=0, m=0, b=-1, bp=0, l=0} end
+function SG.addPoints(cur, w, pts, t, free)
+	pts = whole(pts)
+	if pts <= 0 or t < w.starts or t >= w.ends or cur.k ~= w.k then return 0 end
+	local minute = SG.minuteOf(w, t)
+	if cur.b ~= minute then cur.b = minute; cur.bp = 0 end
+	local add = if free then pts else math.min(pts, SG.MINUTE_CAP - whole(cur.bp))
+	add = math.min(add, SG.SCORE_CAP - whole(cur.s))
+	if add <= 0 then return 0 end
+	cur.s = whole(cur.s) + add
+	if not free then cur.bp = whole(cur.bp) + add end
+	local bit = 2 ^ minute
+	if (whole(cur.m) // bit) % 2 == 0 then cur.m = whole(cur.m) + bit end
+	return add
+end
+function SG.activeMinutes(mask)
+	local n, m = 0, whole(mask)
+	for _ = 1, SG.MINUTES do
+		if m % 2 == 1 then n += 1 end
+		m = m // 2
+	end
+	return n
+end
+-- The best tier for a score and active minutes (nil below Participant).
+function SG.tierFor(score, minutes)
+	local best = nil
+	for _, t in ipairs(SG.Tiers) do
+		if whole(score) >= t.min and whole(minutes) >= t.minutes then best = t end
+	end
+	return best
+end
+-- The next tier's need for the HUD: {tier, points, minutes} or nil at the top.
+function SG.nextNeed(score, minutes)
+	local cur = SG.tierFor(score, minutes)
+	local nxt = SG.Tiers[(cur and cur.index or 0) + 1]
+	if not nxt then return nil end
+	return {tier=nxt.id, name=nxt.name, points=math.max(0, nxt.min - whole(score)), minutes=math.max(0, nxt.minutes - whole(minutes))}
+end
+
+-- Settlement (pure) -----------------------------------------------------------------
+-- The reward material: the best resource of the event's skill the journal can
+-- gather (combat events pay Arcane Dust).
+function SG.material(e, skillLevel)
+	if e.family == "Combat" then return "ArcaneDust" end
+	local best = nil
+	for _, r in ipairs(Data.ResourceTiers[e.skill] or {}) do
+		if whole(skillLevel) >= r.level then best = r.id end
+	end
+	return best or (Data.ResourceTiers[e.skill] and Data.ResourceTiers[e.skill][1].id)
+end
+SG.RafflePrizes = {
+	{kind="tokens", n=1, weight=50},
+	{kind="tokens", n=2, weight=20},
+	{kind="material", n=3, weight=25},
+	{kind="tokens", n=5, weight=5},
+}
+function SG.rafflePrize(k, uid, i)
+	local total = 0
+	for _, p in ipairs(SG.RafflePrizes) do total += p.weight end
+	local r = SG.hash(k, whole(uid) % 1000003 + i * 7, whole(uid) // 1000003 + 3) * total
+	for _, p in ipairs(SG.RafflePrizes) do
+		r -= p.weight
+		if r < 0 then return p end
+	end
+	return SG.RafflePrizes[1]
+end
+function SG.tickets(e, score)
+	if e.kind ~= "raffle" then return 0 end
+	return math.min(e.ticketCap or 0, whole(score) // math.max(1, e.ticketEvery or 25))
+end
+-- cur: the closed entry; ctx = {uid, rank (this server's rank at the bell, nil
+-- when not present), skillLevel}. Returns {tier, tokens, items, tickets, prizes, rank, lanternTokens, goal}.
+-- Idle (no qualifying tier) pays nothing at all.
+function SG.settle(cur, ctx)
+	ctx = tab(ctx)
+	local e = SG.EventById[cur.e]
+	local out = {tokens=0, items={}, tickets=0, prizes={}}
+	if not e then return out end
+	local minutes = SG.activeMinutes(cur.m)
+	local t = SG.tierFor(cur.s, minutes)
+	if not t then return out end
+	out.tier = t.id
+	out.tokens += t.tokens
+	local mat = SG.material(e, ctx.skillLevel)
+	out.items[mat] = (out.items[mat] or 0) + t.mat
+	local rank = whole(ctx.rank)
+	if rank >= 1 and SG.TOP_BONUS[rank] then out.rank = rank; out.tokens += SG.TOP_BONUS[rank] end
+	if cur.goal == true then out.goal = true; out.tokens += SG.GOAL_BONUS end
+	if e.kind == "lantern" then
+		out.lanternTokens = math.min(SG.LANTERN_TOKEN_CAP, whole(cur.l) // SG.LANTERN_TOKENS)
+		out.tokens += out.lanternTokens
+	end
+	out.tickets = SG.tickets(e, cur.s)
+	for i = 1, out.tickets do
+		local p = SG.rafflePrize(cur.k, ctx.uid, i)
+		table.insert(out.prizes, p.kind .. ":" .. p.n)
+		if p.kind == "tokens" then out.tokens += p.n else out.items[mat] = (out.items[mat] or 0) + p.n end
+	end
+	return out
+end
+-- The largest token payout one event can make (for the economy notes / tests).
+function SG.maxTokens()
+	local top = SG.Tiers[#SG.Tiers].tokens + SG.TOP_BONUS[1] + SG.GOAL_BONUS
+	local extra = SG.LANTERN_TOKEN_CAP
+	for _, e in ipairs(SG.Events) do
+		if e.kind == "raffle" then extra = math.max(extra, (e.ticketCap or 0) * 5) end
+	end
+	return top + extra
+end
+
+-- Event Exchange (Surge Tokens: a journal currency, never an item, never sold) ----------
+-- Tools copy the weakest same-tier tool's stats at 95 % (never above the
+-- existing tier budget); consumables are existing potions.
+local function tierTool(kind, tier)
+	local base, stats = nil, nil
+	for id, d in pairs(Data.Items) do
+		if d.kind == "tool" and d.toolKind == kind and d.toolTier == tier and type(d.stats) == "table" and not d.surge then
+			if not base or id < base.id then base = {id=id, def=d} end
+			if not stats then stats = table.clone(d.stats)
+			else
+				for s, v in pairs(stats) do stats[s] = math.min(v, tonumber(d.stats[s]) or 0) end
+			end
+		end
+	end
+	if not base then return nil end
+	for s, v in pairs(stats) do stats[s] = math.floor(v * 0.95) end
+	return base.def, stats
+end
+SG.ToolDefs = {
+	{id="SurgeglassPickaxe", name="Surgeglass Pickaxe", kind="Pickaxe", slot="pickaxe", color="7FE0FF", tokens=60},
+	{id="GalecarverHatchet", name="Galecarver Hatchet", kind="Hatchet", slot="hatchet", color="A8F0E0", tokens=60},
+	{id="ShoalcallerRod", name="Shoalcaller Rod", kind="Rod", slot="rod", color="5EC8D8", tokens=60},
+}
+SG.TOOL_TIER = 4
+for _, t in ipairs(SG.ToolDefs) do
+	local base, stats = tierTool(t.kind, SG.TOOL_TIER)
+	if base then
+		t.base = base
+		Data.Items[t.id] = {id=t.id, name=t.name, kind="tool", toolKind=t.kind, slot=t.slot, toolTier=SG.TOOL_TIER, tier=SG.TOOL_TIER, rarity=base.rarity,
+			color=t.color, stats=stats, requires=base.requires and table.clone(base.requires) or nil, value=base.value, surge=true,
+			description="Tier " .. SG.TOOL_TIER .. " " .. string.lower(t.kind) .. " from the Event Exchange (Sky Surges)."}
+	end
+end
+SG.Titles = {
+	{id="Surgerider", title="Surgerider", tokens=20, color="9EE7D2"},
+	{id="Stormchaser", title="Stormchaser", tokens=60, color="F7C548"},
+	{id="SurgeEye", title="Eye of the Surge", tokens=150, color="FF8AD8"},
+}
+SG.TitleById = {}
+for _, t in ipairs(SG.Titles) do SG.TitleById[t.id] = t end
+SG.Shop = {
+	{id="ProspectorsBrew", kind="item", item="ProspectorsBrew", amount=2, tokens=5, group="consumables"},
+	{id="HarvestCordial", kind="item", item="HarvestCordial", amount=2, tokens=7, group="consumables"},
+	{id="AnglersInfusion", kind="item", item="AnglersInfusion", amount=2, tokens=8, group="consumables"},
+	{id="MightDraught", kind="item", item="MightDraught", amount=3, tokens=3, group="consumables"},
+}
+for _, t in ipairs(SG.ToolDefs) do
+	if Data.Items[t.id] then table.insert(SG.Shop, {id=t.id, kind="item", item=t.id, amount=1, tokens=t.tokens, unique=true, group="tools"}) end
+end
+for _, t in ipairs(SG.Titles) do table.insert(SG.Shop, {id="Title" .. t.id, kind="title", title=t.id, tokens=t.tokens, group="cosmetics"}) end
+SG.ShopById = {}
+for i, e in ipairs(SG.Shop) do
+	e.index = i
+	-- No coin mint: what a purchase sells for never exceeds the tokens paid × TOKEN_VALUE / 1.3.
+	local def = e.item and Data.Items[e.item]
+	if def then e.tokens = math.max(e.tokens, math.ceil(def.value * e.amount * 1.3 / SG.TOKEN_VALUE)) end
+	SG.ShopById[e.id] = e
+end
+function SG.offerLabel(e)
+	if e.kind == "title" then return "Title: " .. SG.TitleById[e.title].title .. " (" .. e.tokens .. " tokens)" end
+	local def = Data.Items[e.item]
+	return (if e.amount > 1 then e.amount .. "× " else "") .. (def and def.name or e.item) .. " (" .. e.tokens .. " tokens)"
+end
+
+-- Journal record ---------------------------------------------------------------------
+-- p.surges = {v, tokens, earned, spent, cur = entry | nil, paid = {k...} (newest
+-- last, ≤ PAID_MAX), events, best, tiers = {[tier] = n}, tops, titles = {[id] =
+-- true}, title, ann (last start toast k), soon (last warning k), history =
+-- {{k, e, s, t (tier), tk (tokens)}}}.
+function SG.migrate(raw)
+	raw = tab(raw)
+	local r = {v=SG.VERSION, tokens=whole(raw.tokens, 1e7), earned=whole(raw.earned, 1e8), spent=whole(raw.spent, 1e8),
+		events=whole(raw.events, 1e6), best=whole(raw.best, SG.SCORE_CAP), tops=whole(raw.tops, 1e6),
+		ann=whole(raw.ann), soon=whole(raw.soon), paid={}, tiers={}, titles={}, history={}}
+	local cur = tab(raw.cur)
+	if type(cur.k) == "number" and cur.k >= 0 and cur.k % 1 == 0 and SG.EventById[cur.e] and SG.eventOf(cur.k).id == cur.e then
+		r.cur = {k=cur.k, e=cur.e, s=whole(cur.s, SG.SCORE_CAP), m=whole(cur.m, 2 ^ SG.MINUTES - 1), b=-1, bp=0,
+			l=whole(cur.l, 999), goal=if cur.goal == true then true else nil}
+	end
+	local seen = {}
+	for _, k in ipairs(tab(raw.paid)) do
+		if type(k) == "number" and k >= 0 and k % 1 == 0 and not seen[k] then seen[k] = true; table.insert(r.paid, k) end
+	end
+	while #r.paid > SG.PAID_MAX do table.remove(r.paid, 1) end
+	if r.cur and seen[r.cur.k] then r.cur = nil end -- an entry already paid never pays twice
+	for id, n in pairs(tab(raw.tiers)) do if SG.TierById[id] then r.tiers[id] = whole(n, 1e6) end end
+	for id, on in pairs(tab(raw.titles)) do if SG.TitleById[id] and on == true then r.titles[id] = true end end
+	if type(raw.title) == "string" and r.titles[raw.title] then r.title = raw.title end
+	for _, h in ipairs(tab(raw.history)) do
+		h = tab(h)
+		if SG.EventById[h.e] and #r.history < SG.HISTORY then
+			table.insert(r.history, {k=whole(h.k), e=h.e, s=whole(h.s, SG.SCORE_CAP), t=SG.TierById[h.t] and h.t or nil, tk=whole(h.tk, 1000)})
+		end
+	end
+	return r
+end
+function SG.isPaid(r, k) return table.find(tab(r.paid), k) ~= nil end
+function SG.markPaid(r, k)
+	if SG.isPaid(r, k) then return end
+	table.insert(r.paid, k)
+	while #r.paid > SG.PAID_MAX do table.remove(r.paid, 1) end
+end
+
+-- Live server state (workspace attribute SG.ATTR) ---------------------------------------
+-- "1|k|event|phase|progress|goal|wave|contributors|region|bounty"; phase:
+-- idle | soon | active | champion | won.
+function SG.encode(s)
+	s = tab(s)
+	return table.concat({"1", tostring(whole(s.k)), tostring(s.e or ""), tostring(s.phase or "idle"), tostring(whole(s.progress)), tostring(whole(s.goal)),
+		tostring(whole(s.wave)), tostring(whole(s.n)), tostring(s.region or ""), tostring(s.bounty or "")}, "|")
+end
+function SG.parse(text)
+	if type(text) ~= "string" or #text > 200 then return nil end
+	local parts = string.split(text, "|")
+	if parts[1] ~= "1" or #parts ~= 10 then return nil end
+	local e = SG.EventById[parts[3]]
+	local phase = parts[4]
+	if not e or not (phase == "idle" or phase == "soon" or phase == "active" or phase == "champion" or phase == "won") then return nil end
+	local k = tonumber(parts[2])
+	if not k or k % 1 ~= 0 then return nil end
+	return {k=k, e=e.id, event=e, phase=phase, progress=tonumber(parts[5]) or 0, goal=math.max(1, tonumber(parts[6]) or 1), wave=tonumber(parts[7]) or 0,
+		n=tonumber(parts[8]) or 0, region=if parts[9] ~= "" then parts[9] else nil, bounty=if parts[10] ~= "" then parts[10] else nil}
+end
+
+-- Client HUD / VFX rules ------------------------------------------------------------------
+-- Highlights on lit nodes, wind streaks, lantern lights: per graphics tier
+-- (the §62 budget keys). Reduced motion: no particles or pulses (colour only);
+-- Flashing effects off: the champion call and wave changes never flash.
+SG.Vfx = {
+	Budgets = {
+		High = {highlights=12, emitters=8, lights=3, radius=140},
+		Balanced = {highlights=8, emitters=5, lights=2, radius=110},
+		Lite = {highlights=4, emitters=2, lights=1, radius=80},
+		Performance = {highlights=0, emitters=0, lights=0, radius=0},
+	},
+	SCAN = 2,           -- seconds between nearby-node rescans
+	PULSE = 1.6,        -- highlight breathing period (off under reduced motion)
+	Looks = {
+		veins = {fill="7FE0FF", outline="E8FBFF", particle="7FE0FF"},
+		raffle = {fill="F2C14E", outline="FFF3C4", particle="F2C14E"},
+		gale = {fill="A8F0E0", outline="FFFFFF", particle="DDFBF4", wind=true},
+		bloom = {fill="F7B2D9", outline="FFE6F4", particle="F7B2D9"},
+		shoal = {fill="5EC8D8", outline="DDF7FF", particle="9EE7F2"},
+		lantern = {fill="FFD166", outline="FFF1C4", particle="FFD166", light=true},
+		incursion = {fill="FF6B6B", outline="FFD6D6", particle="FF6B6B", tint=true},
+		bounty = {fill="E07A3F", outline="FFE0CC", particle="E07A3F"},
+	},
+}
+function SG.Vfx.budget(tier, mobile)
+	if tier == "Performance" then return SG.Vfx.Budgets.Performance end
+	if mobile then return SG.Vfx.Budgets.Lite end
+	return SG.Vfx.Budgets[tier] or SG.Vfx.Budgets.High
+end
+-- Effects allowed: particles / pulses need motion; flashes need both settings.
+function SG.Vfx.rules(reduced, flashing)
+	return {particles=reduced ~= true, pulse=reduced ~= true, flash=reduced ~= true and flashing ~= false}
+end
+-- HUD rows from the snapshot field `surges` and the parsed attribute (pure; the client draws them).
+function SG.hudView(state, live, now)
+	state = tab(state)
+	local at = SG.at(now)
+	local w = if at.active then at else at.next
+	local e = w.event
+	local view = {active=at.active, soon=at.soon, title=string.upper(e.name), color=e.color, family=e.family,
+		left=if at.active then at.ends - now else at.next.starts - now}
+	view.timer = SG.span(view.left)
+	if not at.active and not at.soon then return nil end
+	local cur = tab(state.cur)
+	local mine = cur.k == w.k
+	view.score = if mine then whole(cur.s) else 0
+	view.minutes = if mine then SG.activeMinutes(cur.m) else 0
+	local tier = SG.tierFor(view.score, view.minutes)
+	view.tier = tier and tier.name or "—"
+	view.need = SG.nextNeed(view.score, view.minutes)
+	if live and live.k == w.k then
+		view.progress, view.goal, view.phase, view.wave = live.progress, live.goal, live.phase, live.wave
+		view.frac = math.clamp(live.progress / math.max(1, live.goal), 0, 1)
+		view.n = live.n
+	else
+		view.progress, view.goal, view.phase, view.frac, view.n = 0, SG.goalFor(e, 1), if at.active then "active" else "soon", 0, 0
+	end
+	if e.kind == "incursion" then
+		local r = Data.RegionArt and Data.RegionArt.Regions and Data.RegionArt.Regions[w.region]
+		view.where = "Region: " .. tostring(r and r.name or w.region)
+	elseif e.kind == "bounty" then
+		local m = Data.Monsters[w.bounty]
+		view.where = "Bounty: " .. tostring(m and m.name or w.bounty)
+	end
+	if e.kind == "raffle" then view.tickets = SG.tickets(e, view.score) end
+	if e.kind == "lantern" and mine then view.lanterns = whole(cur.l) end
+	return view
+end
+
+-- Announcements (§31 toasts) ----------------------------------------------------------------
+local F = Data.Features
+if F and F.announceText then
+	local announceText = F.announceText
+	function F.announceText(e)
+		if type(e) == "table" and e.kind == "surge" then
+			local ev = SG.EventById[e.event]
+			local name = ev and ev.name or "Sky Surge"
+			local color = ev and ev.color or SG.COLOR
+			if e.phase == "soon" then
+				return {head="SKY SURGE IN " .. SG.span(whole(e.left)), body=name .. "  ·  " .. (ev and ev.family or ""), color=color}
+			elseif e.phase == "start" then
+				return {head="SKY SURGE  ·  " .. string.upper(name), body=(ev and ev.blurb or "") .. "  ·  20 minutes", color=color}
+			elseif e.phase == "champion" then
+				return {head="THE SUNDERED CHAMPION", body="The shared bar is full: the Champion stands in " .. tostring(e.where or "the region"), color=color}
+			elseif e.phase == "goal" then
+				return {head="SURGE GOAL REACHED", body=name .. "  ·  +" .. SG.GOAL_BONUS .. " Surge Tokens for every contributor", color=color}
+			end
+			local t = SG.TierById[e.tier]
+			return {head=t and (string.upper(t.name) .. "  ·  " .. name) or "SURGE ENDED",
+				body=if t then ("+" .. whole(e.tokens) .. " Surge Tokens" .. (if whole(e.rank) > 0 then "  ·  #" .. whole(e.rank) .. " on this server" else ""))
+					else "No reward: score " .. SG.Tiers[1].min .. " points over " .. SG.Tiers[1].minutes .. " active minutes",
+				color=t and t.color or "BBBBBB"}
+		end
+		return announceText(e)
+	end
+	F.ANNOUNCE_PRIORITY.surge = true
+end
+
+-- Townsfolk: the Surge Warden (Compass Quay), the Event Exchange.
+local T, RA = Data.Townsfolk, Data.RegionArt
+if T and RA and RA.Folk and T.NPCs and not T.NPCs[SG.NPC] then
+	local warden = {role=SG.NPC, region="Hub", name="Corvina Galewright", title="Surge Warden", portrait="🌀", kind="surges",
+		look={skin="D9A47A", shirt="2E6F80", pants="263840", shoes="1B2226", accent="7FE0FF", hair="2B2A33", hat="wayfarer", held="ledger", cape="1F4D5C"},
+		greet="Feel that hum? Once an hour the sky surges: veins glow, gales blow, shoals rise, or something worse comes calling. Work it while it lasts and I'll pay you in Surge Tokens."}
+	table.insert(RA.Folk, warden)
+	RA.FolkByRole[warden.role] = warden
+	local items = {}
+	for _, e in ipairs(SG.Shop) do items[e.id] = true end
+	T.Verbs.surgeBuy = {item=items}
+	T.Verbs.surgeInfo = {item=false}
+	local wear = {none=true}
+	for _, t in ipairs(SG.Titles) do wear[t.id] = true end
+	T.Verbs.surgeTitle = {item=wear}
+	local function shopNode(group, text)
+		local options = {}
+		for _, e in ipairs(SG.Shop) do
+			if e.group == group then table.insert(options, {label=SG.offerLabel(e), verb="surgeBuy", item=e.id}) end
+		end
+		table.insert(options, {label="Back", to="exchange"})
+		table.insert(options, {label="Farewell", close=true})
+		return {text=text, options=options}
+	end
+	T.NPCs[warden.role] = {name=warden.name, title=warden.title, region="Hub", portrait=warden.portrait, look=warden.look, start="hello", anchorOnly=true, folk="surges",
+		nodes={
+			hello={text=warden.greet, options={
+				{label="When is the next surge?", verb="surgeInfo"},
+				{label="Open the Event Exchange", to="exchange"},
+				{label="How do surges work?", to="explain"},
+				{label="Farewell", close=true}}},
+			explain={text="Every hour a surge runs for twenty minutes: two for miners, two for foresters, two for anglers and two for fighters. "
+				.. "Only real work counts: breaks, catches and kills during the surge. Standing about earns nothing. "
+				.. "Score in at least four different minutes to take part; the busiest earn more, and the top three on a server at the bell earn extra.",
+				options={
+				{label="Open the Event Exchange", to="exchange"},
+				{label="Back", to="hello"},
+				{label="Farewell", close=true}}},
+			exchange={text="Surge Tokens buy what I stock. Nothing here sells back for more than it cost you.", options={
+				{label="Cosmetic titles", to="cosmetics"},
+				{label="Wear a surge title", to="titles"},
+				{label="Tools", to="tools"},
+				{label="Consumables", to="consumables"},
+				{label="Back", to="hello"},
+				{label="Farewell", close=true}}},
+			cosmetics=shopNode("cosmetics", "Titles to wear over your name. Bought once, worn whenever you like."),
+			titles=(function()
+				local options = {}
+				for _, t in ipairs(SG.Titles) do table.insert(options, {label="Wear " .. t.title, verb="surgeTitle", item=t.id}) end
+				table.insert(options, {label="Hide my surge title", verb="surgeTitle", item="none"})
+				table.insert(options, {label="Back", to="exchange"})
+				table.insert(options, {label="Farewell", close=true})
+				return {text="Which title will you wear?", options=options}
+			end)(),
+			tools=shopNode("tools", "Tools tuned in the surge: as good as any of their tier, no better."),
+			consumables=shopNode("consumables", "Brews for the next surge."),
+		}}
+	table.insert(T.RegionFolkOrder, warden.role)
+end
+end
+-- <<< END Sky Surges <<<
+------------------------------------------------------------------------------
+
 return Data
