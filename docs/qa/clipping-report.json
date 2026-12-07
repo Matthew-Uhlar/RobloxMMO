@@ -264,11 +264,11 @@
     "outfit-clip": {
       "allowed": 0,
       "high": 0,
-      "low": 36,
+      "low": 32,
       "medium": 0,
-      "open": 36,
+      "open": 32,
       "owners": {
-        "art": 36
+        "art": 32
       }
     },
     "overlap": {
@@ -293,12 +293,12 @@
     },
     "rig-hitbox": {
       "allowed": 0,
-      "high": 6,
-      "low": 3,
-      "medium": 8,
-      "open": 17,
+      "high": 1,
+      "low": 2,
+      "medium": 1,
+      "open": 4,
       "owners": {
-        "art": 17
+        "art": 4
       }
     },
     "rig-self": {
@@ -3025,7 +3025,7 @@
       "b": "IsleCrypts.CryptHud.Body.PipOssric.Rest",
       "bClass": "hud",
       "depth": 4,
-      "island": "Popup-LeaveCrypt @ phone-landscape",
+      "island": "HUD-CryptFight @ phone-landscape",
       "kind": "hud-text",
       "note": "text boxes overlap 6x4 px",
       "owner": "hud",
@@ -3110,6 +3110,22 @@
       "island": "Hub",
       "kind": "outfit-clip",
       "note": "CouncilClerk's Cloak (cape) passes 0.29 studs into the RightUpperArm at 0.00s of the tally loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SurgeWarden.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.29,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "SurgeWarden's Cloak (cape) passes 0.29 studs into the RightUpperArm at 0.00s of the tally loop",
       "owner": "art",
       "severity": "low"
     },
@@ -3542,86 +3558,6 @@
       "island": "Windpine",
       "kind": "outfit-clip",
       "note": "SlayerCorvane's HatHood (hat) passes 0.18 studs into the RightUpperArm at 2.40s of the guard loop",
-      "owner": "art",
-      "severity": "low"
-    },
-    {
-      "a": "npc.Shardkeeper.Tabard",
-      "aClass": "outfit",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "b": "RightUpperArm",
-      "depth": 0.17,
-      "island": "ShatteredCrown",
-      "kind": "outfit-clip",
-      "note": "Shardkeeper's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
-      "owner": "art",
-      "severity": "low"
-    },
-    {
-      "a": "npc.Slayer.Tabard",
-      "aClass": "outfit",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "b": "RightUpperArm",
-      "depth": 0.17,
-      "island": "Hub",
-      "kind": "outfit-clip",
-      "note": "Slayer's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
-      "owner": "art",
-      "severity": "low"
-    },
-    {
-      "a": "npc.SlayerCorvane.Tabard",
-      "aClass": "outfit",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "b": "RightUpperArm",
-      "depth": 0.17,
-      "island": "Windpine",
-      "kind": "outfit-clip",
-      "note": "SlayerCorvane's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
-      "owner": "art",
-      "severity": "low"
-    },
-    {
-      "a": "npc.SpireSentinel.Tabard",
-      "aClass": "outfit",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "b": "RightUpperArm",
-      "depth": 0.17,
-      "island": "Tempest",
-      "kind": "outfit-clip",
-      "note": "SpireSentinel's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
-      "owner": "art",
-      "severity": "low"
-    },
-    {
-      "a": "npc.StoryStormward.Tabard",
-      "aClass": "outfit",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "b": "RightUpperArm",
-      "depth": 0.17,
-      "island": "Tempest",
-      "kind": "outfit-clip",
-      "note": "StoryStormward's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
       "owner": "art",
       "severity": "low"
     },
@@ -4667,81 +4603,6 @@
       "severity": "low"
     },
     {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 2.05,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "gait 90 pose: Z extent 6.85 is 2.28x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "high"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.98,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "strike pose: Z extent 6.78 is 2.26x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "high"
-    },
-    {
-      "a": "rig.sovereign",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.81,
-      "island": "(rig sovereign)",
-      "kind": "rig-hitbox",
-      "note": "gait 90 pose: Z extent 8.21 is 2.05x its 4.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "high"
-    },
-    {
-      "a": "rig.sovereign",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.72,
-      "island": "(rig sovereign)",
-      "kind": "rig-hitbox",
-      "note": "strike pose: Z extent 8.12 is 2.03x its 4.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "high"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.64,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "gait 0 pose: Z extent 6.44 is 2.15x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "high"
-    },
-    {
       "a": "rig.sovereign",
       "aClass": "creature",
       "at": [
@@ -4755,111 +4616,6 @@
       "note": "windup pose: Z extent 7.95 is 1.99x its 4.0 hitbox side (limit 1.6x)",
       "owner": "art",
       "severity": "high"
-    },
-    {
-      "a": "rig.sovereign",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.32,
-      "island": "(rig sovereign)",
-      "kind": "rig-hitbox",
-      "note": "gait 0 pose: Z extent 7.72 is 1.93x its 4.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.25,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "windup pose: Z extent 6.05 is 2.02x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.23,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "gait 180 pose: Z extent 6.03 is 2.01x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 1.21,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "flinch pose: Z extent 6.01 is 2.00x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 0.92,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "gait 270 pose: Z extent 5.72 is 1.91x its 3.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
-    },
-    {
-      "a": "rig.sovereign",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 0.82,
-      "island": "(rig sovereign)",
-      "kind": "rig-hitbox",
-      "note": "gait 180 pose: Z extent 7.22 is 1.81x its 4.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
-    },
-    {
-      "a": "rig.sovereign",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 0.81,
-      "island": "(rig sovereign)",
-      "kind": "rig-hitbox",
-      "note": "flinch pose: Z extent 7.21 is 1.80x its 4.0 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "medium"
     },
     {
       "a": "rig.gargant",
@@ -4877,17 +4633,17 @@
       "severity": "medium"
     },
     {
-      "a": "rig.sovereign",
+      "a": "rig.sentinel",
       "aClass": "creature",
       "at": [
         0,
         0,
         0
       ],
-      "depth": 0.46,
-      "island": "(rig sovereign)",
+      "depth": 0.2,
+      "island": "(rig sentinel)",
       "kind": "rig-hitbox",
-      "note": "gait 270 pose: Z extent 6.86 is 1.71x its 4.0 hitbox side (limit 1.6x)",
+      "note": "windup pose: Z extent 5.00 is 1.67x its 3.0 hitbox side (limit 1.6x)",
       "owner": "art",
       "severity": "low"
     },
@@ -4903,21 +4659,6 @@
       "island": "(rig serpent)",
       "kind": "rig-hitbox",
       "note": "strike pose: Y extent 7.13 is 1.62x its 4.4 hitbox side (limit 1.6x)",
-      "owner": "art",
-      "severity": "low"
-    },
-    {
-      "a": "rig.sentinel",
-      "aClass": "creature",
-      "at": [
-        0,
-        0,
-        0
-      ],
-      "depth": 0.07,
-      "island": "(rig sentinel)",
-      "kind": "rig-hitbox",
-      "note": "rest pose: Z extent 4.87 is 1.62x its 3.0 hitbox side (limit 1.6x)",
       "owner": "art",
       "severity": "low"
     },
@@ -6233,13 +5974,13 @@
   "generated_by": "verify-clipping.luau",
   "scanned": {
     "anchors": 163,
-    "bodies": 6116,
+    "bodies": 6117,
     "dressing": 509,
     "heldSamples": 138,
     "hudSlotPairs": 716,
     "meshes": 1259,
-    "npcs": 59,
-    "outfitSamples": 2205,
+    "npcs": 60,
+    "outfitSamples": 2249,
     "poses": 8,
     "prompts": 282,
     "rigs": 34,

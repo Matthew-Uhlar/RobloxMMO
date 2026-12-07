@@ -371,3 +371,10 @@ Surges team (contract §63; not yet QC-reviewed or published). Original hourly, 
 - incursions add event-only spawns instead of speeding normal respawns.
 
 `Data.Surges.enabled = false` keeps the other suites surge-free. See contract §63 "QC fix round".
+
+## Update: §65 Clipping QA and the mechanics smoke suite (2026-12-07)
+
+- **verify-clipping.luau** (library `tools/clipping.luau`) scans the world as a client sees it (server parts, folded dressing, forged mesh boxes from the forge's own `describe`, terrain dressing) for overlaps, mesh fit, blocked walkways / doorways, floating / sinking props, buried / unreachable NPCs, prompts and waypoints, creature rigs vs hitboxes / ground / spawns / arenas, outfit and held-item clipping per pose, and HUD overlaps. It writes `docs/qa/clipping-report.md` + `.json` every build (regenerate on conflicts). Layout findings (world.server.lua) never fail the build; owned categories are gated or ratcheted (`C.BASELINE`). How to read it: contract §65.
+- **Fixed:** townsfolk no longer sink 0.5 studs (npc.server.lua anchor feet), terrain canopies clear roofs / statues / townsfolk (TerrainArt `tallClearance`), NPC staff / spear / crook / rod and cloak / tabard frames, `Theme.statRow` column overlap.
+- **verify-smoke.luau:** one boot of the real server on the real built world; a 19-step journey touching every major system (incl. §63 surge scoring). Add a step when a new system lands.
+

@@ -393,7 +393,9 @@ for _, kind in ipairs(rigKinds) do
 		local core, segs = rigBoxes(rig, state)
 		local all = {}
 		for _, b in ipairs(core) do table.insert(all, b) end
-		for _, s in ipairs(segs) do for _, b in ipairs(s.boxes) do table.insert(all, b) end end
+		-- (Orbiting shards circle outside the body by design: verify-creatures'
+		-- rest-pose ratio leaves them out too.)
+		for _, s in ipairs(segs) do if s.role ~= "orbit" then for _, b in ipairs(s.boxes) do table.insert(all, b) end end end
 		local body = C.finish({boxes = all})
 		-- e1: the drawn rig stays within its hitbox's reach (the same ratio
 		-- verify-creatures holds the rest pose to, now for every pose).
@@ -1001,7 +1003,7 @@ eq(openOf(function(f) return f.owner == "terrain" end), 0, "terrain dressing cle
 eq(openOf(function(f) return f.kind == "npc-feet" end), 0, "every townsperson stands on the ground (§65 anchor feet)")
 eq(openOf(function(f) return f.kind == "fit" end), 0, "forged meshes sit in their assemblies (fit boxes)")
 eq(openOf(function(f) return f.kind == "held-clip" and f.owner == "art" and string.sub(tostring(f.a), 1, 5) == "held." end), 0, "player held items clear the body at every carry and swing key")
-C.BASELINE = {outfit = 40, rig = 33, hud = 20}
+C.BASELINE = {outfit = 36, rig = 20, hud = 19} -- the ratchet: lower these as findings are fixed
 local outfitOpen = openOf(function(f) return f.kind == "outfit-clip" or (f.kind == "held-clip" and string.sub(tostring(f.a), 1, 4) == "npc.") end)
 local rigOpen = openOf(function(f) return string.sub(f.kind, 1, 4) == "rig-" end)
 local hudOpen = openOf(function(f) return f.owner == "hud" end)
