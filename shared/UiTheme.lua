@@ -1158,33 +1158,52 @@ end
 -- 730x303). The bottom centre belongs to the 9-slot hotbar (hotbar.client.lua):
 -- slot 52 px (46 on short screens), gap 4, 6 px from the bottom, with a 70 px
 -- band above it for the action bar and toasts.
--- opts: {touch, satchelOpen, satchelWidth, lift, context}
--- §65 context: which context panel is on screen ("ship" | "duel" | "feature";
--- "none" / nil = none). The ship HUD, the duel HUD and the feature card (with
--- its set chip) never show together; the lanes that would cross the live one
--- step aside (toasts rise over the ship HUD, the phone coach chip yields the
--- left column to the feature card). When opts.context is nil the published
--- holders decide (Theme.hudContext), so every caller sees the same layout.
+-- opts: {touch, satchelOpen, satchelWidth, lift, context, spellSlots, prayer, boss}
+-- §65 context: which context panels are on screen: any of "ship", "duel",
+-- "feature" joined with "+" ("none" / nil = none; Theme.HUD_CONTEXTS lists all
+-- eight). The lanes a live panel would cross step aside (toasts rise over the
+-- ship HUD, the phone coach chip yields the left column to the feature card,
+-- the target panel stands down for the duel HUD, the phone ship strip yields
+-- the top lane to a duel). When opts.context is nil the published holders
+-- decide (Theme.hudContext), so every caller sees the same layout.
+-- §65 bars: combat.client.lua passes spellSlots (spell buttons on the bar) and
+-- prayer (the quick bar shows) and publishes the resulting L.lift as
+-- IsleHudLift; every other caller passes lift (default: the published value)
+-- and gets the same chips, toasts and ship HUD. L.spellBar / L.prayerBar are
+-- only present when spellSlots is given.
 ------------------------------------------------------------------------------
 Theme.HOTBAR = {count = 9, slot = 52, slotCompact = 46, gap = 4, bottom = 6, reserve = 70}
-Theme.HUD_CONTEXTS = {"none", "ship", "duel", "feature"}
-Theme.FEATURE_WIDTH = 300 -- the tall-screen feature card (left column); the coach card docks right of it
+Theme.HUD_CONTEXTS = {"none", "ship", "duel", "feature", "ship+duel", "ship+feature", "duel+feature", "ship+duel+feature"}
+Theme.FEATURE_WIDTH = 300 -- the tall-screen feature card (left column); the coach card docks right of it in the feature context
 function Theme.hudContext(player)
 	local ok, ctx = pcall(function()
 		local p = player or Theme.localPlayer()
 		if not p then return nil end
-		if p:GetAttribute("DuelLive") == true then return "duel" end
-		if p:GetAttribute("IsleSlot_shipHud") ~= nil then return "ship" end
-		if p:GetAttribute("IsleSlot_featureHud") ~= nil then return "feature" end
-		return nil
+		local parts = {}
+		if p:GetAttribute("IsleSlot_shipHud") ~= nil then table.insert(parts, "ship") end
+		-- A fighter (DuelLive) or a spectator in the stands (duel.client.lua claims the slot).
+		if p:GetAttribute("DuelLive") == true or p:GetAttribute("IsleSlot_duelHud") ~= nil then table.insert(parts, "duel") end
+		if p:GetAttribute("IsleSlot_featureHud") ~= nil then table.insert(parts, "feature") end
+		return if #parts > 0 then table.concat(parts, "+") else nil
 	end)
 	return if ok then ctx else nil
+end
+-- The published height of the spell / prayer bars (combat.client.lua).
+function Theme.hudLift(player)
+	local ok, lift = pcall(function()
+		local p = player or Theme.localPlayer()
+		return p and tonumber(p:GetAttribute("IsleHudLift")) or 0
+	end)
+	return if ok and lift then lift else 0
 end
 function Theme.hudLayout(w, h, opts)
 	opts = opts or {}
 	local ctx = opts.context
 	if ctx == nil then ctx = Theme.hudContext() end
-	if ctx == "none" then ctx = nil end
+	if ctx == "none" or ctx == "" then ctx = nil end
+	local inShip = ctx ~= nil and string.find(ctx, "ship", 1, true) ~= nil
+	local inDuel = ctx ~= nil and string.find(ctx, "duel", 1, true) ~= nil
+	local inFeature = ctx ~= nil and string.find(ctx, "feature", 1, true) ~= nil
 	local short = h < 520
 	local tiny = h < 340
 	local touch = opts.touch == true or short
@@ -1203,6 +1222,56 @@ function Theme.hudLayout(w, h, opts)
 	L.action = {x = math.floor((w - aw) / 2), y = L.hotbar.y - 6 - ah, w = aw, h = ah}
 	-- Toasts sit on the band's top edge (bottom offset from the screen foot).
 	L.toastBottom = h - L.band.y + 6
+	-- §65 combat bars (combat.client.lua) and the touch Attack button. The spell
+	-- bar (a style chip and n slots) sits in the bottom-right corner, left of the
+	-- Attack button; when that would reach over the hotbar it is "stacked" in
+	-- the band over the action bar (centred on tall screens; on short screens
+	-- left-aligned after the heart chip, which shares its row). The prayer quick
+	-- bar rides above it (on short screens it always stacks). L.lift is what
+	-- combat publishes as IsleHudLift: screen foot to the top of the bars, minus
+	-- the 44 px base.
+	local barSize, barGap = if short then 44 else 48, 4
+	local prayerSlot = if barSize < 48 then 30 else 34
+	local prayerWidth = prayerSlot + 12 + 5 * (prayerSlot + 4)
+	local attackRight = if touch then 96 else 10
+	L.attackButton = {x = w - 10 - 78, y = h - 4 - 78, w = if touch then 78 else 0, h = 78}
+	local stackLift = barSize + 6 + (h - L.action.y + 4 - 44)
+	local lift = math.clamp(tonumber(opts.lift) or Theme.hudLift() or 0, 0, 260)
+	local spellSlots, prayerOn = opts.spellSlots, opts.prayer == true
+	local stacked
+	if spellSlots ~= nil then
+		local width = barSize + spellSlots * (barSize + barGap)
+		stacked = w - attackRight - width < L.hotbar.x + L.hotbar.w + 8 or (short and prayerOn)
+		lift = (if stacked then stackLift else barSize + 6) + (if prayerOn then prayerSlot + 6 else 0)
+	else
+		stacked = lift >= stackLift - 0.5
+		prayerOn = lift >= (if stacked then stackLift else barSize + 6) + prayerSlot
+	end
+	L.lift, L.stacked = lift, stacked
+	local spellY = if stacked then L.action.y - 4 - barSize else h - 44 - barSize
+	local prayerY = spellY - 6 - prayerSlot
+	-- The top of the stacked bars (nil when they sit in the corner or are hidden).
+	local barsTop = if stacked then (if prayerOn then prayerY else spellY) else nil
+	local shortStack = short and stacked
+	-- Short screens: right of the heart chip (and of the left column's trackers).
+	local stackX = math.max(L.band.x + 44 + 6, 10 + (if short then 184 else 250) + 6)
+	if spellSlots ~= nil then
+		local width = barSize + spellSlots * (barSize + barGap)
+		local sx, px
+		if shortStack then sx, px = stackX, stackX
+		elseif stacked then sx, px = math.floor((w - width) / 2), math.floor((w - prayerWidth) / 2)
+		else sx, px = w - attackRight - width, w - attackRight - prayerWidth end
+		L.spellBar = {x = sx, y = spellY, w = width, h = barSize, slot = barSize, gap = barGap, stacked = stacked}
+		L.prayerBar = {x = px, y = prayerY, w = if prayerOn then prayerWidth else 0, h = prayerSlot, slot = prayerSlot, gap = 4, width = prayerWidth}
+	end
+	-- The x-range the stacked bars can take (their widest: six spell slots).
+	local barsLeft, barsRight = nil, nil
+	if stacked then
+		local widest = math.max(barSize + 6 * (barSize + barGap), prayerWidth)
+		if shortStack then barsLeft, barsRight = stackX, stackX + widest
+		else barsLeft, barsRight = math.floor((w - widest) / 2), math.floor((w - widest) / 2) + widest end
+	end
+	local function overBars(x, ww) return barsTop ~= nil and x < barsRight and barsLeft < x + ww end
 	-- Minimap: top-left. Desktop: map, info strip and a controls row below;
 	-- touch / short: a 44 px controls column right of the map, info inside the map.
 	local map = if tiny then 96 elseif short then 118 else 156
@@ -1277,17 +1346,113 @@ function Theme.hudLayout(w, h, opts)
 		L.xpDrops = {x = x - dw, y = y, w = dw, h = 120, lines = 5}
 		L.xpToast = {x = x - tw, y = y + 126, w = tw, h = 46}
 	end
-	-- Level-up banner (ui.client.lua): centred under the top lane on wide
-	-- screens; on short screens it sits in the top lane between the left column
-	-- and the XP toast, so it never covers the XP lane (phones: same row).
+	-- §65 top lane (combat.client.lua target / boss panel and event banner,
+	-- nav.client.lua Wayfinder toast, duel.client.lua duel HUD, the phone ship
+	-- strip): one stack from y 8. An item centres on the screen when that fits
+	-- the lane, else centres in the lane (shrunk to it).
+	local function inLane(wanted, y, hh)
+		local left, right = L.lane.left, L.lane.right
+		if w / 2 - wanted / 2 >= left and w / 2 + wanted / 2 <= right then return {x = math.floor(w / 2 - wanted / 2), y = y, w = wanted, h = hh} end
+		if right - left >= 220 then
+			local ww = math.min(wanted, right - left)
+			return {x = left + math.floor((right - left - ww) / 2), y = y, w = ww, h = hh}
+		end
+		return nil
+	end
+	do
+		-- Duel HUD: centred in the top lane, compact on touch with 44 px controls.
+		local lw = L.lane.right - L.lane.left
+		local dw = math.max(0, math.min(420, lw))
+		local dx = L.lane.left + math.floor((lw - dw) / 2)
+		-- Clear of the mouse action label (top-left of the lane) when the lane allows.
+		local al = L.actionLabel
+		if al.w > 0 and dx < al.x + al.w + 6 then
+			dx = al.x + al.w + 6
+			dw = math.max(0, math.min(dw, L.lane.right - dx))
+		end
+		L.duelHud = {x = dx, y = 8, w = dw, h = if touch then 118 else 104, compact = touch}
+		local panelW, gap = if opts.boss then 380 else 300, if short then 4 else 8
+		local y
+		local panel = inLane(panelW, 10, 58)
+		local banner = panel and inLane(460, 76, 34)
+		local column = banner == nil -- a very narrow lane: the panel and banner stack at the top of the left column
+		if column then
+			panel = {x = 10, y = L.leftTop, w = math.max(160, math.min(panelW, L.lane.right - 10)), h = 58, column = true}
+			banner = {x = 10, y = L.leftTop + 58 + 8, w = math.max(160, math.min(460, L.lane.right - 10)), h = 34, column = true}
+		end
+		if inDuel then
+			-- The duel HUD shows the foe; the target panel stands down.
+			panel.w, panel.h = 0, 0
+			y = if column then 10 else L.duelHud.y + L.duelHud.h + gap
+		else
+			y = if column then 10 else 68 + gap
+		end
+		L.targetPanel = panel
+		local laneW = math.max(0, L.lane.right - L.lane.left)
+		if short then
+			-- Short screens. The ship HUD is a one-row strip under the target panel
+			-- (it yields the lane to a duel HUD: both do not fit a phone).
+			if inShip then
+				local sw, sh = math.min(384, laneW), if tiny then 36 else 52
+				local x = L.lane.left + math.floor((laneW - sw) / 2)
+				if inDuel then
+					L.shipHud = {x = x, y = y, w = 0, h = 0, compact = true, strip = true}
+				elseif sw < 280 then
+					-- A narrow phone (no real lane): between the minimap block and the
+					-- sidebar, under the status orbs.
+					local left, right = L.mapBlock.x + L.mapBlock.w + 4, L.sidebar.x - 4
+					sw = math.max(0, math.min(316, right - left))
+					local sy = math.max(y, L.orbs.y + L.orbs.h + 4)
+					L.shipHud = {x = left + math.floor((right - left - sw) / 2), y = sy, w = sw, h = sh, compact = true, strip = true}
+					y = sy + sh + 4
+				else
+					L.shipHud = {x = x, y = y, w = sw, h = sh, compact = true, strip = true}
+					y += sh + 4
+				end
+			end
+			-- One notice row for every transient line (the event banner, the
+			-- Wayfinder toast, raid notices, Theme.toast): they queue through
+			-- Theme.notice("toastStack"), one at a time, between the lane stack and
+			-- the XP row.
+			local xpTop = L.xpToast.y
+			local ny = math.max(y, xpTop - 4 - 36)
+			local nw = math.min(420, laneW)
+			L.toastStack = {x = L.lane.left + math.floor((laneW - nw) / 2), y = ny, w = nw, h = math.max(20, xpTop - 4 - ny), rows = 1, compact = true, queue = "toastStack"}
+			-- (A very narrow lane: the row is the banner's place in the left column.)
+			if column then L.toastStack = {x = banner.x, y = banner.y, w = banner.w, h = banner.h, rows = 1, compact = true, queue = "toastStack"} end
+			L.toastStack.row = L.toastStack.h
+			L.eventBanner = {x = L.toastStack.x, y = ny, w = 0, h = 0, queue = "toastStack"}
+			L.wayToast = {x = L.toastStack.x, y = ny, w = 0, h = 0, queue = "toastStack"}
+		else
+			if not column then banner = inLane(460, y, 34) or banner end
+			L.eventBanner = banner
+			local wy = if column then 118 else y + 34 + 8
+			local ww = math.max(200, math.min(380, laneW))
+			L.wayToast = inLane(380, wy, 40) or {x = L.lane.left + math.floor((laneW - ww) / 2), y = wy, w = ww, h = 40}
+			L.wayToast.queue = "wayToast"
+		end
+	end
+	-- Level-up banner (ui.client.lua): centred under the top lane's stack on wide
+	-- screens (stepping left of the XP lane on a narrow window); on short
+	-- screens it sits in the XP row between the left column and the XP toast,
+	-- so it never covers the XP lane (phones: same row).
 	if short then
 		local x0 = math.max(L.lane.left, leftLimit)
 		local x1 = L.xpToast.x - 6
 		local bw = math.min(340, x1 - x0)
-		L.levelBanner = {x = x0 + math.floor((x1 - x0 - bw) / 2), y = if tiny then 112 else 142, w = bw, h = 60, slim = true}
+		L.levelBanner = {x = x0 + math.floor((x1 - x0 - bw) / 2), y = if tiny then 112 else L.xpToast.y, w = bw, h = if tiny then 60 else 52, slim = true}
 	else
 		local bw = math.min(if w < 900 then 340 else 440, math.floor(w * 0.9))
-		L.levelBanner = {x = math.floor((w - bw) / 2), y = 142, w = bw, h = 82, slim = false}
+		local x, y = math.floor((w - bw) / 2), L.wayToast.y + L.wayToast.h + 6
+		local xpLeft, xpTop = math.min(L.xpDrops.x, L.xpToast.x), math.min(L.xpDrops.y, L.xpToast.y)
+		-- (A feature card owns the left column up to Theme.FEATURE_WIDTH.)
+		local left = if inFeature then math.max(leftLimit, 10 + Theme.FEATURE_WIDTH + 8) else leftLimit
+		if x + bw > xpLeft - 6 and y + 82 > xpTop - 6 then
+			local x0 = math.max(left, math.min(x, xpLeft - 6 - bw))
+			bw = math.max(0, math.min(bw, xpLeft - 6 - x0))
+			x = x0
+		end
+		L.levelBanner = {x = x, y = y, w = bw, h = 82, slim = false}
 	end
 	-- Chat: kept to the bottom-left on desktop, clear of the hotbar and under the
 	-- left column (tutorial 66 + lap 70 + traps 30 with their gaps: 176 px).
@@ -1334,10 +1499,10 @@ function Theme.hudLayout(w, h, opts)
 		local mh = math.min(188, floorY - 8)
 		L.coach = {x = x0 + math.floor((x1 - x0 - mw) / 2), y = math.max(8, math.floor((floorY - mh) / 2)), w = mw, h = mh, modal = true}
 		-- §65: a live feature card owns the left column; the chip stands down.
-		L.coachChip = {x = 10, y = L.leftTop, w = if ctx == "feature" then 0 else L.leftWidth, h = 44}
+		L.coachChip = {x = 10, y = L.leftTop, w = if inFeature then 0 else L.leftWidth, h = 44}
 	else
-		-- §65: right of the feature card (Theme.FEATURE_WIDTH), which shares the row.
-		local x = math.max(leftLimit, 10 + Theme.FEATURE_WIDTH + 8)
+		-- §65: right of the feature card (Theme.FEATURE_WIDTH) while one shows.
+		local x = if inFeature then math.max(leftLimit, 10 + Theme.FEATURE_WIDTH + 8) else leftLimit
 		local y = math.max(L.leftTop, L.levelBanner.y + L.levelBanner.h + 6)
 		local right = math.min(L.xpDrops.x, L.xpToast.x) - 8
 		if L.pickupFeed.lines > 0 then right = math.min(right, L.pickupFeed.x - 8) end
@@ -1346,81 +1511,89 @@ function Theme.hudLayout(w, h, opts)
 		if x < L.chat.x + L.chat.w then bottom = math.min(bottom, L.chatTabs.y - 6) end
 		L.coach = {x = x, y = y, w = cw, h = math.max(0, math.min(176, bottom - y)), modal = false}
 		L.coachChip = {x = x, y = y, w = cw, h = 44}
-		if cw < 260 or L.coach.h < 150 then
-			-- A docked satchel pulls the XP lane into that space (narrow windows):
-			-- the card opens centred above the action bar instead, chip as above.
+		-- A docked satchel pulls the XP lane into that space (narrow windows), or
+		-- the bottom stack rises into it (§65, below): the card opens centred
+		-- above the action bar instead, chip as above.
+		function L.coachModal()
 			local floorY = L.band.y - 6
 			local right = if opts.satchelOpen then L.satchel.x - 8 else w - 10
 			local mw, mh = math.min(400, right - x), math.min(188, floorY - 8)
 			L.coach = {x = x + math.floor((right - x - mw) / 2), y = math.max(8, floorY - mh), w = mw, h = mh, modal = true}
 			L.coachChip = {x = x, y = y, w = math.max(cw, 0), h = 44}
 		end
+		if cw < 260 or L.coach.h < 150 then L.coachModal() end
 	end
 	-- §46 heart ability chip (hearts.client.lua). Desktop: right of the hotbar,
 	-- clear of the chat lane (bottom-left) and of the spell bar's corner
 	-- (up to 360 px at the bottom right); when that corner would reach it, the
-	-- chip sits above the action bar's right end instead. Touch: a 44 px chip
-	-- above the band's left edge, lifted over the spell / prayer bars that
-	-- combat.client.lua publishes as IsleHudLift (opts.lift).
+	-- chip sits above the action bar's right end instead (above stacked bars
+	-- when they reach it). Touch: a 44 px chip above the band's left edge,
+	-- lifted over the spell / prayer bars (L.lift); short screens with stacked
+	-- bars seat it at the head of the spell row.
 	do
 		local size = if touch then 44 else 40
-		if touch then
-			local lift = math.clamp(tonumber(opts.lift) or 0, 0, 200)
-			local y = math.min(L.band.y - size - 6, h - 44 - lift - size - 6)
+		if shortStack then
+			L.heartChip = {x = L.band.x, y = spellY, w = size, h = size}
+		elseif touch then
+			local y = math.min(L.band.y - size - 6, h - 44 - math.min(lift, 200) - size - 6)
 			L.heartChip = {x = L.band.x, y = math.max(8, y), w = size, h = size}
 		else
 			local x = L.hotbar.x + L.hotbar.w + 10
 			if x + size <= w - 10 - 360 - 8 then
 				L.heartChip = {x = x, y = L.hotbar.y + math.floor((L.hotbar.h - size) / 2), w = size, h = size}
 			else
-				L.heartChip = {x = L.action.x + L.action.w - size, y = L.action.y - 6 - size, w = size, h = size}
+				x = L.action.x + L.action.w - size
+				L.heartChip = {x = x, y = if overBars(x, size) then barsTop - 6 - size else L.action.y - 6 - size, w = size, h = size}
 			end
 		end
 	end
 	-- §49 QC L8: the Runebinding pouch chip (runes.client.lua). Desktop: above
-	-- the action bar's left end (the heart chip owns the right of the hotbar or
-	-- the action bar's right end); touch: the heart chip's row, from the band's
-	-- right end, lifted over the spell / prayer bars like the heart chip.
+	-- the action bar's left end (above stacked bars); touch: the heart chip's
+	-- row, from the band's right end; short screens with stacked bars seat it
+	-- in the prayer row, right of the prayer bar.
 	do
 		local ph = 26
-		if touch then
+		if shortStack then
+			local x = stackX + prayerWidth + 6
+			local right = L.band.x + L.band.w
+			-- (The smallest phones: the XP toast reaches down to this row; end before it.)
+			local xt = L.xpToast
+			if xt.w > 0 and xt.y + xt.h > prayerY and xt.x > x then right = math.min(right, xt.x - 6) end
+			L.pouchChip = {x = x, y = prayerY + math.floor((prayerSlot - ph) / 2), w = math.max(0, math.min(200, right - x)), h = ph}
+		elseif touch then
 			local hc = L.heartChip
 			local pw = math.max(0, math.min(200, L.band.x + L.band.w - (hc.x + hc.w + 6)))
 			L.pouchChip = {x = L.band.x + L.band.w - pw, y = hc.y + math.floor((hc.h - ph) / 2), w = pw, h = ph}
 		else
-			local pw = math.min(220, math.floor(L.action.w / 2) - 8)
-			L.pouchChip = {x = L.action.x, y = L.action.y - 6 - ph, w = math.max(0, pw), h = ph}
+			local pw = math.max(0, math.min(220, math.floor(L.action.w / 2) - 8))
+			L.pouchChip = {x = L.action.x, y = if overBars(L.action.x, pw) then barsTop - 6 - ph else L.action.y - 6 - ph, w = pw, h = ph}
 		end
 	end
-	-- §51 QC M9: the ship HUD (sailing.client.lua, only while aboard): centred
-	-- on top of the bottom stack (action bar, heart and pouch chips), its button
-	-- row inside the panel; compact on touch / short screens.
-	do
-		local top = math.min(L.action.y, L.heartChip.y, L.pouchChip.y) - 8
+	-- §51 QC M9: the ship HUD (sailing.client.lua, only while aboard). Tall
+	-- screens: centred on top of the bottom stack (action bar, chips, stacked
+	-- bars), its button row inside the panel; compact on touch. Short screens:
+	-- the one-row strip in the top lane (placed with the lane stack above).
+	if not short then
+		local top = math.min(L.action.y, L.heartChip.y, L.pouchChip.y, barsTop or L.action.y) - 8
 		if touch then
-			-- Phones: a slim strip between the minimap block and the sidebar, above the chips.
+			-- Tablets: a slim panel between the minimap block and the sidebar, above the chips.
 			local left = if L.mapBlock then L.mapBlock.x + L.mapBlock.w + 4 else 10
 			local right = if L.sidebar then L.sidebar.x - 4 else w - 10
 			local sw, sh = math.max(0, math.min(316, right - left)), 96 -- §61: room for the 44 px button row
 			local x = math.clamp(math.floor((w - sw) / 2), left, math.max(left, right - sw))
-			if short and L.lane.right - L.lane.left >= sw then
-				-- §65: short screens with a wide enough top lane (right of the status
-				-- orbs, left of the sidebar) seat it there (the duel HUD's place; the
-				-- two never show together), so the XP row, the level-up banner and
-				-- the chips under it stay clear.
-				x = math.clamp(math.floor((w - sw) / 2), L.lane.left, L.lane.right - sw)
-				L.shipHud = {x = x, y = 8, w = sw, h = math.min(sh, math.max(56, top - 8)), compact = true, lane = true}
-			else
-				-- Lifted chips (spell / prayer bars) squeeze it down to the status orbs.
-				local o = L.orbs
-				local floorY = if o and o.x < x + sw and x < o.x + o.w then o.y + o.h + 4 else 8
-				local y = math.max(floorY, top - sh)
-				L.shipHud = {x = x, y = y, w = sw, h = math.max(56, top - y), compact = true}
-			end
+			local o = L.orbs
+			local floorY = if o and o.x < x + sw and x < o.x + o.w then o.y + o.h + 4 else 8
+			local y = math.max(floorY, top - sh)
+			L.shipHud = {x = x, y = y, w = sw, h = math.max(56, top - y), compact = true}
 		else
 			local sw = math.min(420, w - 2 * 10)
 			L.shipHud = {x = math.floor((w - sw) / 2), y = math.max(8, top - 168), w = sw, h = 168, compact = false}
 		end
+	elseif L.shipHud == nil then
+		-- Not aboard: where the strip would sit (kept for callers that read it).
+		local laneW = math.max(0, L.lane.right - L.lane.left)
+		local sw = math.min(384, laneW)
+		L.shipHud = {x = L.lane.left + math.floor((laneW - sw) / 2), y = 72, w = sw, h = if tiny then 36 else 52, compact = true, strip = true}
 	end
 -- §61 slots for the feature HUDs and popups (shared/UiTheme.lua Theme.place):
 	-- every HUD panel a feature script draws has one rectangle here, so the
@@ -1437,7 +1610,12 @@ function Theme.hudLayout(w, h, opts)
 		L.featureHud = {x = 10, y = fy, w = fw, h = fh, compact = short}
 		-- Feature chip (crypt set chip): under the feature panel on tall screens;
 		-- phones put it at the band's left end (the heart chip's row, right of it).
-		if short then
+		if shortStack then
+			-- Stacked bars: the tail of the spell row (a count-only chip).
+			local x = stackX + barSize + 6 * (barSize + barGap) + 6
+			local right = math.min(L.band.x + L.band.w, L.pickupFeed.x - 6)
+			L.setChip = {x = x, y = spellY, w = math.max(0, right - x), h = 44, brief = true}
+		elseif short then
 			local x = L.heartChip.x + L.heartChip.w + 6
 			local w = math.max(0, math.min(200, L.pouchChip.x - 6 - x))
 			L.setChip = {x = x, y = L.heartChip.y, w = w, h = 44}
@@ -1452,47 +1630,125 @@ function Theme.hudLayout(w, h, opts)
 			end
 			L.setChip = {x = 10, y = cy, w = math.min(220, fw), h = ch}
 		end
-		-- Duel HUD: centred in the top lane (the combat target panel stands down
-		-- for the duel foe), compact on touch with 44 px controls.
-		local lw = L.lane.right - L.lane.left
-		local dw = math.max(0, math.min(420, lw))
-		local dx = L.lane.left + math.floor((lw - dw) / 2)
-		-- Clear of the mouse action label (top-left of the lane) when the lane allows.
-		local al = L.actionLabel
-		if al.w > 0 and dx < al.x + al.w + 6 then
-			dx = al.x + al.w + 6
-			dw = math.max(0, math.min(dw, L.lane.right - dx))
-		end
-		L.duelHud = {x = dx, y = 8, w = dw, h = if touch then 118 else 104, compact = touch}
 		-- Popups (trade, duel rules, crypt chest, story panels): the safe rect
 		-- inside the screen edges (centred cards and windows fit into it).
 		local m = if short then 8 else 16
 		L.popup = {x = m, y = m, w = w - 2 * m, h = h - 2 * m}
-		-- Toast stack (Theme.toast): above the hotbar band, centred, three 48 px rows.
-		-- §65: short screens have no free rows over the band (chips, XP row, top
-		-- lane), so the stack is one compact row in the band's own top strip,
-		-- above the action bar; while the ship HUD is up (it sits on the band) the
-		-- stack rises over it, with as many rows as leave the docked coach card
-		-- its 150 px.
-		local tw = math.min(420, w - 2 * 10)
-		if short then
-			tw = math.min(tw, L.band.w)
-			local th = math.max(0, L.action.y - 4 - L.band.y)
-			L.toastStack = {x = math.floor((w - tw) / 2), y = L.band.y, w = tw, h = th, row = th, rows = 1, compact = true}
-		elseif ctx == "ship" then
-			local bottom = L.shipHud.y - 6
+		-- Toast stack (Theme.toast, raid notices). Tall screens: centred above
+		-- the hotbar band, three 48 px rows, rising over whatever stands on the
+		-- band under it (stacked spell / prayer bars, chips, the ship HUD) and
+		-- leaving a docked coach card its 150 px. Short screens: the one queued
+		-- notice row of the top lane (set with the lane stack above).
+		if not short then
+			local function xHits(r, x, ww) return r.w > 0 and r.h > 0 and r.x < x + ww and x < r.x + r.w end
+			local function hits(a, b) return xHits(a, b.x, b.w) and b.h > 0 and a.y < b.y + b.h and b.y < a.y + a.h end
+			local xpLeft = math.min(L.xpDrops.x, L.xpToast.x)
+			-- A full ship panel that would cross the XP lane or the feature card
+			-- (narrow windows, risen bars) takes its compact form.
+			if inShip and not L.shipHud.compact then
+				local sh = L.shipHud
+				if hits(sh, L.xpDrops) or hits(sh, L.xpToast) or (inFeature and hits(sh, L.featureHud)) then
+					L.shipHud = {x = math.floor((w - 316) / 2), y = sh.y + sh.h - 96, w = 316, h = 96, compact = true}
+					sh = L.shipHud
+					if hits(sh, L.xpDrops) or hits(sh, L.xpToast) then
+						-- A short window: no room under the XP lane either; the compact
+						-- panel steps left of it (right of the left column / feature card).
+						local x0 = math.max(if inFeature then 10 + Theme.FEATURE_WIDTH + 8 else leftLimit, xpLeft - 6 - 316)
+						if xpLeft - 6 - x0 >= 220 then sh.x, sh.w = x0, xpLeft - 6 - x0 end
+					end
+				end
+			end
+			local tw = math.min(420, w - 2 * 10)
 			local x = math.floor((w - tw) / 2)
-			local rows = 3
-			local c = L.coach
-			local beside = not c.modal and c.w > 0 and c.x < x + tw and x < c.x + c.w
-			if beside then rows = math.clamp(math.floor((bottom - (c.y + 150 + 6)) / 48), 1, 3) end
+			local floorY = L.band.y
+			if overBars(x, tw) then floorY = math.min(floorY, barsTop) end
+			for _, name in ipairs({"heartChip", "pouchChip"}) do
+				if xHits(L[name], x, tw) then floorY = math.min(floorY, L[name].y) end
+			end
+			if inShip then floorY = math.min(floorY, L.shipHud.y) end
+			local function floorFor(x0, ww)
+				local f = L.band.y
+				if overBars(x0, ww) then f = math.min(f, barsTop) end
+				for _, name in ipairs({"heartChip", "pouchChip"}) do
+					if xHits(L[name], x0, ww) then f = math.min(f, L[name].y) end
+				end
+				if inShip and xHits(L.shipHud, x0, ww) then f = math.min(f, L.shipHud.y) end
+				return f
+			end
+			local bottom = floorY - 6
+			-- What stands over the stack: the XP lane, the level-up banner, the
+			-- feature card, the docked coach card (its 150 px) or its chip.
+			local feed = L.pickupFeed
+			local keep = 5 -- pickup feed lines the stack leaves standing
+			local function ceiling(x0, ww)
+				local top = 8
+				if xHits(feed, x0, ww) then top = math.max(top, feed.y + math.min(feed.lines, keep) * feed.row + 6) end
+				if xHits(L.xpToast, x0, ww) or xHits(L.xpDrops, x0, ww) then top = math.max(top, L.xpToast.y + L.xpToast.h + 6) end
+				if xHits(L.levelBanner, x0, ww) then top = math.max(top, L.levelBanner.y + L.levelBanner.h + 6) end
+				if inFeature and xHits(L.featureHud, x0, ww) then top = math.max(top, L.featureHud.y + L.featureHud.h + 6) end
+				local c = L.coach
+				if not c.modal and xHits(c, x0, ww) then top = math.max(top, c.y + 150 + 6)
+				elseif xHits(L.coachChip, x0, ww) then top = math.max(top, L.coachChip.y + L.coachChip.h + 6) end
+				return top
+			end
+			local rows = math.floor((bottom - ceiling(x, tw)) / 48)
+			if rows < 1 then
+				keep = 2
+				rows = math.floor((bottom - ceiling(x, tw)) / 48)
+			end
+			if rows < 1 then
+				-- No row under them: the stack narrows to the gap between the feature
+				-- card and the XP lane.
+				local x0 = if inFeature then math.max(x, L.featureHud.x + L.featureHud.w + 6) else x
+				local x1 = math.min(x + tw, xpLeft - 6)
+				if x1 - x0 >= 200 then
+					local r = math.floor((bottom - ceiling(x0, x1 - x0)) / 48)
+					if r >= 1 then x, tw, rows = x0, x1 - x0, r end
+				end
+			end
+			if rows < 1 then
+				-- Or to the gap right of the XP lane (a docked satchel pulls the lane inwards).
+				local x0 = math.max(L.xpDrops.x + L.xpDrops.w, L.xpToast.x + L.xpToast.w) + 6
+				local x1 = math.min(x0 + 420, L.rightEdge - 8)
+				if x1 - x0 >= 200 then
+					local b = floorFor(x0, x1 - x0) - 6
+					local r = math.floor((b - ceiling(x0, x1 - x0)) / 48)
+					if r >= 1 then x, tw, rows, bottom = x0, x1 - x0, r, b end
+				end
+			end
+			if rows < 1 and not L.coach.modal and L.coachModal then
+				-- Still none: the docked coach card gives way (it opens as the modal).
+				L.coachModal()
+				rows = math.floor((bottom - ceiling(x, tw)) / 48)
+			end
+			if rows < 1 then
+				keep = 0
+				rows = math.floor((bottom - ceiling(x, tw)) / 48)
+			end
+			rows = math.clamp(rows, 1, 3)
 			local y = math.max(8, bottom - rows * 48)
-			L.toastStack = {x = x, y = y, w = tw, h = bottom - y, row = 48, rows = rows}
-			if beside and y - 6 - c.y >= 150 then c.h = math.min(c.h, y - 6 - c.y) end
-		else
-			L.toastStack = {x = math.floor((w - tw) / 2), y = L.band.y - 6 - 3 * 48, w = tw, h = 3 * 48, row = 48, rows = 3}
+			L.toastStack = {x = x, y = y, w = tw, h = bottom - y, row = 48, rows = rows, queue = "toastStack"}
+			-- The docked coach card ends above whatever rose into it (its 150 px
+			-- kept), else it opens as the modal.
+			local c = L.coach
+			if not c.modal and c.w > 0 then
+				local limit = c.y + c.h
+				for _, r in ipairs({L.toastStack, if inShip then L.shipHud else L.toastStack}) do
+					if xHits(r, c.x, c.w) and r.y - 6 < limit then limit = r.y - 6 end
+				end
+				if limit - c.y >= 150 then c.h = limit - c.y elseif L.coachModal then L.coachModal() end
+			end
+			-- The pickup feed keeps the lines that end above the stack / the ship HUD.
+			for _, r in ipairs({L.toastStack, if inShip then L.shipHud else L.toastStack}) do
+				if feed.lines > 0 and hits(feed, r) then
+					feed.lines = math.max(0, math.floor((r.y - 6 - feed.y) / feed.row))
+					feed.h = feed.lines * feed.row
+				end
+			end
+			if feed.lines < 1 then feed.w, feed.h = 0, 0 end
 		end
 	end
+	L.coachModal = nil
 	return L
 end
 -- Reduced motion: Settings › Reduced motion (IsleSettingReducedMotion) or the
@@ -1968,12 +2224,105 @@ function Theme.contentHeight(content, chrome, min, screenH)
 	if screenH then h = math.min(h, math.max(min or 0, screenH - 16)) end
 	return math.floor(h)
 end
--- Places a GuiObject on a Theme.hudLayout rectangle ({x, y, w, h}).
+-- Places a GuiObject on a Theme.hudLayout rectangle ({x, y, w, h}). §65: a
+-- slot that has yielded (w or h = 0) parks the object off-screen, so a panel
+-- whose script keeps it Visible draws nothing.
 function Theme.place(object, rect)
 	if object == nil or type(rect) ~= "table" then return end
 	object.AnchorPoint = Vector2.zero
+	if (rect.w or 0) <= 0 or (rect.h or 0) <= 0 then
+		object.Position = UDim2.fromOffset(-10000, -10000)
+		object.Size = UDim2.fromOffset(0, 0)
+		return
+	end
 	object.Position = UDim2.fromOffset(rect.x, rect.y)
 	object.Size = UDim2.fromOffset(rect.w, rect.h)
+end
+-- §65: the largest of `sizes` (px, descending) at which `text` wraps into a
+-- w × h box (pad px each side), by estimated glyph extents (0.55 em per
+-- character, 1.15 em per line). Returns size, fits (false: even the smallest
+-- overflows; the caller truncates).
+function Theme.fitText(text, w, h, sizes, pad)
+	local n = utf8.len(text) or #text
+	local last = 12
+	for _, size in ipairs(sizes) do
+		last = size
+		local perLine = math.max(1, math.floor((w - 2 * (pad or 0)) / (size * 0.55)))
+		if math.ceil(n / perLine) * size * 1.15 <= h then return size, true end
+	end
+	return last, false
+end
+-- §65: the LocalPlayer attributes Theme.hudLayout reads by default (context
+-- holders, the bars' lift) or that callers pass (the docked satchel). A script
+-- that keeps something placed re-places it when one changes.
+Theme.HUD_LAYOUT_ATTRS = {"IsleSlot_shipHud", "IsleSlot_duelHud", "IsleSlot_featureHud", "DuelLive", "IsleHudLift", "IsleSatchelOpen"}
+function Theme.onHudChange(player, fn)
+	pcall(function()
+		local p = player or Theme.localPlayer()
+		for _, name in ipairs(Theme.HUD_LAYOUT_ATTRS) do p:GetAttributeChangedSignal(name):Connect(fn) end
+	end)
+end
+-- §65: one notice at a time per lane. Theme.notice(key, seconds, show, hide)
+-- shows at once when the lane is free; otherwise it queues (the newest
+-- NOTICE.max wait) and the one on screen makes way once it has had NOTICE.min
+-- seconds. Short screens route the event banner, the Wayfinder toast, raid
+-- notices and Theme.toast through the key "toastStack" (L.<slot>.queue), so
+-- the single notice row never holds two lines. A notice with an `owner` tag
+-- replaces that owner's own notice on screen in place (a script's newer line
+-- supersedes its older one); other owners queue. `now` is for tests (os.clock).
+Theme.NOTICE = {min = 1.2, max = 4, queues = {}}
+local function noticeArm(key, delay)
+	pcall(function() task.delay(math.max(0, delay) + 0.02, function() Theme.noticeStep(key) end) end)
+end
+local function noticeStart(key, q, entry, now)
+	q.current = entry
+	entry.at = now
+	entry.ends = now + (if #q.list > 0 then math.min(entry.seconds, Theme.NOTICE.min) else entry.seconds)
+	pcall(entry.show)
+	noticeArm(key, entry.ends - now)
+end
+function Theme.notice(key, seconds, show, hide, now, owner)
+	local N = Theme.NOTICE
+	local q = N.queues[key] or {list = {}}
+	N.queues[key] = q
+	now = now or os.clock()
+	local entry = {seconds = seconds or 4, show = show, hide = hide, owner = owner}
+	if q.current ~= nil and owner ~= nil and q.current.owner == owner then
+		local old = q.current
+		q.current = nil
+		pcall(old.hide)
+	end
+	for i = #q.list, 1, -1 do
+		if owner ~= nil and q.list[i].owner == owner then table.remove(q.list, i) end
+	end
+	if q.current == nil then
+		noticeStart(key, q, entry, now)
+	else
+		while #q.list >= N.max do table.remove(q.list, 1) end
+		table.insert(q.list, entry)
+		local ends = math.min(q.current.ends, math.max(now, q.current.at + N.min))
+		if ends < q.current.ends then
+			q.current.ends = ends
+			noticeArm(key, ends - now)
+		end
+	end
+	return entry
+end
+function Theme.noticeStep(key, now)
+	local q = Theme.NOTICE.queues[key]
+	if not q or not q.current then return end
+	now = now or os.clock()
+	if now + 1e-3 < q.current.ends then return end
+	local done = q.current
+	q.current = nil
+	pcall(done.hide)
+	local nextUp = table.remove(q.list, 1)
+	if nextUp then noticeStart(key, q, nextUp, now) end
+end
+-- The entry on screen in a lane (nil when it is free), and how many wait.
+function Theme.noticeState(key)
+	local q = Theme.NOTICE.queues[key]
+	return q and q.current or nil, q and #q.list or 0
 end
 
 ------------------------------------------------------------------------------
@@ -2130,22 +2479,31 @@ function Theme.loading(parent, text, opts)
 end
 -- A toast in the shared stack (Theme.hudLayout L.toastStack): an accent edge,
 -- an optional heading and a line; rises into place and leaves after `seconds`
--- (at most L.toastStack.rows at once: three, one on short screens). opts: head, tone ("gold" | "mint" | "ember" | "aether"), seconds.
+-- (at most L.toastStack.rows at once: three on tall screens; the one row of a
+-- short screen queues through Theme.notice). The stack is re-placed when the
+-- HUD context or the bars' lift changes. opts: head, tone ("gold" | "mint" | "ember" | "aether"), seconds.
 function Theme.toast(gui, text, opts)
 	opts = opts or {}
-	local size = Theme.screen(gui)
-	local L = Theme.hudLayout(size.X, size.Y, {touch = Theme.touchViewport(size)})
+	local function slot()
+		local size = Theme.screen(gui)
+		return Theme.hudLayout(size.X, size.Y, {touch = Theme.touchViewport(size)}).toastStack
+	end
+	local where = slot()
 	local stack = gui:FindFirstChild("ToastStack")
 	if not stack then
 		stack = make("Frame", gui, {Name = "ToastStack", BackgroundTransparency = 1, Active = false})
 		make("UIListLayout", stack, {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, Theme.space.xs), VerticalAlignment = Enum.VerticalAlignment.Bottom})
+		local placed = stack
+		Theme.onHudChange(nil, function() if placed.Parent then Theme.place(placed, slot()) end end)
 	end
-	Theme.place(stack, L.toastStack)
+	Theme.place(stack, where)
+	local L = {toastStack = where}
 	local items = {}
 	for _, c in ipairs(stack:GetChildren()) do if c:IsA("Frame") then table.insert(items, c) end end
 	table.sort(items, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
 	local rows, compact = L.toastStack.rows or 3, L.toastStack.compact == true
-	while #items >= rows do table.remove(items, 1):Destroy() end
+	local queued = rows <= 1
+	while not queued and #items >= rows do table.remove(items, 1):Destroy() end
 	local order = (stack:GetAttribute("Seq") or 0) + 1
 	stack:SetAttribute("Seq", order)
 	local accent = C[opts.tone or "gold"] or C.gold
@@ -2163,6 +2521,16 @@ function Theme.toast(gui, text, opts)
 		Position = UDim2.fromOffset(16, if opts.head then lineY else 0),
 		Size = UDim2.new(1, -28, if opts.head then 0 else 1, if opts.head then (if compact then L.toastStack.row - lineY - 2 else 20) else 0), TextWrapped = not (compact and opts.head ~= nil)})
 	make("UIPadding", t, {Name = "RevealPad", PaddingTop = UDim.new(0, 0)})
+	if queued then
+		-- The single row: wait for the notice before it (never replace it).
+		t.Visible = false
+		Theme.notice(L.toastStack.queue or "toastStack", opts.seconds or 4, function()
+			if t.Parent then t.Visible = true; Theme.reveal(t) end
+		end, function()
+			if t.Parent then t:Destroy() end
+		end)
+		return t
+	end
 	Theme.reveal(t)
 	pcall(function()
 		task.delay(opts.seconds or 4, function()

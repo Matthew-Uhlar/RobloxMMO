@@ -198,6 +198,9 @@ local function drawHud()
 	local fight = d and d.fight
 	local watching = d and d.watching
 	T.show(hud, fight ~= nil or watching ~= nil)
+	-- §65: fighters and spectators both hold the duel slot (Theme.hudContext),
+	-- so the target panel, the top-lane stack and the phone ship strip step aside.
+	T.claimSlot("duelHud", "duel", fight ~= nil or watching ~= nil, player)
 	if hud.Visible then layoutHud() end
 	forfeit.Visible = fight ~= nil
 	leave.Visible = watching ~= nil and fight == nil

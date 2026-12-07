@@ -66,19 +66,34 @@ local toast = T.frame(gui, {name = "RaidToast", size = UDim2.fromOffset(420, 40)
 	ornate = false, rimThickness = 1.5, visible = false, transparency = 0.1})
 local toastText = T.label(toast, {Name = "Text", Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextWrapped = true,
 	TextXAlignment = Enum.TextXAlignment.Center, Font = T.font.label, TextSize = T.text.label, TextColor3 = T.color.mint})
-local toastSeq = 0
-local function showToast(text)
-	toastSeq += 1
-	local mine = toastSeq
-	toastText.Text = text
-	-- §61: the shared toast lane above the hotbar band (the top centre is the target panel's).
-	-- §65: short screens give it one compact row in the band's top strip.
+-- §61: the shared toast lane (Theme.hudLayout L.toastStack): above the hotbar
+-- band on tall screens (over stacked bars and the ship HUD), the one notice
+-- row of the top lane on short screens. §65: notices queue (Theme.notice), the
+-- toast is re-placed when the HUD context or the bars' lift changes, and a
+-- long notice wraps to two lines (a smaller size on the compact row).
+local function placeToast()
 	local stack = lanes().toastStack
-	toast.Size = UDim2.fromOffset(math.min(if compact() then 320 else 420, stack.w), if stack.compact then stack.h elseif #text > 70 then 52 else 40)
+	local text = toastText.Text
+	local w = math.min(if compact() and not stack.compact then 320 else 420, stack.w)
+	local h = if stack.compact then stack.h elseif #text > 70 then 52 else 40
+	toast.Size = UDim2.fromOffset(w, h)
 	toast.AnchorPoint = Vector2.new(0.5, 1)
 	toast.Position = UDim2.fromOffset(stack.x + math.floor(stack.w / 2), stack.y + stack.h)
-	toast.Visible = true
-	task.delay(4.5, function() if toastSeq == mine then toast.Visible = false end end)
+	-- The label size, else the phone floor (two lines on the compact row); a
+	-- notice longer than that ends in an ellipsis rather than spilling.
+	local size, fits = T.fitText(text, w, h, {T.text.label, T.text.compactFloor}, 12)
+	toastText.TextSize = size
+	toastText.TextTruncate = if fits then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd
+	return stack
+end
+T.onHudChange(player, function() if toast.Visible then placeToast() end end)
+local function showToast(text)
+	local stack = lanes().toastStack
+	T.notice(stack.queue or "toastStack", 4.5, function()
+		toastText.Text = text
+		placeToast()
+		toast.Visible = true
+	end, function() toast.Visible = false end)
 end
 player:GetAttributeChangedSignal("RaidNoticeCount"):Connect(function()
 	local text = player:GetAttribute("RaidNotice")

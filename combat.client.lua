@@ -174,12 +174,17 @@ end
 -- (shrunk to it). Screens whose lane is under 220 px stack below the tracker.
 local EDGE, BELOW_HUD = 10, 174
 -- Theme.hudLayout for the current screen (the hotbar gap, minimap, sidebar).
+-- §65: this script's own pieces are slots of that layout (L.targetPanel,
+-- L.eventBanner, L.spellBar, L.prayerBar, L.attackButton), so the clipping QA
+-- sees them. BAR is what the bars currently hold (nil slots = hidden).
+local BAR = {slots = nil, prayer = false, boss = false, panelYields = false, bannerQueue = nil}
 local function lanes()
 	local view = gui.AbsoluteSize
 	local camera = Workspace.CurrentCamera
 	local w = if view and view.X > 0 then view.X else 1280
 	local h = if view and view.Y > 0 then view.Y elseif camera and camera.ViewportSize.Y > 0 then camera.ViewportSize.Y else 720
-	return Theme.hudLayout(w, h, {touch = UserInputService.TouchEnabled, satchelOpen = player:GetAttribute("IsleSatchelOpen") == true})
+	return Theme.hudLayout(w, h, {touch = UserInputService.TouchEnabled, satchelOpen = player:GetAttribute("IsleSatchelOpen") == true,
+		spellSlots = BAR.slots, prayer = BAR.prayer, boss = BAR.boss, lift = if BAR.slots == nil then 0 else nil})
 end
 -- The top lane runs between the minimap block (left) and the sidebar (right).
 local function laneFor(width)
@@ -204,27 +209,39 @@ end
 local layoutKey
 local function layoutHud(isBoss)
 	local view = gui.AbsoluteSize
-	local width = if view and view.X > 0 then view.X else 1280
-	local key = width .. "x" .. (if view then view.Y else 0) .. (if isBoss then "b" else "n")
+	local key = (if view then view.X .. "x" .. view.Y else "") .. (if isBoss then "b" else "n") .. ":" .. tostring(Theme.hudContext(player))
 	if key == layoutKey then return end
 	layoutKey = key
-	local panelWidth = if isBoss then 380 else 300
-	if not placeInLane(panel, panelWidth, EDGE, PANEL_HEIGHT, width) or not placeInLane(banner, 460, 76, 34, width) then
-		-- Very narrow: stack at the top of the left column.
-		local _, right = laneFor(width)
-		local w = math.max(160, math.min(panelWidth, right - EDGE))
-		panel.AnchorPoint, panel.Position, panel.Size = Vector2.new(0, 0), UDim2.fromOffset(EDGE, BELOW_HUD), UDim2.fromOffset(w, PANEL_HEIGHT)
-		banner.AnchorPoint, banner.Position = Vector2.new(0, 0), UDim2.fromOffset(EDGE, BELOW_HUD + PANEL_HEIGHT + 8)
-		banner.Size = UDim2.fromOffset(math.max(160, math.min(460, right - EDGE)), 34)
+	BAR.boss = isBoss == true
+	local L = lanes()
+	local t, b = L.targetPanel, L.eventBanner
+	BELOW_HUD = L.leftTop
+	-- The target / boss panel's slot (it stands down while the duel HUD shows).
+	BAR.panelYields = t.w <= 0
+	if t.w > 0 then
+		panel.AnchorPoint, panel.Position, panel.Size = Vector2.new(0, 0), UDim2.fromOffset(t.x, t.y), UDim2.fromOffset(t.w, PANEL_HEIGHT)
 	end
+	-- The event banner's slot; short screens share the one queued notice row
+	-- (L.toastStack, Theme.notice) with the Wayfinder toast and raid notices.
+	BAR.bannerQueue = if b.w > 0 then nil else b.queue
+	local r = if b.w > 0 then b else L.toastStack
+	banner.AnchorPoint, banner.Position, banner.Size = Vector2.new(0, 0), UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, math.min(r.h, 40))
 end
 layoutHud(false)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 	layoutKey = nil
-	layoutHud(false)
+	layoutHud(BAR.boss)
 end)
 local bannerToken = 0
 local function showBanner(text, color)
+	layoutKey = nil
+	layoutHud(BAR.boss)
+	if BAR.bannerQueue then
+		-- Short screens: one notice at a time in the shared row.
+		Theme.notice(BAR.bannerQueue, 4, function() banner.Text, banner.TextColor3, banner.Visible = text, color or gold, true end,
+			function() banner.Visible = false end, nil, "banner")
+		return
+	end
 	bannerToken += 1
 	local token = bannerToken
 	banner.Text, banner.TextColor3, banner.Visible = text, color or gold, true
@@ -401,12 +418,6 @@ local cursorRing = make("UIStroke", cursor, {Color = mint, Thickness = 2, Transp
 local ELEMENT_GLYPH = {Gale = "≋", Tide = "≈", Stone = "◆", Ember = "▲"}
 local KIND_GLYPH = {snare = "❦", heal = "✚", teleport = "⌂"}
 local TIER_MARK = {Dart = "", Lance = "²", Cascade = "³"}
-local function slotSize()
-	local camera = Workspace.CurrentCamera
-	local viewport = camera and camera.ViewportSize
-	local height = if viewport and viewport.Y > 0 then viewport.Y else (gui.AbsoluteSize and gui.AbsoluteSize.Y or 720)
-	return if height < 520 then 44 else 48 -- 44 px: the phone touch-target floor
-end
 local function hudLift(value)
 	if player:GetAttribute("IsleHudLift") ~= value then player:SetAttribute("IsleHudLift", value) end
 end
@@ -421,20 +432,21 @@ local function talking()
 	return dialogueBox ~= nil and dialogueBox.Visible == true
 end
 local function layoutSpellBar()
-	local size, gap = slotSize(), 4
-	local n = #S.slots
+	local n, gap = #S.slots, 4
+	local shown = player:GetAttribute("IslandBuilding") ~= true and not talking()
+	-- §65: the bars are Theme.hudLayout slots. Corner: left of the Attack button
+	-- (touch) or the bottom-right corner; when that would reach over the hotbar
+	-- the bar is stacked in the band over the action bar (short screens: after
+	-- the heart chip), the prayer quick bar above it.
+	BAR.slots = if shown then n else nil
+	BAR.prayer = shown and S.prayer ~= nil and S.prayer.ready()
+	local L = lanes()
+	S.barL = L
+	local slot = L.spellBar
+	local size = if slot then slot.slot elseif L.short then 44 else 48
 	local width = size + n * (size + gap)
 	spellBar.Size = UDim2.fromOffset(width, size)
-	-- Touch: left of the Attack button (x W-88..W-10); else the bottom-right
-	-- corner. When that would reach over the hotbar (phones), the bar centres in
-	-- the band above the hotbar, just over the action bar (Theme.hudLayout).
-	local L = lanes()
-	local right = if attackButton then 96 else 10
-	local lift0, centred = 44, false
-	if L.w - right - width < L.hotbar.x + L.hotbar.w + 8 then lift0, centred = L.h - L.action.y + 4, true end
-	S.spellLift0, S.spellCentred, S.spellRight = lift0, centred, right
-	spellBar.AnchorPoint = if centred then Vector2.new(0.5, 1) else Vector2.new(1, 1)
-	spellBar.Position = if centred then UDim2.new(0.5, 0, 1, -lift0) else UDim2.new(1, -right, 1, -lift0)
+	if slot then spellBar.AnchorPoint, spellBar.Position = Vector2.new(0, 0), UDim2.fromOffset(slot.x, slot.y) end
 	styleChip.Size = UDim2.fromOffset(size, size)
 	styleGlyph.TextSize = if size < 48 then 19 else 22
 	styleCaption.TextSize = 11
@@ -444,12 +456,14 @@ local function layoutSpellBar()
 		b.Visible = i <= n
 	end
 	cursor.Size = UDim2.fromOffset(size + 6, size + 6)
-	local shown = player:GetAttribute("IslandBuilding") ~= true and not talking()
 	spellBar.Visible = shown
 	-- Prayer quick bar (Prayer section below) stacks above the spell bar.
-	local lift = if shown then size + 6 + (S.spellLift0 - 44) else 0
-	if S.prayerLayout then lift += S.prayerLayout(size, shown) end
-	hudLift(lift)
+	if S.prayerLayout then S.prayerLayout(size, shown) end
+	if attackButton and L.attackButton.w > 0 then
+		local a = L.attackButton
+		attackButton.AnchorPoint, attackButton.Position, attackButton.Size = Vector2.new(0, 0), UDim2.fromOffset(a.x, a.y), UDim2.fromOffset(a.w, a.h)
+	end
+	hudLift(if shown then L.lift else 0)
 end
 -- Static slot faces (glyph, mana cost, autocast badge); dynamic state per frame.
 local function paintSlots()
@@ -1851,8 +1865,8 @@ do
 		local gaugeWidth = slot + 12
 		local width = gaugeWidth + #P.buttons * (slot + gap)
 		bar.Size = UDim2.fromOffset(width, slot)
-		bar.AnchorPoint = spellBar.AnchorPoint
-		bar.Position = if S.spellCentred then UDim2.new(0.5, 0, 1, -S.spellLift0 - size - 6) else UDim2.new(1, -S.spellRight, 1, -S.spellLift0 - size - 6)
+		local r = S.barL and S.barL.prayerBar
+		if r then bar.AnchorPoint, bar.Position = Vector2.new(0, 0), UDim2.fromOffset(r.x, r.y) end
 		gauge.Size = UDim2.fromOffset(gaugeWidth, slot)
 		count.TextSize = if slot < 34 then 12 else 13
 		for i, b in ipairs(P.buttons) do
@@ -1874,6 +1888,12 @@ do
 	layoutSpellBar()
 end
 -- End Prayer quick bar.
+-- §65: the HUD context changed (aboard, a duel, a feature card): re-place.
+Theme.onHudChange(player, function()
+	layoutKey = nil
+	layoutHud(BAR.boss)
+	layoutSpellBar()
+end)
 
 ------------------------------------------------------------------------------
 -- Per-frame: held attacks, target panel
@@ -1913,6 +1933,11 @@ RunService.RenderStepped:Connect(function()
 	if WBH.visible then shown = nil end
 	-- §58 QC M5: the duel HUD (duel.client.lua) owns the top slot while the target is the duel opponent.
 	if shown ~= nil and (shown == duelFoe() or player:GetAttribute("DuelArena") ~= nil and player:GetAttribute("DuelArena") ~= "") then shown = nil end
+	-- §65: the target panel's slot yields while a duel HUD shows (fighter or spectator).
+	if shown ~= nil then
+		layoutHud(shown:GetAttribute("Boss") == true)
+		if BAR.panelYields then shown = nil end
+	end
 	if not shown then
 		panel.Visible = false
 		return

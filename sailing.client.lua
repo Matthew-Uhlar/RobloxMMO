@@ -140,19 +140,27 @@ local jumpB = button("Abandon", function() send("sailJump") end) -- QC M4: aband
 local layoutKey
 local hudClaimed = false
 local function applyLayout()
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	local size = cam.ViewportSize
+	-- §65: the gui's own space (safe-inset), the layout's coordinate space.
+	local size = T.screen(gui)
 	local lift = player:GetAttribute("IsleHudLift")
-	local key = math.floor(size.X) .. "x" .. math.floor(size.Y) .. ":" .. tostring(lift)
+	local key = math.floor(size.X) .. "x" .. math.floor(size.Y) .. ":" .. tostring(lift) .. ":" .. tostring(T.hudContext(player))
 	if key == layoutKey then return end
 	layoutKey = key
 	local L = T.hudLayout(size.X, size.Y, {touch = Input.TouchEnabled and not Input.KeyboardEnabled, lift = lift})
 	local r = L.shipHud
-	hud.Position, hud.Size = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h)
+	T.place(hud, r) -- a yielded slot (a duel HUD on a phone) parks the panel off-screen
 	local compact = r.compact
 	dial.Visible, title.Visible, windText.Visible, trimText.Visible, contractText.Visible = not compact, not compact, not compact, not compact, not compact
-	if compact then
+	if r.strip then
+		-- Short screens: one row in the top lane; the readout, hull bar and
+		-- warning on the left, the 44 px buttons beside them.
+		local bh = math.max(28, r.h - 8)
+		readout.Position, readout.Size = UDim2.fromOffset(8, 4), UDim2.fromOffset(112, 16)
+		hullBack.Position, hullBack.Size = UDim2.fromOffset(8, 22), UDim2.fromOffset(112, 8)
+		warnText.Position, warnText.Size = UDim2.fromOffset(8, 32), UDim2.fromOffset(112, 12)
+		buttons.Position, buttons.Size = UDim2.fromOffset(124, 4), UDim2.new(1, -128, 0, bh)
+		for _, b in ipairs(buttons:GetChildren()) do if b:IsA("TextButton") then b.Size = UDim2.fromOffset(60, bh) end end
+	elseif compact then
 		readout.Position, readout.Size = UDim2.fromOffset(8, 4), UDim2.new(1, -16, 0, 16)
 		hullBack.Position, hullBack.Size = UDim2.fromOffset(8, 22), UDim2.new(1, -16, 0, 8)
 		warnText.Position = UDim2.fromOffset(8, 30)
@@ -168,6 +176,7 @@ local function applyLayout()
 	end
 end
 player:GetAttributeChangedSignal("IsleHudLift"):Connect(function() layoutKey = nil end)
+T.onHudChange(player, function() layoutKey = nil end)
 
 
 ------------------------------------------------------------------------------

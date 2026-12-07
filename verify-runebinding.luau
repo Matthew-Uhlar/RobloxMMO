@@ -335,7 +335,9 @@ do
 		if not case[3] then
 			ok(c.x + c.w <= case[1] - 10 - 360 or c.y + c.h <= L.action.y, "pouch chip clear of the spell bar corner @" .. tag)
 		else
-			ok(c.y + c.h <= case[2] - 44 - (case[4] or 0), "touch: lifted over the spell / prayer bars @" .. tag)
+			-- §65: stacked phone bars seat the chip in the prayer row (right of the prayer bar), above the spell row.
+			if L.stacked and L.short then ok(c.y + c.h <= L.heartChip.y and c.x >= L.band.x + 50 + 212, "touch: beside the prayer bar, above the spell row @" .. tag)
+			else ok(c.y + c.h <= case[2] - 44 - (case[4] or 0), "touch: lifted over the spell / prayer bars @" .. tag) end
 		end
 	end
 end

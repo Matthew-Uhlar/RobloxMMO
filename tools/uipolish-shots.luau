@@ -43,7 +43,8 @@ function R.slots(theme, size, opts)
 	local L = theme.hudLayout(size.X, size.Y, opts or { touch = isTouch(size) })
 	local out = {}
 	for _, name in ipairs({ "map", "mapBlock", "orbs", "sidebar", "hotbar", "band", "action", "heartChip", "pouchChip", "shipHud", "coach", "coachChip",
-		"featureHud", "setChip", "duelHud", "toastStack", "xpDrops", "xpToast", "pickupFeed", "levelBanner", "chatTabs", "chat", "actionLabel" }) do
+		"featureHud", "setChip", "duelHud", "toastStack", "xpDrops", "xpToast", "pickupFeed", "levelBanner", "chatTabs", "chat", "actionLabel",
+		"attackButton", "spellBar", "prayerBar", "targetPanel", "eventBanner", "wayToast" }) do
 		local r = L[name]
 		if type(r) == "table" then
 			local w = r.w or r.size
@@ -115,10 +116,11 @@ function R.shots(size, filter)
 	-- each with the slots visible in it (the ship HUD, the duel HUD and the
 	-- feature card with its set chip never show together).
 	local CONTEXT_OF = { shipHud = "ship", duelHud = "duel", featureHud = "feature", setChip = "feature" }
-	for _, context in ipairs(theme.HUD_CONTEXTS or { "none" }) do
+	for _, context in ipairs({ "none", "ship", "duel", "feature" }) do
 		local id = if context == "none" then "HUD-Slots" else "HUD-Slots-" .. string.upper(string.sub(context, 1, 1)) .. string.sub(context, 2)
 		if wanted(id) then
-			local all = R.slots(theme, size, { touch = touch, context = context })
+			-- The fullest bars: six spell slots and the prayer quick bar, a boss on the panel.
+			local all = R.slots(theme, size, { touch = touch, context = context, spellSlots = 6, prayer = true, boss = true })
 			local visible = {}
 			for name, rect in pairs(all) do
 				if CONTEXT_OF[name] == nil or CONTEXT_OF[name] == context then visible[name] = rect end

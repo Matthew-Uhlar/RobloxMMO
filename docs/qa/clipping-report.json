@@ -222,7 +222,7 @@
       }
     },
     "hud-overlap": {
-      "allowed": 18,
+      "allowed": 83,
       "high": 0,
       "low": 0,
       "medium": 0,
@@ -2280,6 +2280,42 @@
       "aClass": "hud",
       "allowed": "container",
       "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "mapBlock",
+      "bClass": "hud",
+      "depth": 156,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1024x768, bars hidden",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "map",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "mapBlock",
+      "bClass": "hud",
+      "depth": 156,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1180x820, bars hidden",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "map",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
         1366,
         768,
         0
@@ -2289,7 +2325,7 @@
       "depth": 156,
       "island": "desktop-768",
       "kind": "hud-overlap",
-      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1366x768",
+      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1366x768, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2307,7 +2343,7 @@
       "depth": 156,
       "island": "desktop-1080",
       "kind": "hud-overlap",
-      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1920x1080",
+      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1920x1080, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2325,7 +2361,115 @@
       "depth": 118,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "map and mapBlock share 118x118 px (100% of the smaller) at 844x390",
+      "note": "map and mapBlock share 118x118 px (100% of the smaller) at 844x390, bars hidden",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "heartChip",
+      "bClass": "hud",
+      "depth": 34,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "band and heartChip share 44x34 px (77% of the smaller) at 844x390, 6 spells",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "setChip",
+      "bClass": "hud",
+      "depth": 34,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "band and setChip share 58x34 px (77% of the smaller) at 844x390 in the feature context, 6 spells",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "spellBar",
+      "bClass": "hud",
+      "depth": 34,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "band and spellBar share 332x34 px (77% of the smaller) at 844x390, 6 spells",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "spellBar",
+      "bClass": "hud",
+      "depth": 34,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "band and spellBar share 44x34 px (77% of the smaller) at 844x390, prayers",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "action",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "band",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "action and band share 500x30 px (100% of the smaller) at 1024x768, bars hidden",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "action",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "band",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "action and band share 500x30 px (100% of the smaller) at 1180x820, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2343,7 +2487,7 @@
       "depth": 30,
       "island": "desktop-768",
       "kind": "hud-overlap",
-      "note": "action and band share 500x30 px (100% of the smaller) at 1366x768",
+      "note": "action and band share 500x30 px (100% of the smaller) at 1366x768, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2361,7 +2505,61 @@
       "depth": 30,
       "island": "desktop-1080",
       "kind": "hud-overlap",
-      "note": "action and band share 500x30 px (100% of the smaller) at 1920x1080",
+      "note": "action and band share 500x30 px (100% of the smaller) at 1920x1080, bars hidden",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "spellBar",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "band and spellBar share 360x30 px (62% of the smaller) at 1024x768, 6 spells",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "spellBar",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "band and spellBar share 360x30 px (62% of the smaller) at 1180x820, 6 spells",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "heartChip",
+      "bClass": "hud",
+      "depth": 28,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "band and heartChip share 40x28 px (70% of the smaller) at 1024x768, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2379,7 +2577,25 @@
       "depth": 26,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "action and band share 436x26 px (100% of the smaller) at 844x390",
+      "note": "action and band share 436x26 px (100% of the smaller) at 844x390, bars hidden",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1024x768, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2397,7 +2613,7 @@
       "depth": 26,
       "island": "desktop-768",
       "kind": "hud-overlap",
-      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1366x768",
+      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1366x768, bars hidden",
       "owner": "hud",
       "severity": "high"
     },
@@ -2415,9 +2631,99 @@
       "depth": 26,
       "island": "desktop-1080",
       "kind": "hud-overlap",
-      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1920x1080",
+      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1920x1080, bars hidden",
       "owner": "hud",
       "severity": "high"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 168,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and shipHud share 256x168 px (60% of the smaller) at 1024x768 in the ship+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 136,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and shipHud share 256x136 px (49% of the smaller) at 1024x768 in the ship+feature context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 136,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and shipHud share 281x136 px (54% of the smaller) at 1024x768 in the ship+duel context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 96,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and shipHud share 204x96 px (64% of the smaller) at 1024x768 in the ship+feature context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 96,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and shipHud share 229x96 px (72% of the smaller) at 1024x768 in the ship+duel context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
     },
     {
       "a": "coach",
@@ -2433,7 +2739,7 @@
       "depth": 89,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "coach and duelHud share 384x89 px (75% of the smaller) at 844x390 in the duel context (transient)",
+      "note": "coach and duelHud share 384x89 px (75% of the smaller) at 844x390 in the duel context, bars hidden (transient)",
       "owner": "hud",
       "severity": "medium"
     },
@@ -2448,10 +2754,334 @@
       ],
       "b": "shipHud",
       "bClass": "hud",
-      "depth": 67,
+      "depth": 52,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "coach and shipHud share 316x67 px (69% of the smaller) at 844x390 in the ship context (transient)",
+      "note": "coach and shipHud share 384x52 px (100% of the smaller) at 844x390 in the ship context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 280x44 px (100% of the smaller) at 1024x768 in the ship context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 280x44 px (100% of the smaller) at 1024x768 in the ship+duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 280x44 px (100% of the smaller) at 1024x768 in the duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 280x44 px (100% of the smaller) at 1024x768, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the duel+feature context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship+feature context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the duel+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship+feature context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship+duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship+duel context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the duel context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship+duel+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1180,
+        820,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "tablet-touch",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1180x820 in the ship+duel+feature context, 6 spells + prayers (transient)",
       "owner": "hud",
       "severity": "medium"
     },
@@ -2469,7 +3099,7 @@
       "depth": 44,
       "island": "desktop-768",
       "kind": "hud-overlap",
-      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 (transient)",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768, bars hidden (transient)",
       "owner": "hud",
       "severity": "medium"
     },
@@ -2487,7 +3117,115 @@
       "depth": 44,
       "island": "desktop-768",
       "kind": "hud-overlap",
-      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the ship context (transient)",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the ship+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the duel+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the ship+duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the ship+duel+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the ship context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 in the feature context, bars hidden (transient)",
       "owner": "hud",
       "severity": "medium"
     },
@@ -2505,25 +3243,97 @@
       "depth": 44,
       "island": "desktop-1080",
       "kind": "hud-overlap",
-      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1920x1080 (transient)",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1920x1080 in the feature context, bars hidden (transient)",
       "owner": "hud",
       "severity": "medium"
     },
     {
-      "a": "band",
+      "a": "coach",
       "aClass": "hud",
-      "allowed": "container",
+      "allowed": "exclusive-context",
       "at": [
-        844,
-        390,
+        1920,
+        1080,
         0
       ],
-      "b": "toastStack",
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1920x1080 in the duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1920x1080, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1920x1080 in the duel+feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "prayerBar",
       "bClass": "hud",
       "depth": 34,
-      "island": "phone-landscape",
+      "island": "desktop-1024",
       "kind": "hud-overlap",
-      "note": "band and toastStack share 420x34 px (100% of the smaller) at 844x390 (transient)",
+      "note": "coach and prayerBar share 189x34 px (80% of the smaller) at 1024x768 in the ship+duel context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "prayerBar",
+      "bClass": "hud",
+      "depth": 34,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and prayerBar share 164x34 px (69% of the smaller) at 1024x768 in the feature context, 6 spells + prayers (transient)",
       "owner": "hud",
       "severity": "medium"
     },
@@ -2536,12 +3346,120 @@
         390,
         0
       ],
-      "b": "levelBanner",
+      "b": "targetPanel",
       "bClass": "hud",
-      "depth": 60,
+      "depth": 31,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "coach and levelBanner share 120x60 px (100% of the smaller) at 844x390 (transient)",
+      "note": "coach and targetPanel share 380x31 px (53% of the smaller) at 844x390, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 96,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 256x96 px (60% of the smaller) at 1024x768 in the feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pickupFeed",
+      "bClass": "hud",
+      "depth": 72,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and pickupFeed share 230x72 px (72% of the smaller) at 1024x768 in the feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "levelBanner",
+      "bClass": "hud",
+      "depth": 52,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and levelBanner share 120x52 px (100% of the smaller) at 844x390, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 49,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 49x144 px (22% of the smaller) at 1024x768 in the ship+duel context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 48,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 256x48 px (60% of the smaller) at 1024x768 in the feature context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 48,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 256x48 px (60% of the smaller) at 1024x768 in the feature context, 6 spells + prayers (transient)",
       "owner": "hud",
       "severity": "low"
     },
@@ -2559,7 +3477,7 @@
       "depth": 46,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "coach and xpDrops share 66x46 px (55% of the smaller) at 844x390 (transient)",
+      "note": "coach and xpDrops share 66x46 px (55% of the smaller) at 844x390, bars hidden (transient)",
       "owner": "hud",
       "severity": "low"
     },
@@ -2577,7 +3495,187 @@
       "depth": 46,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "coach and xpToast share 190x46 px (100% of the smaller) at 844x390 (transient)",
+      "note": "coach and xpToast share 190x46 px (100% of the smaller) at 844x390, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 36,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 384x36 px (100% of the smaller) at 844x390, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pickupFeed",
+      "bClass": "hud",
+      "depth": 32,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and pickupFeed share 230x32 px (53% of the smaller) at 1024x768 in the feature context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 32,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 384x32 px (100% of the smaller) at 844x390 in the ship context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 384x30 px (100% of the smaller) at 844x390 in the duel context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and pouchChip share 41x26 px (18% of the smaller) at 1024x768 in the ship+duel context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and pouchChip share 41x26 px (18% of the smaller) at 1024x768 in the ship+duel context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 16,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and pouchChip share 16x26 px (7% of the smaller) at 1024x768 in the feature context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 16,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and pouchChip share 16x26 px (7% of the smaller) at 1024x768 in the feature context, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "spellBar",
+      "bClass": "hud",
+      "depth": 12,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and spellBar share 251x12 px (17% of the smaller) at 1024x768 in the ship+duel context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "spellBar",
+      "bClass": "hud",
+      "depth": 12,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and spellBar share 226x12 px (15% of the smaller) at 1024x768 in the feature context, 6 spells (transient)",
       "owner": "hud",
       "severity": "low"
     },
@@ -2595,7 +3693,79 @@
       "depth": 7,
       "island": "phone-landscape",
       "kind": "hud-overlap",
-      "note": "coach and setChip share 159x7 px (13% of the smaller) at 844x390 in the feature context (transient)",
+      "note": "coach and setChip share 159x7 px (13% of the smaller) at 844x390 in the feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "heartChip",
+      "bClass": "hud",
+      "depth": 6,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and heartChip share 40x6 px (15% of the smaller) at 1024x768 in the feature context, bars hidden (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        1024,
+        768,
+        0
+      ],
+      "b": "heartChip",
+      "bClass": "hud",
+      "depth": 6,
+      "island": "desktop-1024",
+      "kind": "hud-overlap",
+      "note": "coach and heartChip share 40x6 px (15% of the smaller) at 1024x768 in the ship+duel context, 6 spells (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "prayerBar",
+      "bClass": "hud",
+      "depth": 3,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and prayerBar share 181x3 px (8% of the smaller) at 844x390, 6 spells + prayers (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 1,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and pouchChip share 178x1 px (3% of the smaller) at 844x390, 6 spells (transient)",
       "owner": "hud",
       "severity": "low"
     },
@@ -4716,7 +5886,7 @@
     "bodies": 6117,
     "dressing": 509,
     "heldSamples": 138,
-    "hudSlotPairs": 2117,
+    "hudSlotPairs": 63864,
     "meshes": 1259,
     "npcs": 60,
     "outfitSamples": 2249,

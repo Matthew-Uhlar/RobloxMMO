@@ -740,20 +740,34 @@ local UH = require("./tools/ui-harness")
 local hudTheme = UH.loadTheme({Enum = roblox.Enum, UDim = roblox.UDim, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, Color3 = Color3,
 	ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 	Instance = {new = function(c) return UH.new(c) end}, typeof = typeof})
--- Slot policy: containers hold their children (the band is the reserve the
--- action bar, the chips and, on short screens, the one-row toast strip sit
--- in; they are still compared with each other), a modal coach card covers the
--- screen on purpose, the coach card and its collapsed chip are one widget.
--- Context panels (ship HUD, duel HUD, feature card + set chip) never show
--- together: every context of Theme.HUD_CONTEXTS is laid out on its own
--- (Theme.hudLayout opts.context, what the clients get from Theme.hudContext)
--- and only the slots visible in it are compared, so every combination of
--- simultaneously visible panels is covered. Transient slots (toasts, XP
--- drops, banners, the pickup feed) rate lower but are findings all the same.
-C.HUD_CONTAINS = {mapBlock = {map = true}, band = {action = true, pouchChip = true, heartChip = true, toastStack = true}}
+-- Slot policy. Every widget of the play HUD is a Theme.hudLayout slot,
+-- combat.client.lua's own included (spell bar, prayer quick bar, target / boss
+-- panel, event banner, Attack button) and nav.client.lua's Wayfinder toast;
+-- each layout is compared pairwise as the clients would see it:
+--   * every landscape viewport of C.HUD_VIEWPORTS (the §61 review sizes, a
+--     narrow 1024 px desktop window and a touch tablet);
+--   * every context of Theme.HUD_CONTEXTS (ship / duel / feature panels in all
+--     eight combinations: nothing is assumed exclusive), a slot showing only
+--     in the contexts that hold it (C.HUD_CONTEXT);
+--   * every state of the combat bars (C.HUD_BARS: hidden, the style chip
+--     alone, one slot, six slots, with and without the prayer quick bar).
+-- A slot that yields in a layout has zero size there (Theme.place parks it
+-- off-screen) and is not compared. The only rules: a container holds its
+-- children (the minimap block; the hotbar band is the reserve its residents
+-- stand in, and the residents are still compared with each other and with
+-- everything else), the coach card and its collapsed chip are one widget, and
+-- a modal coach card covers the screen on purpose. Transient slots (toasts,
+-- XP drops, banners, the pickup feed) rate lower but are findings all the same.
+C.HUD_CONTAINS = {mapBlock = {map = true}, band = {action = true, pouchChip = true, heartChip = true, setChip = true, spellBar = true, prayerBar = true}}
 C.HUD_EXCLUSIVE = {{coach = true, coachChip = true}}
 C.HUD_CONTEXT = {shipHud = "ship", duelHud = "duel", featureHud = "feature", setChip = "feature"}
-C.HUD_TRANSIENT = {toastStack = true, xpDrops = true, xpToast = true, pickupFeed = true, levelBanner = true, coach = true}
+C.HUD_TRANSIENT = {toastStack = true, xpDrops = true, xpToast = true, pickupFeed = true, levelBanner = true, coach = true, eventBanner = true, wayToast = true}
+C.HUD_VIEWPORTS = {}
+for _, vp in ipairs(Shots.VIEWPORTS) do table.insert(C.HUD_VIEWPORTS, {vp[1], vp[2], vp[3], touch = vp[2] < 520}) end
+table.insert(C.HUD_VIEWPORTS, {1024, 768, "desktop-1024", touch = false})
+table.insert(C.HUD_VIEWPORTS, {1180, 820, "tablet-touch", touch = true})
+C.HUD_BARS = {{name = "bars hidden", lift = 0}, {name = "style chip", spellSlots = 0}, {name = "1 spell", spellSlots = 1}, {name = "6 spells", spellSlots = 6},
+	{name = "6 spells + prayers", spellSlots = 6, prayer = true}, {name = "prayers", spellSlots = 0, prayer = true}}
 local function hudAllowed(a, b, L)
 	if (C.HUD_CONTAINS[a] and C.HUD_CONTAINS[a][b]) or (C.HUD_CONTAINS[b] and C.HUD_CONTAINS[b][a]) then return "container" end
 	for _, set in ipairs(C.HUD_EXCLUSIVE) do if set[a] and set[b] then return "exclusive-context" end end
@@ -761,45 +775,129 @@ local function hudAllowed(a, b, L)
 	return nil
 end
 local hudFindings = {}
-local slotPairs = 0
-ok(type(hudTheme.HUD_CONTEXTS) == "table" and #hudTheme.HUD_CONTEXTS == 4, "Theme.HUD_CONTEXTS lists the HUD contexts")
-for _, vp in ipairs(Shots.VIEWPORTS) do
+local slotPairs, hudLayouts = 0, 0
+ok(type(hudTheme.HUD_CONTEXTS) == "table" and #hudTheme.HUD_CONTEXTS == 8, "Theme.HUD_CONTEXTS lists every combination of the context panels")
+for _, vp in ipairs(C.HUD_VIEWPORTS) do
 	local size = roblox.Vector2.new(vp[1], vp[2])
 	-- The game is landscape-locked (default.project.json): portrait shows menus only.
 	if vp[1] > vp[2] then
 		local seen = {}
 		for _, context in ipairs(hudTheme.HUD_CONTEXTS) do
-			local slots, L = Shots.slots(hudTheme, size, {touch = vp[2] < 520, context = context})
-			local names = {}
-			for name in pairs(slots) do
-				if C.HUD_CONTEXT[name] == nil or C.HUD_CONTEXT[name] == context then table.insert(names, name) end
-			end
-			table.sort(names)
-			for i = 1, #names do
-				for j = i + 1, #names do
-					local a, b = slots[names[i]], slots[names[j]]
-					slotPairs += 1
-					local ix = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
-					local iy = math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
-					local key = names[i] .. "|" .. names[j] .. "|" .. a.x .. "," .. a.y .. "," .. a.w .. "," .. a.h .. "|" .. b.x .. "," .. b.y .. "," .. b.w .. "," .. b.h
-					if ix > 2 and iy > 2 and not seen[key] then
-						seen[key] = true
-						local why = hudAllowed(names[i], names[j], L)
-						local ta, tb = C.HUD_TRANSIENT[names[i]], C.HUD_TRANSIENT[names[j]]
-						local frac = ix * iy / math.min(a.w * a.h, b.w * b.h)
-						local sev = if not ta and not tb then "high" elseif (ta and tb) or frac < 0.25 then "low" else "medium"
-						local f = {kind = "hud-overlap", severity = sev, depth = math.floor(math.min(ix, iy)), at = {vp[1], vp[2], 0}, island = vp[3],
-							a = names[i], b = names[j], aClass = "hud", bClass = "hud", allowed = why, owner = "hud",
-							note = string.format("%s and %s share %dx%d px (%d%% of the smaller) at %dx%d%s%s", names[i], names[j], math.floor(ix), math.floor(iy),
-								math.floor(frac * 100), vp[1], vp[2], if context ~= "none" then " in the " .. context .. " context" else "", if ta or tb then " (transient)" else "")}
-						table.insert(hudFindings, f)
+			for _, bars in ipairs(C.HUD_BARS) do
+				local slots, L = Shots.slots(hudTheme, size, {touch = vp.touch, context = context, boss = true, spellSlots = bars.spellSlots, prayer = bars.prayer, lift = bars.lift})
+				hudLayouts += 1
+				-- A caller that only knows the published lift gets the same chips, toasts and ship HUD.
+				local byLift = hudTheme.hudLayout(vp[1], vp[2], {touch = vp.touch, context = context, lift = L.lift})
+				for _, name in ipairs({"heartChip", "pouchChip", "setChip", "toastStack", "shipHud", "coach", "pickupFeed"}) do
+					local a, b = L[name], byLift[name]
+					ok(a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h, name .. " is the same from the published lift at " .. vp[3] .. " / " .. context .. " / " .. bars.name)
+				end
+				local names = {}
+				for name in pairs(slots) do
+					if C.HUD_CONTEXT[name] == nil or string.find(context, C.HUD_CONTEXT[name], 1, true) then table.insert(names, name) end
+				end
+				table.sort(names)
+				for i = 1, #names do
+					for j = i + 1, #names do
+						local a, b = slots[names[i]], slots[names[j]]
+						slotPairs += 1
+						local ix = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
+						local iy = math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
+						local key = names[i] .. "|" .. names[j] .. "|" .. a.x .. "," .. a.y .. "," .. a.w .. "," .. a.h .. "|" .. b.x .. "," .. b.y .. "," .. b.w .. "," .. b.h
+						if ix > 0.5 and iy > 0.5 and not seen[key] then
+							seen[key] = true
+							local why = hudAllowed(names[i], names[j], L)
+							local ta, tb = C.HUD_TRANSIENT[names[i]], C.HUD_TRANSIENT[names[j]]
+							local frac = ix * iy / math.min(a.w * a.h, b.w * b.h)
+							local sev = if not ta and not tb then "high" elseif (ta and tb) or frac < 0.25 then "low" else "medium"
+							local f = {kind = "hud-overlap", severity = sev, depth = math.floor(math.min(ix, iy)), at = {vp[1], vp[2], 0}, island = vp[3],
+								a = names[i], b = names[j], aClass = "hud", bClass = "hud", allowed = why, owner = "hud",
+								note = string.format("%s and %s share %dx%d px (%d%% of the smaller) at %dx%d%s, %s%s", names[i], names[j], math.floor(ix), math.floor(iy),
+									math.floor(frac * 100), vp[1], vp[2], if context ~= "none" then " in the " .. context .. " context" else "", bars.name, if ta or tb then " (transient)" else "")}
+							table.insert(hudFindings, f)
+						end
 					end
 				end
 			end
 		end
 	end
 end
-ok(slotPairs >= 3 * 4 * 150, "HUD slot pairs compared at the landscape viewports (" .. slotPairs .. ")")
+ok(hudLayouts == 5 * 8 * 6 and slotPairs >= hudLayouts * 200, "HUD slot pairs compared in every layout (" .. hudLayouts .. " layouts, " .. slotPairs .. " pairs)")
+-- §65 regressions behind the HUD zero.
+do
+	local T = hudTheme
+	-- Phone bars vs the notice row (the raid notice used to cover the spell buttons).
+	local P = T.hudLayout(844, 390, {touch = true, spellSlots = 6, prayer = true})
+	ok(P.stacked and P.toastStack.y + P.toastStack.h <= P.prayerBar.y and P.toastStack.y + P.toastStack.h <= P.xpToast.y, "the phone notice row sits above the XP row, far over the spell and prayer bars")
+	ok(P.eventBanner.w == 0 and P.wayToast.w == 0 and P.eventBanner.queue == P.toastStack.queue and P.wayToast.queue == P.toastStack.queue,
+		"phones: the event banner and the Wayfinder toast queue on the notice row")
+	-- The phone ship strip, the target panel and the notice row stack in the lane.
+	local Sh = T.hudLayout(844, 390, {touch = true, context = "ship", spellSlots = 6, prayer = true, boss = true})
+	ok(Sh.shipHud.strip and Sh.shipHud.w >= 280 and Sh.shipHud.y >= Sh.targetPanel.y + Sh.targetPanel.h and Sh.toastStack.y >= Sh.shipHud.y + Sh.shipHud.h,
+		"phones aboard: target panel, ship strip and notice row stack in the top lane")
+	local SD = T.hudLayout(844, 390, {touch = true, context = "ship+duel"})
+	ok(SD.shipHud.w == 0 and SD.targetPanel.w == 0 and SD.duelHud.w > 0 and SD.toastStack.y >= SD.duelHud.y + SD.duelHud.h, "phones: a duel HUD takes the lane (the ship strip and the target panel yield)")
+	-- The coach card only steps right of the feature card in the feature context.
+	local N, F = T.hudLayout(1024, 768, {}), T.hudLayout(1024, 768, {context = "feature"})
+	ok(N.coachChip.x == 10 + 250 + 8 and F.coachChip.x == 10 + T.FEATURE_WIDTH + 8 and not N.coach.modal and N.coach.w >= 260, "a 1024 px window keeps its docked coach card outside the feature context")
+	-- Theme.place parks a yielded slot off-screen.
+	local parked = {}
+	T.place(parked, {x = 5, y = 5, w = 0, h = 0})
+	ok(parked.Position.X.Offset < -1000 and parked.Size.X.Offset == 0, "a yielded slot is parked off-screen")
+	-- The notice queue: one at a time, the next after the minimum display time.
+	local log = {}
+	local function entry(tag) return function() table.insert(log, "+" .. tag) end, function() table.insert(log, "-" .. tag) end end
+	local a1, a2 = entry("a")
+	local b1, b2 = entry("b")
+	local c1, c2 = entry("c")
+	T.notice("qa", 4, a1, a2, 100)
+	T.notice("qa", 4, b1, b2, 100.3)
+	T.notice("qa", 4, c1, c2, 100.4)
+	eq(table.concat(log, " "), "+a", "a second notice waits (the first is not replaced)")
+	T.noticeStep("qa", 100.5)
+	eq(table.concat(log, " "), "+a", "the notice on screen keeps its minimum time")
+	T.noticeStep("qa", 100 + T.NOTICE.min + 0.01)
+	eq(table.concat(log, " "), "+a -a +b", "then the next shows")
+	T.noticeStep("qa", 100 + 2 * T.NOTICE.min + 0.05)
+	eq(table.concat(log, " "), "+a -a +b -b +c", "queued notices each get the minimum time")
+	T.noticeStep("qa", 100 + 2 * T.NOTICE.min + 3)
+	eq(table.concat(log, " "), "+a -a +b -b +c", "the last one keeps its full time")
+	T.noticeStep("qa", 100 + 2 * T.NOTICE.min + 4.1)
+	eq(table.concat(log, " "), "+a -a +b -b +c -c", "and leaves")
+	local o1, o2 = entry("o1")
+	local p1, p2 = entry("o2")
+	log = {}
+	T.notice("qa", 4, o1, o2, 200, "nav")
+	T.notice("qa", 4, p1, p2, 200.1, "nav")
+	eq(table.concat(log, " "), "+o1 -o1 +o2", "an owner's newer notice supersedes its own")
+	T.noticeStep("qa", 300)
+	local theme = fs.readFile("shared/UiTheme.lua")
+	ok(has(theme, 'Theme.notice(L.toastStack.queue or "toastStack"') and has(theme, "while not queued and #items >= rows do"), "the one-row toast stack queues instead of destroying the toast on screen")
+	ok(has(theme, "Theme.onHudChange(nil, function() if placed.Parent then Theme.place(placed, slot()) end end)"), "a visible toast stack is re-placed when the HUD context changes")
+	local raid, nav, combat = fs.readFile("raid.client.lua"), fs.readFile("nav.client.lua"), fs.readFile("combat.client.lua")
+	ok(has(raid, 'T.notice(stack.queue or "toastStack"') and has(raid, "T.onHudChange(player, function() if toast.Visible then placeToast() end end)"), "raid notices queue and are re-placed on a context change")
+	ok(has(nav, "Theme.notice(toastQueue") and has(nav, "local r = L.wayToast") and has(combat, "Theme.notice(BAR.bannerQueue") and has(combat, "L.targetPanel, L.eventBanner")
+		and has(combat, "local slot = L.spellBar") and has(combat, "S.barL.prayerBar") and has(combat, "L.attackButton"), "combat and nav place their widgets on the layout's slots")
+	ok(has(fs.readFile("duel.client.lua"), 'T.claimSlot("duelHud", "duel", fight ~= nil or watching ~= nil, player)'), "fighters and spectators both hold the duel slot")
+	ok(has(fs.readFile("sailing.client.lua"), "local size = T.screen(gui)") and not has(fs.readFile("sailing.client.lua"), "local size = cam.ViewportSize"), "the ship HUD lays out in its gui's own (safe-inset) space")
+	-- Raid notices fit the compact row at the phone text floor (the longest the server sends).
+	local longName = string.rep("W", 20)
+	local longest = {
+		"Thalvorn falls in 59:59! 99999 points (team 999999).  PURPLE: Thalvorn's Abyssal Greatblade!",
+		"Thalvorn falls in 59:59! 99999 points (team 999999).  " .. longName .. " found a unique.",
+		"You fell in the vault: -999 points. You will return to The Drowned Antechamber.",
+		longName .. " left the raid party.",
+		"Back into The Undertide Vaults • your points were kept.",
+	}
+	for _, context in ipairs(T.HUD_CONTEXTS) do
+		local stack = T.hudLayout(844, 390, {touch = true, context = context, spellSlots = 6, prayer = true}).toastStack
+		for _, text in ipairs(longest) do
+			local size, fits = T.fitText(text, math.min(420, stack.w), stack.h, {T.text.label, T.text.compactFloor}, 12)
+			ok(fits and size >= T.text.compactFloor, "a " .. #text .. "-character raid notice fits the phone row in the " .. context .. " context")
+		end
+	end
+	ok(has(raid, "T.fitText(text, w, h, {T.text.label, T.text.compactFloor}, 12)") and has(raid, "Enum.TextTruncate.AtEnd"), "the raid toast sizes its text to the row")
+end
 -- Text over text inside HUD panels and popups (absolute layouts; list / grid
 -- layouts cannot overlap). The layout model is verify-uipolish.luau's.
 local GUI = {Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, ViewportFrame = true, TextBox = true, CanvasGroup = true}
@@ -1026,7 +1124,7 @@ local rigOpen = openOf(function(f) return string.sub(f.kind, 1, 4) == "rig-" end
 local hudOpen = openOf(function(f) return f.owner == "hud" end)
 eq(outfitOpen, 0, "no townsfolk outfit piece or held prop clips the body at any idle-loop key (§65: rolled cloak yoke, apron halter, short hood, rod wrist key)")
 eq(rigOpen, 0, "no creature rig sinks into the ground, crosses its own limbs or outreaches its hitbox at any pose (§65: keel clamp, rear / wind / swing / amp, orbit flare)")
-eq(hudOpen, 0, "no two HUD slots visible together overlap and no HUD text prints over text (§65: Theme.hudLayout contexts)")
+eq(hudOpen, 0, "no two HUD slots visible together overlap and no HUD text prints over text (§65: Theme.hudLayout contexts, bars and viewports)")
 eq(openOf(function(f) return f.owner == "art" end), 0, "art-owned findings stay at zero")
 -- The mechanisms behind the zeros are in place (a removed one would only show
 -- up as findings; these name it).
@@ -1042,12 +1140,64 @@ do
 	local rest = Rules.pose(rig, {t = 0}, {seg = {}})
 	local strike = Rules.pose(rig, {t = 0, strike = 1}, {seg = {}})
 	ok(strike.core.Position.Y > rest.core.Position.Y + 0.2, "a low-slung body lifts its root as it pitches (keel clamp)")
-	near(strike.seg[1].Position.Y, rest.seg[1].Position.Y, 0.05, "its legs stay planted")
 	local dead = Rules.pose(rig, {t = 0, strike = 1, death = 1}, {seg = {}})
 	ok(dead.core.Position.Y < rest.core.Position.Y, "the death slump still sinks")
 	local s0 = Rules.pose(Cat.rigs.sentinel, {t = 0}, {seg = {}}).seg[5].Position
 	local s1 = Rules.pose(Cat.rigs.sentinel, {t = 0, windup = 1}, {seg = {}}).seg[5].Position
 	near(Vector3.new(s1.X, 0, s1.Z).Magnitude, Vector3.new(s0.X, 0, s0.Z).Magnitude * (1 + Rules.ORBIT_FLARE), 0.4, "orbiting shards flare out on a windup")
+end
+-- §65 QC: the legs stay attached (their pivots follow the lift), the root never
+-- jumps across a death or a defeat, the pulse is inside the floor allowance.
+do
+	local worstGap, worstKind, worstFeet = 0, "", 0
+	local worstJump, jumpKind = 0, ""
+	for _, kind in ipairs(rigKinds) do
+		local rig = Cat.rigs[kind]
+		if GROUND_GAIT[rig.gait] then
+			local rest = Rules.pose(rig, {t = 0}, {seg = {}})
+			for _, st in ipairs({{windup = 1}, {strike = 1}, {flinch = 1}, {windup = 0.5}, {strike = 0.5}}) do
+				st.t = 0
+				local out = Rules.pose(rig, st, {seg = {}})
+				for i, seg in ipairs(rig.segs or {}) do
+					if seg.role == "legA" or seg.role == "legB" then
+						local feet = out.seg[i].Position.Y - rest.seg[i].Position.Y
+						local gap = (out.core.Position.Y - rest.core.Position.Y) - feet
+						if gap > worstGap then worstGap, worstKind = gap, kind end
+						if feet > worstFeet then worstFeet = feet end
+					end
+				end
+			end
+			-- Killed (dissolve 0 -> 1) or downed (defeat 0 -> 1) at the height of a windup and of a strike: 1/60 s steps.
+			for _, held in ipairs({{windup = 1}, {strike = 1}}) do
+				for _, mode in ipairs({"death", "defeat"}) do
+					local last = Rules.pose(rig, {t = 0, windup = held.windup, strike = held.strike}, {seg = {}}).core.Position.Y
+					local length = if mode == "death" then Rules.TIMING.DISSOLVE else Rules.TIMING.DEFEAT
+					local steps = math.ceil(length * 60)
+					for k = 0, steps do
+						local st = {t = 0, windup = held.windup, strike = held.strike}
+						if mode == "death" then st.death = k / steps else st.defeated, st.defeat = true, k / steps end
+						local y = Rules.pose(rig, st, {seg = {}}).core.Position.Y
+						local jump = math.abs(y - last) / math.max(1, rig.hip or 2)
+						if jump > worstJump then worstJump, jumpKind = jump, kind .. " " .. mode end
+						last = y
+					end
+				end
+			end
+			if rig.pulse then
+				-- The pulse's low point at rest is not below what the clamp holds a pitched body to.
+				local low = math.huge
+				for k = 0, 40 do low = math.min(low, Rules.pose(rig, {t = k * 0.1}, {seg = {}}).core.Position.Y) end
+				local pitched = math.huge
+				for k = 0, 40 do pitched = math.min(pitched, Rules.pose(rig, {t = k * 0.1, strike = 0.02}, {seg = {}}).core.Position.Y) end
+				ok(pitched >= low - 0.02 and pitched <= low + 0.05, kind .. ": the faintest pitch does not pop a pulsing body (the floor allows the pulse)")
+			end
+		end
+	end
+	ok(worstGap <= 0.25, string.format("leg pivots stay within 0.25 of the lifted body (worst %.2f, %s)", worstGap, worstKind))
+	ok(worstFeet <= 0.4, string.format("feet leave the ground by at most 0.4 in a pounce (worst %.2f)", worstFeet))
+	ok(worstJump <= 0.12, string.format("no root jump across a death or defeat (worst %.3f hip-lengths per frame, %s)", worstJump, jumpKind))
+	ok(type(Rules.TIMING.DEFEAT) == "number" and has(fs.readFile("creatures.client.lua"), "state.defeat = if reduced then 1 else math.clamp((clock - rec.defeatedAt) / Rules.TIMING.DEFEAT, 0, 1)"),
+		"the creature client eases the defeat slump in")
 end
 ok(Style.TORSO_FRAME.Cloak == nil and Outfits.shapes.Cloak ~= nil, "the cloak sits at the bone's origin (authored to clear the body)")
 ok(type(hudTheme.hudContext) == "function" and has(fs.readFile("sailing.client.lua"), 'T.claimSlot("shipHud", "ship"'), "the ship HUD publishes its slot (Theme.hudContext)")

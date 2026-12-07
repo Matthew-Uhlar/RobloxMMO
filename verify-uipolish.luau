@@ -409,23 +409,32 @@ for _, vp in ipairs(LANDSCAPE) do
 		end
 		if L.actionLabel.w > 0 and L.duelHud.w > 0 then ok(not hit(L.duelHud, L.actionLabel), "duelHud clear of the action label" .. tag) end
 		ok(not hit(L.featureHud, L.chat) or L.chat.y >= L.featureHud.y + L.featureHud.h, "featureHud above the chat lane" .. tag)
-		-- §65: short screens keep one compact toast row in the band's top strip (over the action bar).
+		-- §65: short screens keep one queued notice row in the top lane, between the lane stack and the XP row.
 		if L.short then
-			ok(L.toastStack.compact and L.toastStack.rows == 1 and L.toastStack.y >= L.band.y and L.toastStack.y + L.toastStack.h <= L.action.y and L.toastStack.h >= 30,
-				"the phone toast row sits in the band's top strip, above the action bar" .. tag)
-			ok(not hit(L.toastStack, L.heartChip) and not hit(L.toastStack, L.pouchChip) and not hit(L.toastStack, L.setChip), "the phone toast row clears the chips" .. tag)
+			ok(L.toastStack.compact and L.toastStack.rows == 1 and L.toastStack.queue == "toastStack" and L.toastStack.h >= 24
+				and L.toastStack.y >= L.targetPanel.y + L.targetPanel.h and L.toastStack.y + L.toastStack.h <= L.xpToast.y,
+				"the phone notice row sits under the target panel, above the XP row" .. tag)
+			ok(L.eventBanner.w == 0 and L.wayToast.w == 0 and L.eventBanner.queue == "toastStack" and L.wayToast.queue == "toastStack",
+				"the phone event banner and Wayfinder toast share the notice row" .. tag)
+			-- The fullest bars: the row stays clear of them and of the chips beside them.
+			local B = T.hudLayout(w, h, { touch = touch, spellSlots = 6, prayer = true })
+			for _, name in ipairs({ "spellBar", "prayerBar", "heartChip", "pouchChip", "setChip", "action", "hotbar" }) do
+				ok(not hit(B.toastStack, B[name]), "the phone notice row clears " .. name .. tag)
+			end
+			ok(B.stacked and not hit(B.heartChip, B.spellBar) and not hit(B.pouchChip, B.prayerBar) and not hit(B.setChip, B.spellBar)
+				and not hit(B.pouchChip, B.xpToast) and not hit(B.heartChip, B.xpToast), "stacked phone bars seat the chips beside them, clear of the XP row" .. tag)
 		else
 			ok(L.toastStack.y + L.toastStack.h <= L.band.y, "toasts sit above the hotbar band" .. tag)
 			local S = T.hudLayout(w, h, { touch = touch, lift = lift, context = "ship" })
-			ok(S.toastStack.rows >= 1 and S.toastStack.y >= 8 and not hit(S.toastStack, S.shipHud) and S.toastStack.y + S.toastStack.h <= S.shipHud.y,
-				"aboard, the toasts rise over the ship HUD" .. tag)
+			ok(S.toastStack.rows >= 1 and S.toastStack.y >= 8 and not hit(S.toastStack, S.shipHud) and S.toastStack.y + S.toastStack.h <= S.band.y,
+				"aboard, the toasts clear the ship HUD (over it, or beside it on a narrow window)" .. tag)
 		end
 		if touch then
 			ok(L.setChip.h >= 44 and L.heartChip.w >= 44, "touch chips ≥ 44 px" .. tag)
 			ok(L.duelHud.compact and L.duelHud.h >= 118, "touch duel HUD has room for 44 px controls" .. tag)
 		end
 		if L.short then ok(L.featureHud.compact and L.featureHud.w <= 200, "phones get the compact feature card" .. tag) end
-		ok(L.shipHud.h >= 56, "ship HUD has room for its controls" .. tag)
+		ok(L.shipHud.h >= (if L.shipHud.strip then (if L.tiny then 36 else 52) else 56), "ship HUD has room for its controls" .. tag) -- the phone strip: a 44 px button row
 	end
 end
 -- A narrow screen never overflows the hotbar.
@@ -663,11 +672,11 @@ do
 		local _ = r
 	end
 	for file, needle in pairs({ ["crypts.client.lua"] = "local size = T.screen(gui)", ["duel.client.lua"] = "local size = T.screen(gui)", ["trade.client.lua"] = "local size = T.screen(gui)",
-		["raid.client.lua"] = "local v = T.screen(gui)", ["story.client.lua"] = "local size = T.screen(stripGui)" }) do
+		["raid.client.lua"] = "local v = T.screen(gui)", ["sailing.client.lua"] = "local size = T.screen(gui)", ["story.client.lua"] = "local size = T.screen(stripGui)" }) do
 		ok(has(fs.readFile(file), needle), "[H1] " .. file .. " lays out in its gui's space")
 	end
 	local theme = fs.readFile("shared/UiTheme.lua")
-	ok(has(theme, "local size = Theme.screen(gui)\n\tlocal L = Theme.hudLayout(size.X, size.Y"), "[H1] Theme.toast lays out in its gui's space")
+	ok(has(theme, "local size = Theme.screen(gui)\n\t\treturn Theme.hudLayout(size.X, size.Y"), "[H1] Theme.toast lays out in its gui's space")
 	local story = fs.readFile("story.client.lua")
 	ok(has(story, 'local stripGui = T.gui(player:WaitForChild("PlayerGui"), "IsleStoryHud", "feature")') and has(story, "local strip = T.frame(stripGui"),
 		"[H1] the encounter strip lives in an inset gui (the cutscene gui ignores the inset)")

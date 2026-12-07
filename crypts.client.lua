@@ -345,6 +345,10 @@ local function relayout()
 	local L = T.hudLayout(size.X, size.Y, {touch = Input ~= nil and Input.TouchEnabled == true and not Input.KeyboardEnabled, lift = player:GetAttribute("IsleHudLift")})
 	layoutHud(L)
 	T.place(chip, L.setChip)
+	if S.chipBrief ~= (L.setChip.brief == true) then
+		S.chipBrief = L.setChip.brief == true
+		if S.redraw then pcall(S.redraw) end
+	end
 	-- §61: copy meets the touch floor on phones (the authored size elsewhere).
 	T.floorText(hud, L.touch)
 	T.floorText(chip, L.touch)
@@ -366,7 +370,8 @@ local function draw()
 	chip.Visible = set ~= nil
 	if set then
 		local s = CR.Sets[set.warden]
-		chip.Text = s.name .. "  " .. set.count .. " / 4" .. (if set.count >= 4 then "  ✦" else "")
+		-- §65: the phone's spell-row tail holds the count only (tap for the tooltip).
+		chip.Text = (if S.chipBrief then "" else s.name .. "  ") .. set.count .. " / 4" .. (if set.count >= 4 then "  ✦" else "")
 	else
 		tip.Visible = false
 	end
@@ -440,6 +445,7 @@ local function draw()
 		T.show(puzzle, false)
 	end
 end
+S.redraw = draw
 View.draw = draw
 
 ------------------------------------------------------------------------------

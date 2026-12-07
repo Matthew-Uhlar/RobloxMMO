@@ -361,14 +361,16 @@ do
 		game = {GetService = function() return {} end}, script = nil})
 	local function overlap(a, b) return a and b and a.w > 0 and b.w > 0 and a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h end
 	for _, case in ipairs({{1366, 768}, {1920, 1080}, {1280, 650}, {1024, 600}, {844, 390, true, 0}, {844, 390, true, 120}, {1366, 710}, {667, 375, true, 60}}) do
-		local L = Theme.hudLayout(case[1], case[2], {touch = case[3], lift = case[4]})
+		local L = Theme.hudLayout(case[1], case[2], {touch = case[3], lift = case[4], context = "ship"})
 		local r = L.shipHud
 		local tag = case[1] .. "x" .. case[2] .. (if case[3] then " touch lift " .. case[4] else "")
-		ok(r and r.w >= 280 and r.h >= 56 and r.x >= 0 and r.y >= 0 and r.x + r.w <= case[1] and r.y + r.h <= case[2], "ship HUD on screen @" .. tag)
+		ok(r and r.w >= 280 and r.h >= (if r.strip then 52 else 56) and r.x >= 0 and r.y >= 0 and r.x + r.w <= case[1] and r.y + r.h <= case[2], "ship HUD on screen @" .. tag)
 		for _, k in ipairs({"hotbar", "band", "action", "heartChip", "pouchChip", "chat", "chatTabs", "mapBlock", "mapControls", "sidebar", "orbs"}) do
 			ok(not overlap(r, L[k]), "ship HUD clear of " .. k .. " @" .. tag)
 		end
-		eq(r.compact, case[3] == true, "compact on touch @" .. tag)
+		-- §65: a desktop window whose XP lane the full panel would cross gets the compact form too.
+		ok(r.compact == (case[3] == true) or (r.compact and r.w <= 316), "compact on touch (or beside a close XP lane) @" .. tag)
+		ok(not overlap(r, L.xpToast) and not overlap(r, L.xpDrops) and not overlap(r, L.pickupFeed), "ship HUD clear of the XP lane @" .. tag)
 	end
 end
 -- QC L8: saved placements inside the slip circle move out (Island.migrate relocates them).

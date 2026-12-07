@@ -281,28 +281,31 @@ local toast = make("TextLabel", gui, {Name = "WayfinderToast", AnchorPoint = Vec
 	TextWrapped = true, Visible = false, Text = ""})
 round(toast, 9, gold)
 make("UIPadding", toast, {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)})
+-- §65: the toast's slot is Theme.hudLayout L.wayToast (the top lane's third
+-- row). Short screens have one notice row (L.toastStack) shared with the event
+-- banner and raid notices: there the toast queues through Theme.notice.
+local toastQueue = nil
 local function placeToast()
 	local L = lanes()
-	local width = L.w
-	-- Short phones: a slimmer toast just under the event-banner slot.
-	TOAST_TOP, TOAST_HEIGHT = if L.tiny then 111 else 118, if L.tiny then 28 else 40
-	local left, right = L.lane.left, L.lane.right
-	if TOAST_TOP + TOAST_HEIGHT > L.leftTop then left = math.max(left, 10 + L.leftWidth + 6) end
-	if width / 2 - TOAST_WIDTH / 2 >= left and width / 2 + TOAST_WIDTH / 2 <= right then
-		toast.AnchorPoint = Vector2.new(0.5, 0)
-		toast.Position, toast.Size = UDim2.new(0.5, 0, 0, TOAST_TOP), UDim2.fromOffset(TOAST_WIDTH, TOAST_HEIGHT)
-	else
-		local w = math.max(200, math.min(TOAST_WIDTH, right - left))
-		toast.AnchorPoint = Vector2.new(0, 0)
-		toast.Position, toast.Size = UDim2.new(0, left + math.floor((right - left - w) / 2), 0, TOAST_TOP), UDim2.fromOffset(w, TOAST_HEIGHT)
-	end
+	local r = L.wayToast
+	toastQueue = if r.w > 0 then nil else r.queue
+	if r.w <= 0 then r = L.toastStack end
+	TOAST_TOP, TOAST_HEIGHT = r.y, math.min(r.h, 40)
+	toast.AnchorPoint = Vector2.new(0, 0)
+	toast.Position, toast.Size = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, TOAST_HEIGHT)
+	toast.TextSize = if TOAST_HEIGHT < 34 then 12 else 14
 end
 placeToast()
+Theme.onHudChange(player, function() if toast.Visible then placeToast() end end)
 local toastSeq = 0
 local function notify(text)
+	placeToast()
+	if toastQueue then
+		Theme.notice(toastQueue, 3.5, function() placeToast(); toast.Text, toast.Visible = text, true end, function() toast.Visible = false end, nil, "wayfinder")
+		return
+	end
 	toastSeq += 1
 	local mine = toastSeq
-	placeToast()
 	toast.Text, toast.Visible = text, true
 	task.delay(3.5, function() if toastSeq == mine then toast.Visible = false end end)
 end

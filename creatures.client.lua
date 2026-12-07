@@ -491,6 +491,13 @@ local function pose(rec, dt, clock, serverNow)
 	state.gait, state.speed, state.windup, state.strike = rec.gait, rec.speed, windup, strike
 	state.flinch = math.max(0, 1 - (clock - rec.flinchAt) / Rules.TIMING.FLINCH)
 	state.reduced, state.defeated = reduced, rec.defeated
+	-- §65: the defeat slump eases in from the moment the state arrived.
+	if rec.defeated then
+		rec.defeatedAt = rec.defeatedAt or clock
+		state.defeat = if reduced then 1 else math.clamp((clock - rec.defeatedAt) / Rules.TIMING.DEFEAT, 0, 1)
+	else
+		rec.defeatedAt, state.defeat = nil, nil
+	end
 	local dissolve = 0
 	if rec.dying then
 		dissolve = math.clamp((clock - rec.deathAt) / (if reduced or not rec.slump then Rules.TIMING.DISSOLVE_REDUCED else Rules.TIMING.DISSOLVE), 0, 1)

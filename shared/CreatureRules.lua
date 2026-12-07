@@ -128,6 +128,7 @@ end
 -- [TelegraphAt - windup, TelegraphAt) and the slam starts at TelegraphAt, the
 -- moment the server resolves the strike.
 R.TIMING = {
+	DEFEAT = 0.35, -- the defeat slump eases in (R.pose state.defeat)
 	LUNGE = 0.25,
 	STRIKE = 0.32,     -- slam after a telegraph resolves
 	FLINCH = 0.28,
@@ -200,6 +201,7 @@ R.FLYING = {fly = true, glide = true, float = true}
 --   seg.attack {windup, strike} radians for a claw (default -0.7 / 0.9).
 -- Orbiting shards flare outward during a windup / strike, clear of the arms.
 R.ORBIT_FLARE = 0.5
+R.LEG_FOLLOW = 0.6 -- share of the keel lift the leg pivots rise with (feet leave the ground by that much in a pounce)
 local MIRROR = {roll = CFrame.Angles(0, 0, math.pi), yaw = CFrame.Angles(0, math.pi, 0)}
 R.MIRROR = MIRROR
 -- Rest CFrame of a segment (no animation): T(at) * R(rot) * mirror.
@@ -246,24 +248,33 @@ function R.pose(rig, state, out)
 	local roll = 0
 	if gaitDef.sway then roll = math.sin(phase) * gaitDef.sway * speed end
 	if rig.gait == "slither" then roll += math.sin(t * 3) * 0.03 * calm end
-	if state.defeated then pitch += 0.35; y -= hip * 0.25; roll += 0.12 end
+	-- The defeat slump eases in over state.defeat (0..1; 1 when the caller has
+	-- no clock for it), so a body downed mid-windup settles instead of snapping.
+	local df = if state.defeated then ease(math.clamp(state.defeat or 1, 0, 1)) else 0
+	if df > 0 then pitch += 0.35 * df; y -= hip * 0.25 * df; roll += 0.12 * df end
 	if d > 0 then pitch += 0.45 * d; roll += 0.25 * d; y -= hip * 0.45 * d end
 	local pulse = 0
 	if rig.pulse and not reduced then pulse = math.sin(t * 2.4) * 0.04 end
-	-- Legs follow the body's own height, not the keel lift below.
 	local legsY = y
-	-- §65 ground clamp: a living body never pitches its keel into the ground
-	-- (the death / defeat slumps sink on purpose).
+	-- §65 ground clamp: a living body never pitches its keel into the ground.
+	-- The lift fades with the death / defeat slumps (they sink on purpose), so
+	-- the root never jumps between frames. The floor allows what the rest pose
+	-- already dips: the breath and the pulse.
 	local keel = rig.keel
-	if keel and pitch ~= 0 and d <= 0 and not state.defeated then
+	local hold = (1 - d) * (1 - df)
+	if keel and pitch ~= 0 and hold > 0 then
 		local sp, cp = math.sin(pitch), math.cos(pitch)
-		local floor = (rig.keelFloor or -hip) - (rig.breath or 0.05)
+		local floor = (rig.keelFloor or -hip) - (rig.breath or 0.05) - (if rig.pulse then 0.04 else 0)
 		local low = floor
 		for i = 1, #keel, 2 do
 			local ky = y + pulse + keel[i + 1] * cp - keel[i] * sp
 			if ky < low then low = ky end
 		end
-		y += floor - low
+		local lift = (floor - low) * hold
+		y += lift
+		-- The legs' hip pivots follow most of the lift (capped), so they stay
+		-- attached to the body: at most R.LEG_GAP of the lift opens at the hip.
+		legsY += math.min(lift * R.LEG_FOLLOW, hip * 0.3)
 	end
 	out.core = CFrame.new(0, y + pulse, z) * CFrame.Angles(pitch, 0, roll)
 	out.pulse = 1 + pulse

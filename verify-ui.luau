@@ -2075,8 +2075,40 @@ do
 		local hotbarGap = { "hotbar gap", { x = lanes.hotbar.x, y = lanes.hotbar.y, w = lanes.hotbar.w, h = lanes.hotbar.h } }
 		local explore = table.clone(persistent)
 		table.insert(explore, hotbarGap)
-		for _, item in ipairs({ { "event banner", rect(banner) },
-			{ "wayfinder toast", rect(wayfinder:FindFirstChild("WayfinderToast")) }, { "attack button", rect(attack) }, { "spell bar", spellRect },
+		-- §65: short screens have one notice row; the event banner and the
+		-- Wayfinder toast both sit on it and queue (Theme.notice), so the row
+		-- counts once.
+		local bannerRect, wayRect = rect(banner), rect(wayfinder:FindFirstChild("WayfinderToast"))
+		if lanes.short then
+			assert(bannerRect.x == wayRect.x and bannerRect.y == wayRect.y and bannerRect.w == wayRect.w,
+				"the event banner and the Wayfinder toast share the queued notice row at " .. tag.name)
+			assert(lanes.eventBanner.queue == "toastStack" and lanes.wayToast.queue == "toastStack", "both queue on the notice row at " .. tag.name)
+			wayRect = nil
+			checks += 2
+		end
+		-- §65: the real widgets sit on their Theme.hudLayout slots (what the clipping QA compares).
+		do
+			local full = ThemePure.hudLayout(size.X, size.Y, { touch = true, spellSlots = 6, prayer = true, boss = true })
+			local function same(name, r, slot)
+				assert(math.abs(r.x - slot.x) <= 0.5 and math.abs(r.y - slot.y) <= 0.5 and math.abs(r.w - slot.w) <= 0.5 and math.abs(r.h - slot.h) <= 0.5,
+					name .. " " .. show(r) .. " sits on its layout slot (" .. slot.x .. "," .. slot.y .. " " .. slot.w .. "x" .. slot.h .. ") at " .. tag.name)
+				checks += 1
+			end
+			same("spell bar", spellRect, full.spellBar)
+			same("prayer bar", prayerRect, full.prayerBar)
+			same("attack button", rect(attack), full.attackButton)
+			same("boss panel", bossRect, full.targetPanel)
+			if not lanes.short then
+				same("event banner", bannerRect, full.eventBanner)
+				same("wayfinder toast", wayRect, full.wayToast)
+			else
+				same("event banner", { x = bannerRect.x, y = bannerRect.y, w = bannerRect.w, h = full.toastStack.h }, full.toastStack)
+			end
+			assert(player:GetAttribute("IsleHudLift") == full.lift, "IsleHudLift is the layout's lift at " .. tag.name)
+			checks += 1
+		end
+		for _, item in ipairs({ { "event banner", bannerRect },
+			{ "wayfinder toast", wayRect or { x = 0, y = 0, w = 0, h = 0 } }, { "attack button", rect(attack) }, { "spell bar", spellRect },
 			{ "lap tracker", rect(lapTracker) }, { "trap counter", rect(trapCounter) }, { "prayer bar", prayerRect }, { "party HUD", partyRect },
 			{ "XP drops", rect(xpLayer.state.drops) }, { "skill toast", rect(xpLayer.state.skillToast) } }) do
 			table.insert(explore, item)

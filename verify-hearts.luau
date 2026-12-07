@@ -1033,7 +1033,9 @@ do
 	-- The spell / prayer bars lift: the chip rises over them (IsleHudLift).
 	localPlayer:SetAttribute("IsleHudLift", 120)
 	L = theme.hudLayout(844, 390, {touch = true, lift = 120})
-	ok(S.chip.Position.Y.Offset == L.heartChip.y and S.chip.Position.Y.Offset + S.chip.Size.Y.Offset <= 390 - 44 - 120, "phones: an IsleHudLift change re-lays the chip over the lifted bars")
+	-- §65: stacked phone bars seat the chip at the head of the spell row (left of the bar), clear of the XP row above.
+	ok(L.stacked and S.chip.Position.Y.Offset == L.heartChip.y and L.heartChip.y == L.action.y - 4 - 44 and S.chip.Position.X.Offset + S.chip.Size.X.Offset <= L.band.x + 44,
+		"phones: an IsleHudLift change re-lays the chip beside the stacked bars")
 	localPlayer:SetAttribute("IsleHudLift", 0)
 	UH.setScreen(roblox.Vector2.new(1366, 768))
 end
