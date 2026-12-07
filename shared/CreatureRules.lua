@@ -186,6 +186,20 @@ R.FLYING = {fly = true, glide = true, float = true}
 -- its rest rotation and mirror; the mesh offset (template centre × k) is the
 -- renderer's. Legs follow the core's height but not its pitch, so a rearing
 -- boss stays planted; everything else rides the core.
+-- §65 (clipping QA) pose limits, all optional rig / segment fields generated
+-- into the catalog (art/creature-shapes.cjs, art/generate-props.cjs):
+--   rig.rear   scale of the attack pitch (windup crouch, strike rear); long or
+--              tall bodies lean less so they stay inside their hitbox's reach.
+--   rig.wind   scale of the arms' windup swing (default 1 = 1.5 rad back).
+--   rig.swing  scale of the arms' strike swing (default 1 = 1.9 rad forward).
+--   rig.amp    the gait's leg swing for this rig (default R.GAIT[gait].amp).
+--   rig.keel   {z1, y1, z2, y2, ...}: the lower hull (rig space, rest pose) of
+--              the core and everything riding it; rig.keelFloor the height it
+--              may reach. The root is lifted so a pitched body pivots on its
+--              low end instead of sinking it into the ground (legs stay planted).
+--   seg.attack {windup, strike} radians for a claw (default -0.7 / 0.9).
+-- Orbiting shards flare outward during a windup / strike, clear of the arms.
+R.ORBIT_FLARE = 0.5
 local MIRROR = {roll = CFrame.Angles(0, 0, math.pi), yaw = CFrame.Angles(0, math.pi, 0)}
 R.MIRROR = MIRROR
 -- Rest CFrame of a segment (no animation): T(at) * R(rot) * mirror.
@@ -226,7 +240,7 @@ function R.pose(rig, state, out)
 		if rig.gait == "hop" then bob = math.max(0, math.sin(phase)) * gaitDef.bob * stride * math.max(speed, 0.15 * calm) end
 	end
 	y += bob
-	local pitch = -0.32 * w + 0.3 * s - 0.14 * f
+	local pitch = (-0.32 * w + 0.3 * s) * (rig.rear or 1) - 0.14 * f
 	local z = 0.22 * w * stride * 0.3 - 0.38 * s * stride * 0.3 + 0.18 * f
 	y += 0.2 * w * hip * 0.25
 	local roll = 0
@@ -236,11 +250,29 @@ function R.pose(rig, state, out)
 	if d > 0 then pitch += 0.45 * d; roll += 0.25 * d; y -= hip * 0.45 * d end
 	local pulse = 0
 	if rig.pulse and not reduced then pulse = math.sin(t * 2.4) * 0.04 end
+	-- Legs follow the body's own height, not the keel lift below.
+	local legsY = y
+	-- §65 ground clamp: a living body never pitches its keel into the ground
+	-- (the death / defeat slumps sink on purpose).
+	local keel = rig.keel
+	if keel and pitch ~= 0 and d <= 0 and not state.defeated then
+		local sp, cp = math.sin(pitch), math.cos(pitch)
+		local floor = (rig.keelFloor or -hip) - (rig.breath or 0.05)
+		local low = floor
+		for i = 1, #keel, 2 do
+			local ky = y + pulse + keel[i + 1] * cp - keel[i] * sp
+			if ky < low then low = ky end
+		end
+		y += floor - low
+	end
 	out.core = CFrame.new(0, y + pulse, z) * CFrame.Angles(pitch, 0, roll)
 	out.pulse = 1 + pulse
 	out.seg = out.seg or {}
-	local legsY = y
 	local flap = rig.flap or 4
+	local legAmp = rig.amp or gaitDef.amp
+	local armWind = 1.5 * (rig.wind or 1)
+	local armSwing = 1.9 * (rig.swing or 1)
+	local flare = 1 + R.ORBIT_FLARE * math.max(w, s)
 	for i, seg in ipairs(rig.segs or {}) do
 		local rot = R.restRot(seg)
 		local at = seg.at
@@ -255,9 +287,9 @@ function R.pose(rig, state, out)
 			if gait == "hex" or gait == "octo" then
 				-- Sideways legs sweep fore and aft (yaw) and lift on the return.
 				local lift = math.max(0, math.cos(p)) * (gaitDef.lift or 0.2) * speed
-				swing = CFrame.Angles(0, math.sin(p) * gaitDef.amp * speed, side * lift)
+				swing = CFrame.Angles(0, math.sin(p) * legAmp * speed, side * lift)
 			else
-				swing = CFrame.Angles(math.sin(p) * gaitDef.amp * speed + 0.12 * w, 0, 0)
+				swing = CFrame.Angles(math.sin(p) * legAmp * speed + 0.12 * w, 0, 0)
 			end
 			cf = CFrame.new(at[1], at[2] + legsY, at[3]) * swing * rot
 		elseif role == "tuck" then
@@ -267,7 +299,7 @@ function R.pose(rig, state, out)
 			if ARM[role] then
 				local swing = -math.sin(phase + ARM[role]) * (gaitDef.arm or 0.3) * speed
 				local idle = math.sin(t * 1.3 + side) * 0.05 * calm
-				anim = CFrame.Angles(swing + idle - 1.5 * w + 1.9 * s - 0.25 * f, 0, side * 0.08 * w)
+				anim = CFrame.Angles(swing + idle - armWind * w + armSwing * s - 0.25 * f, 0, side * 0.08 * w)
 			elseif role == "wing" then
 				local rate = flap * (1 + 0.35 * speed)
 				local amp = if rig.gait == "glide" then 0.32 else 0.55
@@ -279,7 +311,8 @@ function R.pose(rig, state, out)
 			elseif role == "tendril" then
 				anim = CFrame.Angles(math.sin(t * 1.8 + segPhase) * 0.16 * calm, 0, math.cos(t * 1.5 + segPhase) * 0.16 * calm)
 			elseif role == "claw" then
-				anim = CFrame.Angles(math.sin(t * 1.5 + side) * 0.06 * calm - 0.7 * w + 0.9 * s, 0, 0)
+				local attack = seg.attack
+				anim = CFrame.Angles(math.sin(t * 1.5 + side) * 0.06 * calm + (if attack then attack[1] else -0.7) * w + (if attack then attack[2] else 0.9) * s, 0, 0)
 			elseif role == "coil" then
 				local wave = (gaitDef.wave or 0.3) * (0.35 + speed)
 				if reduced then wave *= 0.4 end
@@ -290,7 +323,7 @@ function R.pose(rig, state, out)
 				local a = if reduced then 0 else t * 1.1
 				local spin = if reduced then 0 else t * 2
 				-- Orbit about the core's vertical axis: rotate the rest position.
-				cf = out.core * CFrame.Angles(0, a + 0.8 * w, 0) * CFrame.new(at[1], at[2] + math.sin(t * 1.7 + segPhase) * 0.15 * calm, at[3]) * CFrame.Angles(0, spin, 0) * rot
+				cf = out.core * CFrame.Angles(0, a + 0.8 * w, 0) * CFrame.new(at[1] * flare, at[2] + math.sin(t * 1.7 + segPhase) * 0.15 * calm, at[3] * flare) * CFrame.Angles(0, spin, 0) * rot
 			else
 				anim = IDENT
 			end

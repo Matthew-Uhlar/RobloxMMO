@@ -127,8 +127,9 @@ for _, id in ipairs(CR.Order) do
 	T.corner(pip, T.radius.card)
 	make("UIStroke", pip, {Color = Color3.fromHex(w.color), Thickness = T.stroke.control})
 	T.label(pip, {Name = "Short", Text = w.short, Size = UDim2.fromScale(1, 1), TextSize = T.text.small, Font = T.font.label, TextXAlignment = Enum.TextXAlignment.Center})
-	-- Laid to rest: a tick as well as the fill (never the hue alone).
-	T.label(pip, {Name = "Rest", Text = "✓", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -1, 0, -1), Size = UDim2.fromOffset(12, 12), TextSize = T.text.micro,
+	-- Laid to rest: a tick as well as the fill (never the hue alone); §65: a corner
+	-- badge riding 4 px outside the pip, clear of the name on the compact pips.
+	T.label(pip, {Name = "Rest", Text = "✓", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 4, 0, -4), Size = UDim2.fromOffset(12, 12), TextSize = T.text.micro,
 		Font = T.font.heading, TextColor3 = T.color.mint, TextXAlignment = Enum.TextXAlignment.Center, Visible = false})
 	pips[id] = pip
 end

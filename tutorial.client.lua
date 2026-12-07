@@ -687,7 +687,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 end)
-for _, attr in ipairs({"IsleSatchelOpen", "IslandBuilding", "IsleSettingReducedMotion", "DuelLive", "IsleSlot_featureHud"}) do
+for _, attr in ipairs({"IsleSatchelOpen", "IslandBuilding", "IsleSettingReducedMotion", "DuelLive", "IsleSlot_featureHud", "IsleSlot_shipHud"}) do
 	player:GetAttributeChangedSignal(attr):Connect(function() render(); placePointer() end)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() render(); placePointer() end)

@@ -91,7 +91,7 @@ S.ACCENT_PROPS = {PropLantern = true, PropStaff = true, PropCrate = true, PropHo
 S.TORSO = {cape = "Cloak", apron = "Apron", mantle = "Mantle", satchel = "Satchel", tabard = "Tabard", belt = "ToolBelt", scarf = "Scarf"}
 -- §65: per-piece seat on the upper torso (at / rot / k as for hats and props);
 -- pieces without an entry sit at the bone's origin.
-S.TORSO_FRAME = {Cloak = {at = {0, 0, 0.1}}, Tabard = {k = 1.06}} -- §65 tuned by verify-clipping (body pokes through less)
+S.TORSO_FRAME = {Tabard = {k = 1.06}} -- §65 tuned by verify-clipping (the cloak is authored to clear the body: a rolled yoke inside the shoulders)
 -- Primitive parts (server) each piece replaces: OutfitSlot attribute values.
 S.SLOT_HIDES = {hat = "hat", held = "held", cape = "cape", apron = "apron"}
 
@@ -268,7 +268,7 @@ S.IDLES = {
 		{t = 0, pose = pose({rightArm = {34, 0, 8}, rightElbow = {58}, leftArm = {20, 0, -6}, leftElbow = {40}, neck = {-4, 0, 0}})},
 		{t = 1.5, pose = pose({rightArm = {38, 0, 8}, rightElbow = {62}, leftArm = {20, 0, -6}, leftElbow = {40}, neck = {-2, -6, 0}})},
 		{t = 2.8, pose = pose({rightArm = {56, 0, 10}, rightElbow = {80}, rightWrist = {-26, 0, 0}, leftArm = {24, 0, -6}, leftElbow = {44}, waist = {4, 0, 0}})},
-		{t = 3.1, pose = pose({rightArm = {30, 0, 8}, rightElbow = {50}, rightWrist = {18, 0, 0}, leftArm = {20, 0, -6}, leftElbow = {40}, waist = {-3, 0, 0}})},
+		{t = 3.1, pose = pose({rightArm = {30, 0, 8}, rightElbow = {50}, rightWrist = {6, 0, 0}, leftArm = {20, 0, -6}, leftElbow = {40}, waist = {-3, 0, 0}})},
 		{t = 4.4, pose = pose({rightArm = {34, 0, 8}, rightElbow = {58}, leftArm = {36, 0, -14}, leftElbow = {78}, neck = {-6, 4, 0}})},
 		{t = 6, pose = pose({rightArm = {34, 0, 8}, rightElbow = {58}, leftArm = {20, 0, -6}, leftElbow = {40}, neck = {-4, 0, 0}})}}},
 	-- Scholar: book held open, eyes down; a page turn with the left hand.

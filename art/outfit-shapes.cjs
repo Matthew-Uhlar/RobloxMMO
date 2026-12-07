@@ -167,7 +167,9 @@ module.exports = ({ outfit, C, PI }) => {
   outfit('HatHood', { smooth: CLOTH, tint: '2F5233', kind: 'outfit', slot: 'head' }, kit => {
     // Lofted C-shaped cowl (stadium arcs bent round the head): back and sides
     // closed, the face open in front; rows [y, radius, open half-angle].
-    const rows = [[.96, .2, .2], [.9, .38, .3], [.74, .62, .5], [.5, .76, .7], [.2, .8, .8], [-.15, .82, .84], [-.45, .84, .9], [-.62, .86, .95]];
+    // §65: the cowl ends above the shoulders and the drape is a short neck flap, so a
+    // nod or a turn of the head never drives the hood into the chest or an upper arm.
+    const rows = [[.96, .2, .2], [.9, .38, .3], [.74, .62, .5], [.5, .76, .7], [.2, .8, .8], [-.12, .82, .84], [-.36, .83, .9], [-.5, .84, .95]];
     const th = .08, zc = .12, kW = 14;
     kit.group({ pos: [0, rows[0][0], 0], rot: [PI / 2, 0, 0] }, () => kit.loft(rows.map(([y, R, phi]) => {
       const sweep = PI - phi, rr = R - th / 2;
@@ -178,7 +180,7 @@ module.exports = ({ outfit, C, PI }) => {
     }), { color: s => s >= 6 ? TD : s <= 1 ? TL : T, capStart: false }));
     // The gathered crown: a soft knot closing the cowl's top.
     kit.blob(0, .93, .12, .2, .12, .2, { sub: 2, color: () => TL });
-    sheet(kit, { top: -.45, len: .6, w: t => 1.5 + .45 * t, th: () => .06, depth: (t, x) => .66 + .12 * x * x + .1 * t, steps: 4, cols: [T, TD] });
+    sheet(kit, { top: -.4, len: .34, w: t => 1.3 + .16 * t, th: () => .06, depth: (t, x) => .66 + .12 * x * x + .08 * t, steps: 4, cols: [T, TD] });
   });
   // Mage's hat: a tall cone bent back at the tip over a broad brim, a rune band.
   outfit('HatMage', { smooth: CLOTH, tint: '4B2C7A', kind: 'outfit', slot: 'head' }, kit => {
@@ -203,17 +205,32 @@ module.exports = ({ outfit, C, PI }) => {
   outfit('Apron', { smooth: CLOTH, tint: '3A2A1E', kind: 'outfit', slot: 'torso' }, kit => {
     sheet(kit, { top: .6, len: 2.9, steps: 12, w: t => 1.1 + .3 * OK.sstep(0, .3, t) + .13 * t, th: () => .05,
       depth: (t, x) => -.56 - .06 * OK.sstep(.25, .45, t) + .1 * x * x + .015 * Math.sin(x * 9) * t, cols: [T, T, T, T, T, TD, T, T, T, T, T, TL, TL] });
-    ring(kit, { pos: [0, .74, -.06], rot: [-.2, 0, 0], R: .5, r: .035, N: 24, sz: 1.15, color: LEATHER });
+    // §65: a halter strap in place of the old neck loop (which the head cut
+    // through whenever it nodded or looked up): one closed band lying on the
+    // shoulders beside the neck, falling in a V to the bib in front and to the
+    // shoulder blades behind, where a tilting head never reaches.
+    const N = 44;
+    kit.tube(Array.from({ length: N }, (_, i) => {
+      const a = i * 2 * PI / N, c = Math.cos(a), sn = Math.sin(a);
+      const x = .8 * Math.sign(c) * Math.abs(c) ** (2 / 3), z = .59 * Math.sign(sn) * Math.abs(sn) ** (2 / 3), low = z < 0 ? .5 : .42;
+      return [x, low + (.81 - low) * OK.sstep(0, .62, Math.abs(x)), z];
+    }), .036, { n: 16, color: LEATHER, closed: true });
     for (const x of [-.48, .48]) knob(kit, [x, .54, -.6], .05, .035, BRASS, [-PI / 2, 0, 0]);
   });
   // Cloak: a long folded cape from a mantle collar to the ankles.
   outfit('Cloak', { smooth: CLOTH, tint: '00838F', kind: 'outfit', slot: 'torso' }, kit => {
-    sheet(kit, { top: .8, len: 3.8, steps: 8, kW: 9, w: t => 2.5 + t * .8, th: t => .07 + .03 * t,
-      depth: (t, x) => .53 + .14 * t + .1 * x * x + .06 * Math.sin(x * 4.6) * t, cols: [TD, T, T, T, T, T, T, T, T, T, TD] });
-    // Shoulder drape: a short lathe collar over the shoulders, a rolled hem.
-    lat(kit, P([[.6, .94], [1.02, .85], [1.34, .66], [1.44, .5], [1.38, .44], [1.2, .58], [.9, .74], [.58, .82]], [0, .25, .2, .05, .05, .2, .2]), {
-      n: 28, sx: 1, sz: .56, color: (l, i, c) => c[1] < .55 ? TD : T, capStart: true, capEnd: true });
-    for (const x of [-.62, .62]) knob(kit, [x, .72, -.46], .08, .05, C.GOLD, [-PI / 2, 0, 0]);
+    sheet(kit, { top: .72, len: 3.72, steps: 8, kW: 9, w: t => 2.5 + t * .8, th: t => .07 + .03 * t,
+      depth: (t, x) => .6 + .14 * t + .1 * x * x + .06 * Math.sin(x * 4.6) * t, cols: [TD, T, T, T, T, T, T, T, T, T, TD] });
+    // §65: the shoulder drape is a rolled yoke between the arms: high beside the
+    // neck, dipping over the chest and the back (a saddle), so neither a raised
+    // arm nor a nodding head passes through it (the old drape lay across the
+    // upper arms and was cut by every loop that lifted one).
+    const N = 32;
+    kit.tube(Array.from({ length: N }, (_, i) => {
+      const a = i * 2 * PI / N, c = Math.cos(a), sn = Math.sin(a);
+      return [.87 * c, .825 - .275 * Math.abs(sn) ** 1.5, .655 * sn];
+    }), .1, { n: 16, color: (l) => l % 8 < 2 ? TD : T, closed: true });
+    for (const x of [-.3, .3]) knob(kit, [x, .58, -.72], .08, .05, C.GOLD, [-PI / 2, 0, 0]);
   });
   // Mantle: a short shoulder cape (scholars, officials, keepers) with a gold hem.
   outfit('Mantle', { smooth: CLOTH, tint: '1F2F4F', kind: 'outfit', slot: 'torso' }, kit => {

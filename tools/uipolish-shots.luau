@@ -111,8 +111,21 @@ function R.shots(size, filter)
 			end
 		end
 	end
-	-- §61 HUD slots (all of them, labelled).
-	if wanted("HUD-Slots") then table.insert(shots, { id = "HUD-Slots", kind = "slots", guis = {}, slots = slots, touch = touch }) end
+	-- §61 HUD slots, labelled. §65: one shot per HUD context (Theme.HUD_CONTEXTS),
+	-- each with the slots visible in it (the ship HUD, the duel HUD and the
+	-- feature card with its set chip never show together).
+	local CONTEXT_OF = { shipHud = "ship", duelHud = "duel", featureHud = "feature", setChip = "feature" }
+	for _, context in ipairs(theme.HUD_CONTEXTS or { "none" }) do
+		local id = if context == "none" then "HUD-Slots" else "HUD-Slots-" .. string.upper(string.sub(context, 1, 1)) .. string.sub(context, 2)
+		if wanted(id) then
+			local all = R.slots(theme, size, { touch = touch, context = context })
+			local visible = {}
+			for name, rect in pairs(all) do
+				if CONTEXT_OF[name] == nil or CONTEXT_OF[name] == context then visible[name] = rect end
+			end
+			table.insert(shots, { id = id, kind = "slots", guis = {}, slots = visible, touch = touch })
+		end
+	end
 	-- Feature HUD panels and popups, each in its own scene over the slots.
 	local function scene(id, path, guiName, setup, opts)
 		if not wanted(id) then return end

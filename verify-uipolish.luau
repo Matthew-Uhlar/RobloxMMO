@@ -409,7 +409,17 @@ for _, vp in ipairs(LANDSCAPE) do
 		end
 		if L.actionLabel.w > 0 and L.duelHud.w > 0 then ok(not hit(L.duelHud, L.actionLabel), "duelHud clear of the action label" .. tag) end
 		ok(not hit(L.featureHud, L.chat) or L.chat.y >= L.featureHud.y + L.featureHud.h, "featureHud above the chat lane" .. tag)
-		ok(L.toastStack.y + L.toastStack.h <= L.band.y, "toasts sit above the hotbar band" .. tag)
+		-- §65: short screens keep one compact toast row in the band's top strip (over the action bar).
+		if L.short then
+			ok(L.toastStack.compact and L.toastStack.rows == 1 and L.toastStack.y >= L.band.y and L.toastStack.y + L.toastStack.h <= L.action.y and L.toastStack.h >= 30,
+				"the phone toast row sits in the band's top strip, above the action bar" .. tag)
+			ok(not hit(L.toastStack, L.heartChip) and not hit(L.toastStack, L.pouchChip) and not hit(L.toastStack, L.setChip), "the phone toast row clears the chips" .. tag)
+		else
+			ok(L.toastStack.y + L.toastStack.h <= L.band.y, "toasts sit above the hotbar band" .. tag)
+			local S = T.hudLayout(w, h, { touch = touch, lift = lift, context = "ship" })
+			ok(S.toastStack.rows >= 1 and S.toastStack.y >= 8 and not hit(S.toastStack, S.shipHud) and S.toastStack.y + S.toastStack.h <= S.shipHud.y,
+				"aboard, the toasts rise over the ship HUD" .. tag)
+		end
 		if touch then
 			ok(L.setChip.h >= 44 and L.heartChip.w >= 44, "touch chips ≥ 44 px" .. tag)
 			ok(L.duelHud.compact and L.duelHud.h >= 118, "touch duel HUD has room for 44 px controls" .. tag)

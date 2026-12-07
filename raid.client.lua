@@ -71,9 +71,10 @@ local function showToast(text)
 	toastSeq += 1
 	local mine = toastSeq
 	toastText.Text = text
-	toast.Size = UDim2.fromOffset(if compact() then 320 else 420, if #text > 70 then 52 else 40)
 	-- §61: the shared toast lane above the hotbar band (the top centre is the target panel's).
+	-- §65: short screens give it one compact row in the band's top strip.
 	local stack = lanes().toastStack
+	toast.Size = UDim2.fromOffset(math.min(if compact() then 320 else 420, stack.w), if stack.compact then stack.h elseif #text > 70 then 52 else 40)
 	toast.AnchorPoint = Vector2.new(0.5, 1)
 	toast.Position = UDim2.fromOffset(stack.x + math.floor(stack.w / 2), stack.y + stack.h)
 	toast.Visible = true

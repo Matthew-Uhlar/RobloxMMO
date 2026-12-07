@@ -740,11 +740,19 @@ local UH = require("./tools/ui-harness")
 local hudTheme = UH.loadTheme({Enum = roblox.Enum, UDim = roblox.UDim, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2, Color3 = Color3,
 	ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 	Instance = {new = function(c) return UH.new(c) end}, typeof = typeof})
--- Slot policy: containers hold their children, context HUDs never show
--- together, a modal coach card covers the screen on purpose, transient slots
--- (toasts, XP drops, banners, the pickup feed) only pass over others briefly.
-C.HUD_CONTAINS = {mapBlock = {map = true}, band = {action = true, pouchChip = true, heartChip = true}}
-C.HUD_EXCLUSIVE = {{coach = true, coachChip = true}, {shipHud = true, duelHud = true, featureHud = true, setChip = true}}
+-- Slot policy: containers hold their children (the band is the reserve the
+-- action bar, the chips and, on short screens, the one-row toast strip sit
+-- in; they are still compared with each other), a modal coach card covers the
+-- screen on purpose, the coach card and its collapsed chip are one widget.
+-- Context panels (ship HUD, duel HUD, feature card + set chip) never show
+-- together: every context of Theme.HUD_CONTEXTS is laid out on its own
+-- (Theme.hudLayout opts.context, what the clients get from Theme.hudContext)
+-- and only the slots visible in it are compared, so every combination of
+-- simultaneously visible panels is covered. Transient slots (toasts, XP
+-- drops, banners, the pickup feed) rate lower but are findings all the same.
+C.HUD_CONTAINS = {mapBlock = {map = true}, band = {action = true, pouchChip = true, heartChip = true, toastStack = true}}
+C.HUD_EXCLUSIVE = {{coach = true, coachChip = true}}
+C.HUD_CONTEXT = {shipHud = "ship", duelHud = "duel", featureHud = "feature", setChip = "feature"}
 C.HUD_TRANSIENT = {toastStack = true, xpDrops = true, xpToast = true, pickupFeed = true, levelBanner = true, coach = true}
 local function hudAllowed(a, b, L)
 	if (C.HUD_CONTAINS[a] and C.HUD_CONTAINS[a][b]) or (C.HUD_CONTAINS[b] and C.HUD_CONTAINS[b][a]) then return "container" end
@@ -754,36 +762,44 @@ local function hudAllowed(a, b, L)
 end
 local hudFindings = {}
 local slotPairs = 0
+ok(type(hudTheme.HUD_CONTEXTS) == "table" and #hudTheme.HUD_CONTEXTS == 4, "Theme.HUD_CONTEXTS lists the HUD contexts")
 for _, vp in ipairs(Shots.VIEWPORTS) do
 	local size = roblox.Vector2.new(vp[1], vp[2])
 	-- The game is landscape-locked (default.project.json): portrait shows menus only.
 	if vp[1] > vp[2] then
-		local slots, L = Shots.slots(hudTheme, size)
-		local names = {}
-		for name in pairs(slots) do table.insert(names, name) end
-		table.sort(names)
-		for i = 1, #names do
-			for j = i + 1, #names do
-				local a, b = slots[names[i]], slots[names[j]]
-				slotPairs += 1
-				local ix = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
-				local iy = math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
-				if ix > 2 and iy > 2 then
-					local why = hudAllowed(names[i], names[j], L)
-					local ta, tb = C.HUD_TRANSIENT[names[i]], C.HUD_TRANSIENT[names[j]]
-					local frac = ix * iy / math.min(a.w * a.h, b.w * b.h)
-					local sev = if not ta and not tb then "high" elseif (ta and tb) or frac < 0.25 then "low" else "medium"
-					local f = {kind = "hud-overlap", severity = sev, depth = math.floor(math.min(ix, iy)), at = {vp[1], vp[2], 0}, island = vp[3],
-						a = names[i], b = names[j], aClass = "hud", bClass = "hud", allowed = why, owner = "hud",
-						note = string.format("%s and %s share %dx%d px (%d%% of the smaller) at %dx%d%s", names[i], names[j], math.floor(ix), math.floor(iy),
-							math.floor(frac * 100), vp[1], vp[2], if ta or tb then " (transient)" else "")}
-					table.insert(hudFindings, f)
+		local seen = {}
+		for _, context in ipairs(hudTheme.HUD_CONTEXTS) do
+			local slots, L = Shots.slots(hudTheme, size, {touch = vp[2] < 520, context = context})
+			local names = {}
+			for name in pairs(slots) do
+				if C.HUD_CONTEXT[name] == nil or C.HUD_CONTEXT[name] == context then table.insert(names, name) end
+			end
+			table.sort(names)
+			for i = 1, #names do
+				for j = i + 1, #names do
+					local a, b = slots[names[i]], slots[names[j]]
+					slotPairs += 1
+					local ix = math.min(a.x + a.w, b.x + b.w) - math.max(a.x, b.x)
+					local iy = math.min(a.y + a.h, b.y + b.h) - math.max(a.y, b.y)
+					local key = names[i] .. "|" .. names[j] .. "|" .. a.x .. "," .. a.y .. "," .. a.w .. "," .. a.h .. "|" .. b.x .. "," .. b.y .. "," .. b.w .. "," .. b.h
+					if ix > 2 and iy > 2 and not seen[key] then
+						seen[key] = true
+						local why = hudAllowed(names[i], names[j], L)
+						local ta, tb = C.HUD_TRANSIENT[names[i]], C.HUD_TRANSIENT[names[j]]
+						local frac = ix * iy / math.min(a.w * a.h, b.w * b.h)
+						local sev = if not ta and not tb then "high" elseif (ta and tb) or frac < 0.25 then "low" else "medium"
+						local f = {kind = "hud-overlap", severity = sev, depth = math.floor(math.min(ix, iy)), at = {vp[1], vp[2], 0}, island = vp[3],
+							a = names[i], b = names[j], aClass = "hud", bClass = "hud", allowed = why, owner = "hud",
+							note = string.format("%s and %s share %dx%d px (%d%% of the smaller) at %dx%d%s%s", names[i], names[j], math.floor(ix), math.floor(iy),
+								math.floor(frac * 100), vp[1], vp[2], if context ~= "none" then " in the " .. context .. " context" else "", if ta or tb then " (transient)" else "")}
+						table.insert(hudFindings, f)
+					end
 				end
 			end
 		end
 	end
 end
-ok(slotPairs >= 3 * 150, "HUD slot pairs compared at the landscape viewports (" .. slotPairs .. ")")
+ok(slotPairs >= 3 * 4 * 150, "HUD slot pairs compared at the landscape viewports (" .. slotPairs .. ")")
 -- Text over text inside HUD panels and popups (absolute layouts; list / grid
 -- layouts cannot overlap). The layout model is verify-uipolish.luau's.
 local GUI = {Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, ViewportFrame = true, TextBox = true, CanvasGroup = true}
@@ -997,19 +1013,44 @@ fs.writeFile("docs/qa/clipping-report.md", report)
 fs.writeFile("docs/qa/clipping-report.json", json)
 ok(fs.readFile("docs/qa/clipping-report.md") == report, "report written")
 ok(serde.decode("json", fs.readFile("docs/qa/clipping-report.json")).version == 1, "machine-readable report written")
--- Gates: what this team fixed stays fixed; what it owns may only shrink.
+-- Gates: everything outside world.server.lua placements (art, terrain, NPC
+-- placement, HUD) is at zero and must stay there; an intentional overlap takes
+-- an allowlist rule with its reason, never a raised number.
 local function openOf(pred) return count(findings, function(f) return f.allowed == nil and pred(f) end) end
 eq(openOf(function(f) return f.owner == "terrain" end), 0, "terrain dressing clears roofs, trunks, statues and townsfolk (§65 canopy clearance)")
 eq(openOf(function(f) return f.kind == "npc-feet" end), 0, "every townsperson stands on the ground (§65 anchor feet)")
 eq(openOf(function(f) return f.kind == "fit" end), 0, "forged meshes sit in their assemblies (fit boxes)")
 eq(openOf(function(f) return f.kind == "held-clip" and f.owner == "art" and string.sub(tostring(f.a), 1, 5) == "held." end), 0, "player held items clear the body at every carry and swing key")
-C.BASELINE = {outfit = 36, rig = 20, hud = 19} -- the ratchet: lower these as findings are fixed
 local outfitOpen = openOf(function(f) return f.kind == "outfit-clip" or (f.kind == "held-clip" and string.sub(tostring(f.a), 1, 4) == "npc.") end)
 local rigOpen = openOf(function(f) return string.sub(f.kind, 1, 4) == "rig-" end)
 local hudOpen = openOf(function(f) return f.owner == "hud" end)
-ok(outfitOpen <= C.BASELINE.outfit, "townsfolk outfit / prop clips only shrink (" .. outfitOpen .. " <= " .. C.BASELINE.outfit .. ")")
-ok(rigOpen <= C.BASELINE.rig, "creature rig findings only shrink (" .. rigOpen .. " <= " .. C.BASELINE.rig .. ")")
-ok(hudOpen <= C.BASELINE.hud, "HUD findings only shrink (" .. hudOpen .. " <= " .. C.BASELINE.hud .. ")")
+eq(outfitOpen, 0, "no townsfolk outfit piece or held prop clips the body at any idle-loop key (§65: rolled cloak yoke, apron halter, short hood, rod wrist key)")
+eq(rigOpen, 0, "no creature rig sinks into the ground, crosses its own limbs or outreaches its hitbox at any pose (§65: keel clamp, rear / wind / swing / amp, orbit flare)")
+eq(hudOpen, 0, "no two HUD slots visible together overlap and no HUD text prints over text (§65: Theme.hudLayout contexts)")
+eq(openOf(function(f) return f.owner == "art" end), 0, "art-owned findings stay at zero")
+-- The mechanisms behind the zeros are in place (a removed one would only show
+-- up as findings; these name it).
+for _, kind in ipairs(rigKinds) do
+	local rig = Cat.rigs[kind]
+	if GROUND_GAIT[rig.gait] then
+		ok(type(rig.keel) == "table" and #rig.keel >= 4 and #rig.keel % 2 == 0 and type(rig.keelFloor) == "number" and rig.keelFloor <= -(rig.hip or 2) + 1e-6,
+			kind .. " carries its keel (ground clamp)")
+	end
+end
+do
+	local rig = Cat.rigs.crawler
+	local rest = Rules.pose(rig, {t = 0}, {seg = {}})
+	local strike = Rules.pose(rig, {t = 0, strike = 1}, {seg = {}})
+	ok(strike.core.Position.Y > rest.core.Position.Y + 0.2, "a low-slung body lifts its root as it pitches (keel clamp)")
+	near(strike.seg[1].Position.Y, rest.seg[1].Position.Y, 0.05, "its legs stay planted")
+	local dead = Rules.pose(rig, {t = 0, strike = 1, death = 1}, {seg = {}})
+	ok(dead.core.Position.Y < rest.core.Position.Y, "the death slump still sinks")
+	local s0 = Rules.pose(Cat.rigs.sentinel, {t = 0}, {seg = {}}).seg[5].Position
+	local s1 = Rules.pose(Cat.rigs.sentinel, {t = 0, windup = 1}, {seg = {}}).seg[5].Position
+	near(Vector3.new(s1.X, 0, s1.Z).Magnitude, Vector3.new(s0.X, 0, s0.Z).Magnitude * (1 + Rules.ORBIT_FLARE), 0.4, "orbiting shards flare out on a windup")
+end
+ok(Style.TORSO_FRAME.Cloak == nil and Outfits.shapes.Cloak ~= nil, "the cloak sits at the bone's origin (authored to clear the body)")
+ok(type(hudTheme.hudContext) == "function" and has(fs.readFile("sailing.client.lua"), 'T.claimSlot("shipHud", "ship"'), "the ship HUD publishes its slot (Theme.hudContext)")
 -- Wiring.
 ok(has(fs.readFile("scripts/build.sh"), "verify-clipping.luau"), "suite in build.sh")
 ok(has(fs.readFile("build.ps1"), "'verify-clipping.luau'"), "suite in build.ps1")

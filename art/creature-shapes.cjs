@@ -315,7 +315,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
   });
   // Serpent tail: tapering last coils and a broad cambered fluke.
   creature('SerpentTail', { smooth: ORG, tint: '3FB8AF', kind: 'limb' }, kit => {
-    along(kit, [0, 0, 0], [[0, -1.55], [.06, -1.5], [.14, -1.38], [.22, -1.2], [.3, -.98], [.38, -.7], [.45, -.38], [.5, 0]], { n: 20, color: dorsal(TD, T, TL) }, 0, PI);
+    along(kit, [0, 0, 0], [[0, -1.55], [.06, -1.5], [.14, -1.38], [.22, -1.2], [.3, -.98], [.38, -.7], [.45, -.38], [.5, 0]], { n: 20, color: dorsal(TD, T, TL) });
     for (const s of [-1, 1]) blade(kit, { pos: [0, 0, 1.42], rot: [s > 0 ? -1.0 : -(PI - 1.0), 0, 0], len: .62, w: .4, th: .04, sweep: .15, cols: [T, TL] });
     blade(kit, { pos: [0, .38, .55], rot: [-.6, 0, 0], len: .34, w: .55, th: .03, sweep: .2, cols: [C.GLASS] });
   });
@@ -471,7 +471,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
       blade(kit, { pos: [s * 1.05, 3.0, -2.4], rot: [0, 0, s * -.4], len: .36, w: .22, th: .03, camber: .03, cols: [C.LEAF_DARK, C.LEAF] });
     }
   });
-  rig('stalker', { hip: 2.7, hitbox: [3, 4.6, 6.4], gait: 'quad', core: 'CreatureStalker', stride: 3.2, breath: .07,
+  rig('stalker', { hip: 2.7, hitbox: [3, 4.6, 6.4], gait: 'quad', core: 'CreatureStalker', stride: 3.2, breath: .07, amp: .42,
     segs: [
       { shape: 'PawLeg', at: [-.7, -.35, -1.35], role: 'legA', k: [2.0, 2.35, 2.0] }, { shape: 'PawLeg', at: [.7, -.35, -1.35], role: 'legB', k: [2.0, 2.35, 2.0] },
       { shape: 'PawLeg', at: [-.7, -.35, 1.35], role: 'legB', k: [2.0, 2.35, 2.0] }, { shape: 'PawLeg', at: [.7, -.35, 1.35], role: 'legA', k: [2.0, 2.35, 2.0] },
@@ -548,7 +548,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     }
     for (let i = 1; i < 5; i++) tooth(kit, [(i - 2.5) * .35, 1.55, .9 + (i % 2) * .5], [(i - 2.5) * .4, 1.88, 1.0 + (i % 2) * .5], .07, C.HORN);
   });
-  rig('spider', { hip: 1.6, hitbox: [6, 3, 5.6], gait: 'octo', core: 'CreatureSpider', stride: 1.6, breath: .04,
+  rig('spider', { hip: 1.6, hitbox: [6, 3, 5.6], gait: 'octo', core: 'CreatureSpider', stride: 1.6, breath: .04, amp: .16,
     segs: [-1.0, -.6, -.2, .2].flatMap((z, i) => [
       { shape: 'SpiderLeg', at: [.62, .05, z], rot: [0, .55 - i * .37, 0], role: i % 2 ? 'legB' : 'legA', k: [2.4, 1.95, 2.4] },
       { shape: 'SpiderLeg', at: [-.62, .05, z], rot: [0, -.55 + i * .37, 0], role: i % 2 ? 'legA' : 'legB', mirror: 'yaw', k: [2.4, 1.95, 2.4] }]),
@@ -635,7 +635,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     kit.group({ pos: [0, 3.15, 0] }, () => kit.lathe([[0, -.75], [.28, -.5], [.48, -.2], [.55, .05], [.48, .3], [.3, .62], [0, .95]], { n: 16, turn: 20 * DEG, color: bands(TD, TL, C.ICE, C.ICE, C.ICE, C.GLINT) }));
     torus(kit, { pos: [0, 3.3, .1], rot: [PI / 2, 0, 0], R: 1.45, r: .07, n: 22, m: 16, color: C.GOLD });
   });
-  rig('sentinel', { hip: 4.2, hitbox: [5.4, 8.4, 3], gait: 'biped', core: 'CreatureSentinel', stride: 2.4, breath: .05,
+  rig('sentinel', { hip: 4.2, hitbox: [5.4, 8.4, 3], gait: 'biped', core: 'CreatureSentinel', stride: 2.4, breath: .05, rear: .6, wind: .6,
     segs: [
       { shape: 'StoneLeg', at: [-.8, -1.5, 0], role: 'legA', k: [1.8, 2.75, 1.8] }, { shape: 'StoneLeg', at: [.8, -1.5, 0], role: 'legB', k: [1.8, 2.75, 1.8] },
       { shape: 'StoneArm', at: [-2.05, 1.8, 0], role: 'armB', mirror: 'yaw', k: [2.2, 3.0, 2.2] }, { shape: 'StoneArm', at: [2.05, 1.8, 0], role: 'armA', k: [2.2, 3.0, 2.2] },
@@ -656,10 +656,10 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     }
     for (let i = 0; i < 2; i++) blade(kit, { pos: [0, .7 + i * .45, -.9 - i * 1.2], rot: [-.55, 0, 0], len: .6, w: .7, th: .035, belly: .45, sweep: .2, cols: [TL, C.GLASS] });
   });
-  rig('serpent', { hip: 2.2, hitbox: [3, 4.4, 9.4], gait: 'slither', core: 'CreatureSerpent', stride: 3, breath: .05,
+  rig('serpent', { hip: 2.2, hitbox: [3, 4.4, 9.4], gait: 'slither', core: 'CreatureSerpent', stride: 3, breath: .05, rear: .8,
     segs: [
       { shape: 'SerpentCoil', at: [0, -.85, -.2], role: 'coil', k: 1.05, phase: 0 }, { shape: 'SerpentCoil', at: [0, -1.15, .9], role: 'coil', k: .95, phase: 1 },
-      { shape: 'SerpentCoil', at: [0, -1.35, 1.9], role: 'coil', k: .82, phase: 2 }, { shape: 'SerpentTail', at: [0, -1.5, 2.8], role: 'coil', k: 1.2, phase: 3 }],
+      { shape: 'SerpentCoil', at: [0, -1.35, 1.9], role: 'coil', k: .82, phase: 2 }, { shape: 'SerpentTail', at: [0, -1.5, 2.72], role: 'coil', k: 1.2, phase: 3 }],
     glow: glowEyes(.55, 1.45, -4.1, .15, 'F6FF8F'), anchors: { crown: [0, 2.0, -3.4], shoulder: [.75, .9, -1.4], chest: [0, .2, -2.6], ring: 3.6 } });
 
   // Crab (hip 1.4): ridged, spiked shell with coral growths and stalked eyes.
@@ -678,7 +678,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     segs: [-.5, .4, 1.3].flatMap((z, i) => [
       { shape: 'ChitinLeg', at: [1.5, -.35, z], rot: [0, .2 - i * .25, 0], role: i % 2 ? 'legB' : 'legA', k: [1.6, 1.2, 1.6] },
       { shape: 'ChitinLeg', at: [-1.5, -.35, z], rot: [0, -.2 + i * .25, 0], role: i % 2 ? 'legA' : 'legB', mirror: 'yaw', k: [1.6, 1.2, 1.6] }])
-      .concat([{ shape: 'CrabClaw', at: [1.45, -.05, -1.2], rot: [0, -.25, 0], role: 'claw', k: 1.6 }, { shape: 'CrabClaw', at: [-1.45, -.05, -1.2], rot: [0, .25, 0], role: 'claw', mirror: 'roll', k: 1.6 }]),
+      .concat([{ shape: 'CrabClaw', at: [1.45, -.05, -1.36], rot: [0, -.25, 0], role: 'claw', k: 1.6, attack: [.5, -.22] }, { shape: 'CrabClaw', at: [-1.45, -.05, -1.36], rot: [0, .25, 0], role: 'claw', mirror: 'roll', k: 1.6, attack: [.5, -.22] }]),
     glow: [{ kind: 'eye', at: [-.45, 1.5, -1.75], r: .1, color: 'FFE680' }, { kind: 'eye', at: [.45, 1.5, -1.75], r: .1, color: 'FFE680' }],
     anchors: { crown: [0, .95, 0], shoulder: [1.4, .5, -.6], chest: [0, .2, -1.5], ring: 3.2 } });
 
@@ -792,8 +792,8 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     { shape: 'DrakeWing', at: [-.75, .75, -.3], rot: [0, .1, -.15], role: 'wing', mirror: 'roll', k: [wyrm ? 4.6 : 4.0, 2.5, wyrm ? 3.4 : 3.0] },
     { shape: 'ClawLeg', at: [-.75, -.55, 1.2], rot: [.5, 0, 0], role: 'tuck', k: 1.5 }, { shape: 'ClawLeg', at: [.75, -.55, 1.2], rot: [.5, 0, 0], role: 'tuck', k: 1.5 },
     { shape: 'ScaleTail', at: [0, .1, 2.35], rot: [-.1, 0, 0], role: 'tail', k: wyrm ? 3.6 : 3.1 }]
-    .concat(wyrm ? [{ shape: 'DrakeWing', at: [.6, .55, 1.0], rot: [0, -.35, .1], role: 'wing', k: [3.0, 2.0, 2.2], phase: .6 },
-      { shape: 'DrakeWing', at: [-.6, .55, 1.0], rot: [0, .35, -.1], role: 'wing', mirror: 'roll', k: [3.0, 2.0, 2.2], phase: .6 }] : []);
+    .concat(wyrm ? [{ shape: 'DrakeWing', at: [.8, .15, .9], rot: [0, -.45, .1], role: 'wing', k: [2.8, 1.8, 2.0] },
+      { shape: 'DrakeWing', at: [-.8, .15, .9], rot: [0, .45, -.1], role: 'wing', mirror: 'roll', k: [2.8, 1.8, 2.0] }] : []);
   rig('drake', { hip: 3.6, hitbox: [5, 4, 9], gait: 'fly', core: 'CreatureDrake', flap: 3.2, breath: .06, segs: drakeSegs(false),
     glow: glowEyes(.36, 1.85, -3.75, .11, '8E7CF0').concat([{ kind: 'rune', at: [0, -1.05, .4], r: .2, color: '8E7CF0', bar: [.5, 2.6] }]),
     anchors: { crown: [0, 2.2, -3.0], shoulder: [.85, 1.0, -.9], chest: [0, .2, -1.6], ring: 4 } });
@@ -816,7 +816,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     kit.group({ pos: [0, 4.0, -.55] }, () => kit.lathe([[0, -.55], [.32, -.5], [.52, -.32], [.6, -.08], [.61, .1], [.58, .25], [.5, .4], [.3, .52], [0, .55]],
       { n: 18, sz: .45, turn: 34 * DEG, color: bands(C.GOLD, C.GOLD, C.BRASS, C.SOCKET, C.GOLD, C.BRASS, C.GOLD, C.GOLD) }));
   });
-  rig('sovereign', { hip: 4.4, hitbox: [6, 9.4, 4], gait: 'biped', core: 'CreatureSovereign', stride: 2.2, breath: .05,
+  rig('sovereign', { hip: 4.4, hitbox: [6, 9.4, 4], gait: 'biped', core: 'CreatureSovereign', stride: 2.2, breath: .05, rear: .4, wind: .45, swing: .3,
     segs: [
       { shape: 'StoneLeg', at: [-.8, -2.05, 0], role: 'legA', k: [1.6, 2.35, 1.6] }, { shape: 'StoneLeg', at: [.8, -2.05, 0], role: 'legB', k: [1.6, 2.35, 1.6] },
       { shape: 'StoneArm', at: [-2.4, 2.15, 0], role: 'armB', mirror: 'yaw', k: [2.0, 3.0, 2.0] }, { shape: 'SovereignArm', at: [2.4, 2.15, 0], role: 'armA', k: [2.0, 3.0, 2.0] },
@@ -875,7 +875,7 @@ module.exports = ({ creature: creatureRaw, C, PI, hash }) => {
     ell(kit, 0, 5.3, .3, 1.0, .65, .9, C.GLINT, 2, { seed: 70, amount: .05 });
     for (const s of [-1, 1]) horn(kit, [[s * 1.7, 2.3, .5], [s * 1.95, 2.5, .68], [s * 2.15, 2.7, .82]], .22, C.STONE_DARK);
   });
-  rig('gargant', { hip: 4, hitbox: [6.4, 9, 4], gait: 'biped', core: 'CreatureGargant', stride: 2.8, breath: .06,
+  rig('gargant', { hip: 4, hitbox: [6.4, 9, 4], gait: 'biped', core: 'CreatureGargant', stride: 2.8, breath: .06, rear: .4, wind: .6,
     segs: [
       { shape: 'StoneLeg', at: [-1.05, -1.75, 0], role: 'legA', k: [2.2, 2.3, 2.2] }, { shape: 'StoneLeg', at: [1.05, -1.75, 0], role: 'legB', k: [2.2, 2.3, 2.2] },
       { shape: 'StoneArm', at: [-2.65, 2.2, .1], role: 'armB', mirror: 'yaw', k: [2.8, 4.1, 2.8] }, { shape: 'StoneArm', at: [2.65, 2.2, .1], role: 'armA', k: [2.8, 4.1, 2.8] }],

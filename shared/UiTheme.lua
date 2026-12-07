@@ -1158,15 +1158,37 @@ end
 -- 730x303). The bottom centre belongs to the 9-slot hotbar (hotbar.client.lua):
 -- slot 52 px (46 on short screens), gap 4, 6 px from the bottom, with a 70 px
 -- band above it for the action bar and toasts.
--- opts: {touch, satchelOpen, satchelWidth}
+-- opts: {touch, satchelOpen, satchelWidth, lift, context}
+-- §65 context: which context panel is on screen ("ship" | "duel" | "feature";
+-- "none" / nil = none). The ship HUD, the duel HUD and the feature card (with
+-- its set chip) never show together; the lanes that would cross the live one
+-- step aside (toasts rise over the ship HUD, the phone coach chip yields the
+-- left column to the feature card). When opts.context is nil the published
+-- holders decide (Theme.hudContext), so every caller sees the same layout.
 ------------------------------------------------------------------------------
 Theme.HOTBAR = {count = 9, slot = 52, slotCompact = 46, gap = 4, bottom = 6, reserve = 70}
+Theme.HUD_CONTEXTS = {"none", "ship", "duel", "feature"}
+Theme.FEATURE_WIDTH = 300 -- the tall-screen feature card (left column); the coach card docks right of it
+function Theme.hudContext(player)
+	local ok, ctx = pcall(function()
+		local p = player or Theme.localPlayer()
+		if not p then return nil end
+		if p:GetAttribute("DuelLive") == true then return "duel" end
+		if p:GetAttribute("IsleSlot_shipHud") ~= nil then return "ship" end
+		if p:GetAttribute("IsleSlot_featureHud") ~= nil then return "feature" end
+		return nil
+	end)
+	return if ok then ctx else nil
+end
 function Theme.hudLayout(w, h, opts)
 	opts = opts or {}
+	local ctx = opts.context
+	if ctx == nil then ctx = Theme.hudContext() end
+	if ctx == "none" then ctx = nil end
 	local short = h < 520
 	local tiny = h < 340
 	local touch = opts.touch == true or short
-	local L = {w = w, h = h, short = short, tiny = tiny, touch = touch, edge = 10}
+	local L = {w = w, h = h, short = short, tiny = tiny, touch = touch, edge = 10, context = ctx}
 	local HB = Theme.HOTBAR
 	local slot = if short then HB.slotCompact else HB.slot
 	-- §61: a narrow (portrait) screen shrinks the slots so the bar never overflows.
@@ -1311,9 +1333,11 @@ function Theme.hudLayout(w, h, opts)
 		local mw = math.min(400, x1 - x0)
 		local mh = math.min(188, floorY - 8)
 		L.coach = {x = x0 + math.floor((x1 - x0 - mw) / 2), y = math.max(8, math.floor((floorY - mh) / 2)), w = mw, h = mh, modal = true}
-		L.coachChip = {x = 10, y = L.leftTop, w = L.leftWidth, h = 44}
+		-- §65: a live feature card owns the left column; the chip stands down.
+		L.coachChip = {x = 10, y = L.leftTop, w = if ctx == "feature" then 0 else L.leftWidth, h = 44}
 	else
-		local x = leftLimit
+		-- §65: right of the feature card (Theme.FEATURE_WIDTH), which shares the row.
+		local x = math.max(leftLimit, 10 + Theme.FEATURE_WIDTH + 8)
 		local y = math.max(L.leftTop, L.levelBanner.y + L.levelBanner.h + 6)
 		local right = math.min(L.xpDrops.x, L.xpToast.x) - 8
 		if L.pickupFeed.lines > 0 then right = math.min(right, L.pickupFeed.x - 8) end
@@ -1379,11 +1403,20 @@ function Theme.hudLayout(w, h, opts)
 			local right = if L.sidebar then L.sidebar.x - 4 else w - 10
 			local sw, sh = math.max(0, math.min(316, right - left)), 96 -- §61: room for the 44 px button row
 			local x = math.clamp(math.floor((w - sw) / 2), left, math.max(left, right - sw))
-			-- Lifted chips (spell / prayer bars) squeeze it down to the status orbs.
-			local o = L.orbs
-			local floorY = if o and o.x < x + sw and x < o.x + o.w then o.y + o.h + 4 else 8
-			local y = math.max(floorY, top - sh)
-			L.shipHud = {x = x, y = y, w = sw, h = math.max(56, top - y), compact = true}
+			if short and L.lane.right - L.lane.left >= sw then
+				-- §65: short screens with a wide enough top lane (right of the status
+				-- orbs, left of the sidebar) seat it there (the duel HUD's place; the
+				-- two never show together), so the XP row, the level-up banner and
+				-- the chips under it stay clear.
+				x = math.clamp(math.floor((w - sw) / 2), L.lane.left, L.lane.right - sw)
+				L.shipHud = {x = x, y = 8, w = sw, h = math.min(sh, math.max(56, top - 8)), compact = true, lane = true}
+			else
+				-- Lifted chips (spell / prayer bars) squeeze it down to the status orbs.
+				local o = L.orbs
+				local floorY = if o and o.x < x + sw and x < o.x + o.w then o.y + o.h + 4 else 8
+				local y = math.max(floorY, top - sh)
+				L.shipHud = {x = x, y = y, w = sw, h = math.max(56, top - y), compact = true}
+			end
 		else
 			local sw = math.min(420, w - 2 * 10)
 			L.shipHud = {x = math.floor((w - sw) / 2), y = math.max(8, top - 168), w = sw, h = 168, compact = false}
@@ -1396,7 +1429,7 @@ function Theme.hudLayout(w, h, opts)
 		-- Feature panel (crypt HUD, Glyph Rift HUD): the left column under the
 		-- minimap block, above the hotbar band; phones get a compact 200 px card.
 		local floorY = L.band.y - 6
-		local fw = if short then math.min(200, L.leftWidth + 16, L.heartChip.x - 6 - 10) else 300 -- phones: clear of the heart chip
+		local fw = if short then math.min(200, L.leftWidth + 16, L.heartChip.x - 6 - 10) else Theme.FEATURE_WIDTH -- phones: clear of the heart chip
 		local fy = L.leftTop
 		-- A narrow screen whose sidebar reaches over the left column: start under it.
 		if 10 + fw > L.sidebar.x then fy = math.max(fy, L.sidebar.y + L.sidebar.h + 6) end
@@ -1435,9 +1468,30 @@ function Theme.hudLayout(w, h, opts)
 		-- inside the screen edges (centred cards and windows fit into it).
 		local m = if short then 8 else 16
 		L.popup = {x = m, y = m, w = w - 2 * m, h = h - 2 * m}
-		-- Toast stack (Theme.toast): above the hotbar band, centred.
+		-- Toast stack (Theme.toast): above the hotbar band, centred, three 48 px rows.
+		-- §65: short screens have no free rows over the band (chips, XP row, top
+		-- lane), so the stack is one compact row in the band's own top strip,
+		-- above the action bar; while the ship HUD is up (it sits on the band) the
+		-- stack rises over it, with as many rows as leave the docked coach card
+		-- its 150 px.
 		local tw = math.min(420, w - 2 * 10)
-		L.toastStack = {x = math.floor((w - tw) / 2), y = L.band.y - 6 - 3 * 48, w = tw, h = 3 * 48, row = 48}
+		if short then
+			tw = math.min(tw, L.band.w)
+			local th = math.max(0, L.action.y - 4 - L.band.y)
+			L.toastStack = {x = math.floor((w - tw) / 2), y = L.band.y, w = tw, h = th, row = th, rows = 1, compact = true}
+		elseif ctx == "ship" then
+			local bottom = L.shipHud.y - 6
+			local x = math.floor((w - tw) / 2)
+			local rows = 3
+			local c = L.coach
+			local beside = not c.modal and c.w > 0 and c.x < x + tw and x < c.x + c.w
+			if beside then rows = math.clamp(math.floor((bottom - (c.y + 150 + 6)) / 48), 1, 3) end
+			local y = math.max(8, bottom - rows * 48)
+			L.toastStack = {x = x, y = y, w = tw, h = bottom - y, row = 48, rows = rows}
+			if beside and y - 6 - c.y >= 150 then c.h = math.min(c.h, y - 6 - c.y) end
+		else
+			L.toastStack = {x = math.floor((w - tw) / 2), y = L.band.y - 6 - 3 * 48, w = tw, h = 3 * 48, row = 48, rows = 3}
+		end
 	end
 	return L
 end
@@ -2076,7 +2130,7 @@ function Theme.loading(parent, text, opts)
 end
 -- A toast in the shared stack (Theme.hudLayout L.toastStack): an accent edge,
 -- an optional heading and a line; rises into place and leaves after `seconds`
--- (at most three at once). opts: head, tone ("gold" | "mint" | "ember" | "aether"), seconds.
+-- (at most L.toastStack.rows at once: three, one on short screens). opts: head, tone ("gold" | "mint" | "ember" | "aether"), seconds.
 function Theme.toast(gui, text, opts)
 	opts = opts or {}
 	local size = Theme.screen(gui)
@@ -2090,19 +2144,24 @@ function Theme.toast(gui, text, opts)
 	local items = {}
 	for _, c in ipairs(stack:GetChildren()) do if c:IsA("Frame") then table.insert(items, c) end end
 	table.sort(items, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
-	while #items >= 3 do table.remove(items, 1):Destroy() end
+	local rows, compact = L.toastStack.rows or 3, L.toastStack.compact == true
+	while #items >= rows do table.remove(items, 1):Destroy() end
 	local order = (stack:GetAttribute("Seq") or 0) + 1
 	stack:SetAttribute("Seq", order)
 	local accent = C[opts.tone or "gold"] or C.gold
 	local t = make("Frame", stack, {Name = "Toast", LayoutOrder = order, BackgroundColor3 = C.panel, BackgroundTransparency = 0.06, BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, L.toastStack.row - Theme.space.xs)})
+		Size = UDim2.new(1, 0, 0, if compact then L.toastStack.row else L.toastStack.row - Theme.space.xs)})
 	Theme.corner(t, Theme.radius.card)
 	Theme.rim(t, Theme.stroke.control)
 	make("Frame", t, {Name = "Accent", BackgroundColor3 = accent, BorderSizePixel = 0, Position = UDim2.fromOffset(4, 6), Size = UDim2.new(0, 3, 1, -12)})
-	Theme.label(t, {Name = "Head", Text = opts.head or "", Font = Theme.font.display, TextSize = Theme.text.display, TextColor3 = accent, Position = UDim2.fromOffset(16, 5),
-		Size = UDim2.new(1, -28, 0, 14), Visible = opts.head ~= nil})
-	Theme.label(t, {Name = "Message", Text = text, Font = Theme.font.label, TextSize = Theme.text.label, Position = UDim2.fromOffset(16, if opts.head then 21 else 0),
-		Size = UDim2.new(1, -28, if opts.head then 0 else 1, if opts.head then 20 else 0), TextWrapped = true})
+	-- §65: the compact (short-screen) row stacks the heading over one line.
+	local headY, headH = if compact then 2 else 5, 14
+	local lineY = if compact then 16 else 21
+	Theme.label(t, {Name = "Head", Text = opts.head or "", Font = Theme.font.display, TextSize = Theme.text.display, TextColor3 = accent,
+		Position = UDim2.fromOffset(16, headY), Size = UDim2.new(1, -28, 0, headH), Visible = opts.head ~= nil})
+	Theme.label(t, {Name = "Message", Text = text, Font = Theme.font.label, TextSize = if compact then Theme.text.compactFloor else Theme.text.label,
+		Position = UDim2.fromOffset(16, if opts.head then lineY else 0),
+		Size = UDim2.new(1, -28, if opts.head then 0 else 1, if opts.head then (if compact then L.toastStack.row - lineY - 2 else 20) else 0), TextWrapped = not (compact and opts.head ~= nil)})
 	make("UIPadding", t, {Name = "RevealPad", PaddingTop = UDim.new(0, 0)})
 	Theme.reveal(t)
 	pcall(function()

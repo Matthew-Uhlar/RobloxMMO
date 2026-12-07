@@ -138,6 +138,7 @@ local dockB = button("Dock", function() send("sailDock") end, "primary")
 local leaveB = button("Leave", function() send("sailLeave") end)
 local jumpB = button("Abandon", function() send("sailJump") end) -- QC M4: abandon ship
 local layoutKey
+local hudClaimed = false
 local function applyLayout()
 	local cam = workspace.CurrentCamera
 	if not cam then return end
@@ -612,8 +613,13 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
-	-- HUD
+	-- HUD (§65: the shown HUD is published as the IsleSlot_shipHud holder, so the
+	-- shared lanes (toasts, the coach card) step clear of it: Theme.hudContext).
 	hud.Visible = v ~= nil
+	if hudClaimed ~= (v ~= nil) then
+		hudClaimed = v ~= nil
+		T.claimSlot("shipHud", "ship", hudClaimed, player)
+	end
 	if not v or not v.root then return end
 	local root = v.root
 	local st = SS.parseState(v.model:GetAttribute("VesselState")) or {hp = 1, max = 1, trim = 0.5, cap = 0, crew = 1, policy = "open"}
