@@ -1977,7 +1977,9 @@ function Theme.statRow(parent, labelText, valueText, opts)
 	Theme.label(row, {Name = "Label", Text = labelText, TextColor3 = C.dim, TextSize = opts.textSize or Theme.text.body, Position = UDim2.fromOffset(Theme.space.s, 0),
 		Size = UDim2.new(0.6, -Theme.space.s, 1, 0), RichText = true})
 	local value = Theme.label(row, {Name = "Value", Text = valueText or "", Font = Theme.font.label, TextColor3 = opts.color or C.text, TextSize = opts.textSize or Theme.text.body,
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -Theme.space.s, 0, 0), Size = UDim2.new(0.4, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true})
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -Theme.space.s, 0, 0), Size = UDim2.new(0.4, -Theme.space.s, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, RichText = true})
+	-- §65: the value column ends where the label's begins (0.6 of the row), so
+	-- a long label and a long value never print over each other.
 	return row, value
 end
 -- Progress bar: Theme.bar plus an animated setter (the fill eases to its new

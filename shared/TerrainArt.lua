@@ -228,7 +228,13 @@ T.SELF_NAMES = {Meadow = true, ["Floating foundation"] = true, ["Island undersid
 T.PATH_NAMES = {Path = true, Ramp = true, ["Continuous bridge deck"] = true, ["Bridge guard"] = true, ["Bridge span"] = true, Boardwalk = true}
 T.WATER_NAMES = {["Pond water"] = true, ["Fishing water"] = true}
 -- Clearances (studs beyond a footprint).
-T.CLEAR = {clutter = 1.2, path = 0.9, node = 3, tree = 3, treePath = 2.5, hero = 7, rim = 1.6, treeRim = 4.5}
+T.CLEAR = {clutter = 1.2, path = 0.9, node = 3, tree = 3, treePath = 2.5, hero = 7, rim = 1.6, treeRim = 4.5,
+	-- §65: a tree's canopy (not just its trunk) clears every tall solid (roofs,
+	-- walls, columns, statues): the widest canopy at its largest scale is 5.5
+	-- studs (hero silhouettes 12.4), measured by verify-clipping.luau.
+	canopy = 5, heroCanopy = 12.5}
+-- §65: solids whose top rises this far over the meadow can meet a canopy.
+T.TALL = 3.5
 -- M1: an oriented footprint: a disc for upright cylinders / balls, an oriented
 -- rectangle (the part's own XZ axes) for upright boxes, the projected AABB for
 -- anything tilted past 45 degrees. Also returns the vertical extent.
@@ -346,7 +352,15 @@ function T.addObstacle(desc, p)
 	local o, y0, y1 = footprint(p)
 	-- Only what stands on (or just above) the meadow blocks it.
 	if not (y1 > desc.top - 0.6 and y0 < desc.top + 14) then return nil end
-	o.kind, o.part = classify(p), p
+	o.kind, o.part, o.top = classify(p), p, y1
+	if o.kind == "solid" and y1 > desc.top + T.TALL then
+		desc.tall = desc.tall or {}
+		table.insert(desc.tall, o)
+	elseif string.sub(p.Name, 1, 11) == "Anchor_NPC_" then
+		-- A townsperson stands here: their body (1.5 studs round) is tall too.
+		desc.tall = desc.tall or {}
+		table.insert(desc.tall, {cx = o.cx, cz = o.cz, round = 1.5})
+	end
 	if o.kind == "water" then
 		table.insert(desc.ponds, {o.cx, o.cz, o.round or math.max(o.hx or 0, o.hz or 0)})
 	end
@@ -388,6 +402,16 @@ function T.clearance(desc, x: number, z: number, kinds: {[string]: boolean}?): n
 				if d < best then best = d end
 			end
 		end
+	end
+	return best
+end
+-- §65: distance (XZ) to the nearest tall solid's footprint (no reach cap; the
+-- list is short), so a canopy wider than the index reach still clears roofs.
+function T.tallClearance(desc, x: number, z: number): number
+	local best = math.huge
+	for _, o in ipairs(desc.tall or {}) do
+		local d = distanceTo(o, x, z)
+		if d < best then best = d end
 	end
 	return best
 end
@@ -884,10 +908,11 @@ function T.plan(desc)
 			local u = hash(gx, gz, s + 43)
 			local d = math.sqrt((x - cx) ^ 2 + (z - cz) ^ 2)
 			if hash(gx, gz, s + 44) < art.treeShare then
-				if heroes < 3 and d > R * 0.45 and T.free(desc, x, z, T.FOOT.hero, true) and T.clearance(desc, x, z) >= T.CLEAR.hero then
+				local open = T.tallClearance(desc, x, z)
+				if heroes < 3 and d > R * 0.45 and T.free(desc, x, z, T.FOOT.hero, true) and T.clearance(desc, x, z) >= T.CLEAR.hero and open >= T.CLEAR.heroCanopy then
 					heroes += 1
 					add("hero", {shape = art.hero.shape, tints = {art.hero.tint}, scale = {art.hero.scale, art.hero.scale * 1.08}}, x, z, 0)
-				elseif T.free(desc, x, z, T.FOOT.foliage, true) then
+				elseif open >= T.CLEAR.canopy and T.free(desc, x, z, T.FOOT.foliage, true) then
 					add("foliage", pick(art.trees, hash(gx, gz, s + 45)), x, z, u)
 				end
 			end

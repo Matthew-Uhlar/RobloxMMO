@@ -80,15 +80,18 @@ S.FALLBACK_HELD = {tome = "ledger", spear = "staff", poker = "staff", crook = "s
 -- from hand * (0, -0.25, 0)).
 S.PROP_FRAME = {
 	PropLantern = {at = {0, -0.1, 0}}, PropLedger = {at = {0, -0.05, 0}}, PropCrate = {at = {0, -0.25, 0}},
-	PropHammer = {at = {0, -0.05, 0}}, PropSword = {at = {0, -0.05, 0}}, PropRod = {at = {0, -0.05, -0.1}, rot = {-0.55, 0, 0}},
-	PropScroll = {at = {0, -0.1, 0}}, PropHorn = {at = {0, -0.05, 0}}, PropSaw = {at = {0, -0.05, 0}}, PropStaff = {at = {0, -0.05, 0}},
-	PropPickaxe = {at = {0, -0.05, 0}}, PropTome = {at = {-0.35, 0.1, -0.1}}, PropSpear = {at = {0, -0.05, 0}}, PropPoker = {at = {0, -0.05, 0}},
-	PropCrook = {at = {0, -0.05, 0}}, PropHoe = {at = {0, -0.05, 0}},
+	PropHammer = {at = {0, -0.05, 0}}, PropSword = {at = {0, -0.05, 0}}, PropRod = {at = {-0.24, -0.05, -0.35}, rot = {-0.55, 0, 0}},
+	PropScroll = {at = {0, -0.1, 0}}, PropHorn = {at = {0, -0.05, 0}}, PropSaw = {at = {0, -0.05, 0}}, PropStaff = {at = {0, -0.05, 0.35}},
+	PropPickaxe = {at = {0, -0.05, 0}}, PropTome = {at = {-0.35, 0.1, -0.1}}, PropSpear = {at = {-0.24, -0.05, 0.35}}, PropPoker = {at = {0, -0.05, 0}},
+	PropCrook = {at = {0, -0.05, 0.28}}, PropHoe = {at = {0, -0.05, 0}},
 }
 -- Props whose tint follows the NPC's accent (crystal, glow, fruit, brass); the
 -- rest keep the catalog's own tint (steel, iron, wood) and share one template.
 S.ACCENT_PROPS = {PropLantern = true, PropStaff = true, PropCrate = true, PropHorn = true, PropScroll = true, PropTome = true, PropLedger = true}
 S.TORSO = {cape = "Cloak", apron = "Apron", mantle = "Mantle", satchel = "Satchel", tabard = "Tabard", belt = "ToolBelt", scarf = "Scarf"}
+-- §65: per-piece seat on the upper torso (at / rot / k as for hats and props);
+-- pieces without an entry sit at the bone's origin.
+S.TORSO_FRAME = {Cloak = {at = {0, 0, 0.1}}, Tabard = {k = 1.06}} -- §65 tuned by verify-clipping (body pokes through less)
 -- Primitive parts (server) each piece replaces: OutfitSlot attribute values.
 S.SLOT_HIDES = {hat = "hat", held = "held", cape = "cape", apron = "apron"}
 
@@ -183,8 +186,12 @@ function S.outfit(role, def)
 		local frame = S.PROP_FRAME[shape] or {}
 		add(shape, "RightHand", "held", if S.ACCENT_PROPS[shape] then look.accent else nil, frame.at, frame.rot)
 	end
-	if look.cape then add(S.TORSO.cape, "UpperTorso", "cape", spec.capeDye or look.cape) end
-	if look.apron then add(S.TORSO.apron, "UpperTorso", "apron", look.apron) end
+	local function torso(shape, slot, dye)
+		local frame = S.TORSO_FRAME[shape] or {}
+		add(shape, "UpperTorso", slot, dye, frame.at, frame.rot, frame.k)
+	end
+	if look.cape then torso(S.TORSO.cape, "cape", spec.capeDye or look.cape) end
+	if look.apron then torso(S.TORSO.apron, "apron", look.apron) end
 	local extras = spec.extras or trade.extras or {}
 	for _, extra in ipairs(extras) do
 		local shape = S.TORSO[extra]
@@ -195,7 +202,7 @@ function S.outfit(role, def)
 				elseif extra == "scarf" then look.accent
 				elseif extra == "apron" then (look.pants or "6D4C41")
 				else "3A2A1E"
-			add(shape, "UpperTorso", extra, dye)
+			torso(shape, extra, dye)
 		end
 	end
 	return out

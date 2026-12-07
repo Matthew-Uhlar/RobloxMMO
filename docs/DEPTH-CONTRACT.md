@@ -1766,3 +1766,7 @@ The suite's source checks: neither the step nor the telegraph step contains `{`,
 - **L3 Legacy safe zone colour.** The legacy safe disc uses `CV.TONES.safe.fill`.
 - **L4 Tile watching.** A weak set guarantees one watcher per tile. When a cell ends, its tile is re-checked: a tile that is still Neon gets a fresh cell.
 - **L5 Behavioural tests.** Every item above is covered by behavioural tests in Part J, not source-string checks.
+
+## 65. Clipping QA (verify-clipping.luau, docs/qa/clipping-report.md) and the mechanics smoke suite (verify-smoke.luau)
+
+(stub)

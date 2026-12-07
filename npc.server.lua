@@ -366,7 +366,11 @@ local function targetFrame(role, scan)
 	if not spot then return nil end
 	if spot.source == "anchor" then
 		local part = spot.part
-		local feet = part.Position - V(0, part.Size.Y / 2, 0)
+		-- §65: world.server.lua's anchor() centres every IslandAnchor (it carries
+		-- AnchorPurpose) on its ground point, so the feet stand there; any other
+		-- anchor part rests on the ground and the feet go to its base (before
+		-- this, every world anchor sank its NPC 0.5 studs into the ground).
+		local feet = if part:GetAttribute("AnchorPurpose") ~= nil then part.Position else part.Position - V(0, part.Size.Y / 2, 0)
 		local look = part.CFrame.LookVector
 		look = V(look.X, 0, look.Z)
 		if look.Magnitude < 0.1 then look = V(0, 0, -1) end

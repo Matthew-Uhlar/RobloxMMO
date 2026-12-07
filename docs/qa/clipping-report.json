@@ -1,0 +1,6346 @@
+{
+  "allow": [
+    {
+      "a": "|rock|;|terrainRock|",
+      "b": "|rock|;|terrainRock|",
+      "id": "rock-cluster",
+      "kind": "overlap",
+      "reason": "boulders, outcrops and cliff rocks are authored as nestled clusters"
+    },
+    {
+      "a": "|tree|;|terrainTree|",
+      "b": "|tree|;|terrainTree|;|plant|",
+      "id": "canopy-merge",
+      "kind": "overlap",
+      "reason": "neighbouring canopies interleave (a trunk inside another trunk band still reports)"
+    },
+    {
+      "a": "|tree|",
+      "id": "roots-into-ground",
+      "kind": "sink",
+      "reason": "tree roots and trunk flares are sunk into the meadow on purpose"
+    },
+    {
+      "a": "|rock|",
+      "id": "rocks-bedded",
+      "kind": "sink",
+      "reason": "rocks are bedded into the ground (only deeper than the class limit reports at all)"
+    },
+    {
+      "a": "|ore|;|node|",
+      "id": "nodes-bedded",
+      "kind": "sink",
+      "reason": "ore veins and gather nodes grow out of the ground"
+    },
+    {
+      "a": "antern",
+      "id": "hanging-light",
+      "kind": "float",
+      "reason": "lanterns hang from posts, hooks and bridges"
+    },
+    {
+      "a": "Drift;Distant",
+      "id": "drifting",
+      "kind": "*",
+      "reason": "drifting spires / stones / shards and horizon dressing hover by design"
+    },
+    {
+      "a": "loud",
+      "id": "clouds",
+      "kind": "*",
+      "reason": "storm clouds are soft volumes that wrap spires"
+    },
+    {
+      "a": "rystal",
+      "id": "floating-crystal",
+      "kind": "float",
+      "reason": "beacon / pylon / crown crystals hover over their bases"
+    },
+    {
+      "a": "anner;ennant;Flag",
+      "id": "banners",
+      "kind": "float",
+      "reason": "banners and pennants hang from poles and beams"
+    },
+    {
+      "a": "ope;ine|;able|;Zip;Net;net|",
+      "id": "lines",
+      "kind": "float",
+      "reason": "ropes, lines, cables and nets span between posts"
+    },
+    {
+      "a": "|agility|",
+      "id": "agility",
+      "kind": "*",
+      "reason": "agility courses are floating perches, beams and holds by design"
+    },
+    {
+      "a": "|float|",
+      "id": "floaters",
+      "kind": "*",
+      "reason": "airships, warp crystals and vents hover by design"
+    },
+    {
+      "a": "|Skyways",
+      "id": "sky-landmarks",
+      "kind": "float",
+      "reason": "§51 chart landmarks (reefs, wrecks, buoys) drift in open sky"
+    },
+    {
+      "a": "Bobber;Swarm;Mote;mote;Sigil;Orb",
+      "id": "fx-bits",
+      "kind": "*",
+      "reason": "bobbers, swarms, motes and floating sigils"
+    },
+    {
+      "a": "orch;conce;Brazier;Bell;Chime;Hook;Plaque;Board;board;Awning;awning;canvas;intel;rieze;Ridge beam;roof;Roof",
+      "id": "mounted",
+      "kind": "float",
+      "reason": "wall / post / column mounted fixtures and roofs carried by their walls"
+    },
+    {
+      "a": "erch;Hold;edge",
+      "id": "perches",
+      "kind": "float",
+      "reason": "perches, holds and ledges cantilever from cliffs"
+    },
+    {
+      "a": "ridge;Span;span;Arch|;Beam;Rail;rail",
+      "id": "spans",
+      "kind": "float",
+      "reason": "bridges, arches and beams are supported at their ends"
+    },
+    {
+      "a": "Shore ledge|;Cliff rock|;Perch keel|;Ledge wall|",
+      "id": "rim-dressing",
+      "kind": "*",
+      "reason": "rim dressing is set into and hangs off the cliff lip (§54 / §59)"
+    },
+    {
+      "a": "Circlet fragment|;Crown spire|",
+      "id": "shattered-crown",
+      "kind": "*",
+      "reason": "the Shattered Crown sculpture is a broken circlet hovering over its dais"
+    },
+    {
+      "a": "|sculpture|",
+      "id": "emblems",
+      "kind": "float",
+      "reason": "AetherSculpture shop emblems hover over their stalls"
+    },
+    {
+      "a": "Stepping stone|;Updraft hold|;Altar keystone|",
+      "id": "stepping-stones",
+      "kind": "*",
+      "reason": "agility stepping stones / holds and floating altar keystones"
+    },
+    {
+      "a": "crag|;Roof crag|;Stalactite|",
+      "id": "cave-roof",
+      "kind": "*",
+      "reason": "cave crags and stalactites grow out of the cavern roof"
+    },
+    {
+      "a": "Counter top|;Wares|;Striped canvas|;Awning",
+      "id": "stall-dressing",
+      "kind": "overlap",
+      "reason": "stall tops, wares and awnings sit on their counters"
+    },
+    {
+      "a": "|sign|",
+      "b": "ost|;ole|;all|;|building|",
+      "id": "signs-on-posts",
+      "kind": "overlap",
+      "reason": "signboards are fixed to posts, poles and walls"
+    },
+    {
+      "a": "|lamp|;antern|",
+      "b": "ost|;ier|;ail|;|building|;all|",
+      "id": "lamp-on-post",
+      "kind": "overlap",
+      "reason": "lamps mounted on posts and walls"
+    },
+    {
+      "a": "|ore|;|node|",
+      "b": "|rock|;|terrainRock|",
+      "id": "nodes-in-rock",
+      "kind": "overlap",
+      "reason": "ore and crystal nodes grow out of rock outcrops"
+    },
+    {
+      "a": "band|;Band|;strap|;Strap|;hoop|;Hoop|;trim|;Trim|",
+      "id": "wraps",
+      "kind": "*",
+      "reason": "iron bands, straps, hoops and trims wrap the chest or barrel they bind"
+    },
+    {
+      "a": "|crop|;|plant|",
+      "b": "|plant|;|crop|",
+      "id": "crops-in-beds",
+      "kind": "overlap",
+      "reason": "crop rows and herb tufts fill their beds"
+    }
+  ],
+  "contract": "§65",
+  "counts": {
+    "anchor-blocked": {
+      "allowed": 0,
+      "high": 0,
+      "low": 0,
+      "medium": 5,
+      "open": 5,
+      "owners": {
+        "layout": 5
+      }
+    },
+    "creature-wall": {
+      "allowed": 0,
+      "high": 7,
+      "low": 1,
+      "medium": 2,
+      "open": 10,
+      "owners": {
+        "layout": 10
+      }
+    },
+    "fit": {
+      "allowed": 10,
+      "high": 0,
+      "low": 0,
+      "medium": 0,
+      "open": 0,
+      "owners": {}
+    },
+    "float": {
+      "allowed": 94,
+      "high": 2,
+      "low": 1,
+      "medium": 2,
+      "open": 5,
+      "owners": {
+        "layout": 5
+      }
+    },
+    "held-clip": {
+      "allowed": 0,
+      "high": 0,
+      "low": 4,
+      "medium": 0,
+      "open": 4,
+      "owners": {
+        "art": 4
+      }
+    },
+    "hud-overlap": {
+      "allowed": 18,
+      "high": 3,
+      "low": 6,
+      "medium": 8,
+      "open": 17,
+      "owners": {
+        "hud": 17
+      }
+    },
+    "hud-text": {
+      "allowed": 0,
+      "high": 0,
+      "low": 2,
+      "medium": 0,
+      "open": 2,
+      "owners": {
+        "hud": 2
+      }
+    },
+    "npc-embedded": {
+      "allowed": 0,
+      "high": 0,
+      "low": 0,
+      "medium": 1,
+      "open": 1,
+      "owners": {
+        "layout": 1
+      }
+    },
+    "outfit-clip": {
+      "allowed": 0,
+      "high": 0,
+      "low": 36,
+      "medium": 0,
+      "open": 36,
+      "owners": {
+        "art": 36
+      }
+    },
+    "overlap": {
+      "allowed": 25,
+      "high": 5,
+      "low": 6,
+      "medium": 19,
+      "open": 30,
+      "owners": {
+        "layout": 30
+      }
+    },
+    "rig-ground": {
+      "allowed": 0,
+      "high": 0,
+      "low": 5,
+      "medium": 3,
+      "open": 8,
+      "owners": {
+        "art": 8
+      }
+    },
+    "rig-hitbox": {
+      "allowed": 0,
+      "high": 6,
+      "low": 3,
+      "medium": 8,
+      "open": 17,
+      "owners": {
+        "art": 17
+      }
+    },
+    "rig-self": {
+      "allowed": 0,
+      "high": 0,
+      "low": 6,
+      "medium": 2,
+      "open": 8,
+      "owners": {
+        "art": 8
+      }
+    },
+    "sink": {
+      "allowed": 15,
+      "high": 0,
+      "low": 30,
+      "medium": 7,
+      "open": 37,
+      "owners": {
+        "layout": 37
+      }
+    },
+    "walkway": {
+      "allowed": 1,
+      "high": 15,
+      "low": 0,
+      "medium": 4,
+      "open": 19,
+      "owners": {
+        "layout": 19
+      }
+    }
+  },
+  "findings": [
+    {
+      "a": "Compass Quay.Anchor_Waypoint_Lectern",
+      "aClass": "anchor",
+      "at": [
+        40.2,
+        0,
+        40.2
+      ],
+      "depth": 1,
+      "island": "Compass Quay",
+      "kind": "anchor-blocked",
+      "note": "no clear 2 x 5 x 2 standing box on ground within 2 studs (inside Workspace.Islands.Compass Quay.Aether Museum.Museum dais)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Gloomhollow Caverns.Anchor_Waypoint_Entrance_Gloomhollow",
+      "aClass": "anchor",
+      "at": [
+        440,
+        -16,
+        -378
+      ],
+      "depth": 1,
+      "island": "Gloomhollow Caverns",
+      "kind": "anchor-blocked",
+      "note": "no clear 2 x 5 x 2 standing box on ground within 2 studs (inside Workspace.Islands.Gloomhollow Caverns.Void Altar.Binding altar)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Mosswake Grove.Anchor_Waypoint_MoonpoolJetty",
+      "aClass": "anchor",
+      "at": [
+        -240.71,
+        0,
+        -15.36
+      ],
+      "depth": 1,
+      "island": "Mosswake Grove",
+      "kind": "anchor-blocked",
+      "note": "no clear 2 x 5 x 2 standing box on ground within 2 studs (inside Workspace.Islands.Mosswake Grove.Moonpool fishing spot.Fishing jetty)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Shardhollow.Anchor_Waypoint_Rift",
+      "aClass": "anchor",
+      "at": [
+        1500,
+        200,
+        1504
+      ],
+      "depth": 1,
+      "island": "Shardhollow",
+      "kind": "anchor-blocked",
+      "note": "no clear 2 x 5 x 2 standing box on ground within 2 studs (inside Workspace.AetherIsles.Shardhollow.The Glyph Rift.Rift Guardian)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Tidewater Shoals.Anchor_Waypoint_Hearth_Tidewater",
+      "aClass": "anchor",
+      "at": [
+        -478.24,
+        2.4,
+        398.24
+      ],
+      "depth": 1,
+      "island": "Tidewater Shoals",
+      "kind": "anchor-blocked",
+      "note": "no clear 2 x 5 x 2 standing box on ground within 2 studs (inside Workspace.Islands.Tidewater Shoals.Shoals Galley.Hearth.Hearth ring)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Tempest Spire.ThundercragGargant spawn",
+      "aClass": "creature",
+      "at": [
+        598.46,
+        84,
+        -268.46
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Storm spire.Spire stone",
+      "bClass": "statue",
+      "depth": 6.6,
+      "island": "Tempest Spire",
+      "kind": "creature-wall",
+      "note": "ThundercragGargant spawn hitbox (gargant, 6.4 x 9.0 x 4.0) inside Spire stone",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Tempest Spire.ThundercragGargant spawn",
+      "aClass": "creature",
+      "at": [
+        597,
+        84,
+        -272
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Storm spire.Spire stone",
+      "bClass": "statue",
+      "depth": 6.19,
+      "island": "Tempest Spire",
+      "kind": "creature-wall",
+      "note": "ThundercragGargant spawn hitbox (gargant, 6.4 x 9.0 x 4.0) inside Spire stone",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Tempest Spire.ThundercragGargant spawn",
+      "aClass": "creature",
+      "at": [
+        602,
+        88.84,
+        -267
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Storm spire.Spire stone",
+      "bClass": "statue",
+      "depth": 3.8,
+      "island": "Tempest Spire",
+      "kind": "creature-wall",
+      "note": "ThundercragGargant spawn hitbox (gargant, 6.4 x 9.0 x 4.0) inside Spire stone",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Windpine Grove.BarkStalker spawn",
+      "aClass": "creature",
+      "at": [
+        -539.66,
+        34.89,
+        -205.66
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Towering windpine.Pine trunk",
+      "bClass": "tree",
+      "depth": 3.75,
+      "island": "Windpine Grove",
+      "kind": "creature-wall",
+      "note": "BarkStalker spawn hitbox (stalker, 3.0 x 4.6 x 6.4) inside Pine trunk",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Tempest Spire.ThundercragGargant spawn",
+      "aClass": "creature",
+      "at": [
+        598.46,
+        84,
+        -275.54
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Storm spire.Spire stone",
+      "bClass": "statue",
+      "depth": 3.21,
+      "island": "Tempest Spire",
+      "kind": "creature-wall",
+      "note": "ThundercragGargant spawn hitbox (gargant, 6.4 x 9.0 x 4.0) inside Spire stone",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Windpine Grove.BarkStalker spawn",
+      "aClass": "creature",
+      "at": [
+        -542,
+        26.7,
+        -200
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Towering windpine.Pine trunk",
+      "bClass": "tree",
+      "depth": 2.06,
+      "island": "Windpine Grove",
+      "kind": "creature-wall",
+      "note": "BarkStalker spawn hitbox (stalker, 3.0 x 4.6 x 6.4) inside Pine trunk",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Tempest Spire.ThundercragGargant spawn",
+      "aClass": "creature",
+      "at": [
+        602,
+        84,
+        -272
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Storm spire.Spire stone",
+      "bClass": "statue",
+      "depth": 1.8,
+      "island": "Tempest Spire",
+      "kind": "creature-wall",
+      "note": "ThundercragGargant spawn hitbox (gargant, 6.4 x 9.0 x 4.0) inside Spire stone",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Cinder Shelf.CinderMite spawn",
+      "aClass": "creature",
+      "at": [
+        242.24,
+        -3.9,
+        -211.24
+      ],
+      "b": "Workspace.Islands.Cinder Shelf.Lair altar Pyrewarden.Lair altar",
+      "bClass": "collider",
+      "depth": 1.07,
+      "island": "Cinder Shelf",
+      "kind": "creature-wall",
+      "note": "CinderMite spawn hitbox (mite, 3.6 x 2.6 x 4.4) inside Lair altar",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Tempest Spire.ThundercragGargant spawn",
+      "aClass": "creature",
+      "at": [
+        605.54,
+        84,
+        -275.54
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Course start",
+      "bClass": "collider",
+      "depth": 0.97,
+      "island": "Tempest Spire",
+      "kind": "creature-wall",
+      "note": "ThundercragGargant spawn hitbox (gargant, 6.4 x 9.0 x 4.0) inside Course start",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Windpine Grove.BarkStalker spawn",
+      "aClass": "creature",
+      "at": [
+        -534,
+        26.7,
+        -192
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Mossroot Shrine.Altar plinth",
+      "bClass": "prop",
+      "depth": 0.59,
+      "island": "Windpine Grove",
+      "kind": "creature-wall",
+      "note": "BarkStalker spawn hitbox (stalker, 3.0 x 4.6 x 6.4) inside Altar plinth",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Agility course Mosswake Hedgerow Hop.Agility perch",
+      "aClass": "agility",
+      "allowed": "agility",
+      "at": [
+        -211,
+        9.68,
+        -72.25
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Agility course Mosswake Hedgerow Hop.Chute rail",
+      "bClass": "prop",
+      "depth": 0.79,
+      "island": "Mosswake Grove",
+      "kind": "fit",
+      "note": "forged AgilityPerch mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Gilded Vault Chest.Strongbox",
+      "aClass": "prop",
+      "allowed": "wraps",
+      "at": [
+        424.94,
+        -14.89,
+        -401.85
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Gilded Vault Chest.Iron band",
+      "bClass": "prop",
+      "depth": 0.73,
+      "island": "Gloomhollow Caverns",
+      "kind": "fit",
+      "note": "forged Crate mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Gilded Vault Chest.Strongbox",
+      "aClass": "prop",
+      "allowed": "wraps",
+      "at": [
+        427.01,
+        -14.89,
+        -401.1
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Gilded Vault Chest.Iron band",
+      "bClass": "prop",
+      "depth": 0.73,
+      "island": "Gloomhollow Caverns",
+      "kind": "fit",
+      "note": "forged Crate mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Ironbound Strongbox.Strongbox",
+      "aClass": "prop",
+      "allowed": "wraps",
+      "at": [
+        399.37,
+        41.11,
+        97.68
+      ],
+      "b": "Workspace.Islands.Skyreach.Ironbound Strongbox.Iron band",
+      "bClass": "prop",
+      "depth": 0.73,
+      "island": "Skyreach",
+      "kind": "fit",
+      "note": "forged Crate mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Ironbound Strongbox.Strongbox",
+      "aClass": "prop",
+      "allowed": "wraps",
+      "at": [
+        398.61,
+        41.11,
+        99.75
+      ],
+      "b": "Workspace.Islands.Skyreach.Ironbound Strongbox.Iron band",
+      "bClass": "prop",
+      "depth": 0.73,
+      "island": "Skyreach",
+      "kind": "fit",
+      "note": "forged Crate mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Sovereign Coffer.Strongbox",
+      "aClass": "prop",
+      "allowed": "wraps",
+      "at": [
+        843.05,
+        121.11,
+        -642.12
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Sovereign Coffer.Iron band",
+      "bClass": "prop",
+      "depth": 0.72,
+      "island": "The Shattered Crown",
+      "kind": "fit",
+      "note": "forged Crate mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Sovereign Coffer.Strongbox",
+      "aClass": "prop",
+      "allowed": "wraps",
+      "at": [
+        844.95,
+        121.11,
+        -641.02
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Sovereign Coffer.Iron band",
+      "bClass": "prop",
+      "depth": 0.72,
+      "island": "The Shattered Crown",
+      "kind": "fit",
+      "note": "forged Crate mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Agility perch",
+      "aClass": "agility",
+      "allowed": "agility",
+      "at": [
+        422.11,
+        51.21,
+        177.46
+      ],
+      "b": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Chute rail",
+      "bClass": "prop",
+      "depth": 0.67,
+      "island": "Skyreach",
+      "kind": "fit",
+      "note": "forged AgilityPerch mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Agility course Quay Rigging Run.Agility perch",
+      "aClass": "agility",
+      "allowed": "agility",
+      "at": [
+        -33.75,
+        10.18,
+        -114
+      ],
+      "b": "Workspace.Islands.Compass Quay.Agility course Quay Rigging Run.Chute rail",
+      "bClass": "prop",
+      "depth": 0.66,
+      "island": "Compass Quay",
+      "kind": "fit",
+      "note": "forged AgilityPerch mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Agility perch",
+      "aClass": "agility",
+      "allowed": "agility",
+      "at": [
+        458.92,
+        -5.46,
+        -518.81
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Chute rail",
+      "bClass": "prop",
+      "depth": 0.64,
+      "island": "Gloomhollow Caverns",
+      "kind": "fit",
+      "note": "forged AgilityPerch mesh vs its assembly's primitive",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Brasscoral Reef",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        360,
+        8,
+        240
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Crownshard Reef",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        900,
+        90,
+        -450
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Eye of the Squall",
+      "aClass": "statue",
+      "allowed": "sky-landmarks",
+      "at": [
+        740,
+        70,
+        -330
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Frostbitten Hulk",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        560.02,
+        30,
+        170
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Galleon's Grave",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        479.91,
+        20,
+        -310.07
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Lantern Rock",
+      "aClass": "statue",
+      "allowed": "hanging-light",
+      "at": [
+        -300,
+        12,
+        -380
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Mosswake Reef",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        -330,
+        -4,
+        80
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Pinewind Gate",
+      "aClass": "statue",
+      "allowed": "sky-landmarks",
+      "at": [
+        -360,
+        40,
+        -230
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Quayside Shallows",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        170,
+        -6,
+        150
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Smuggler's Hull",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        -649.96,
+        -8,
+        209.83
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Sunwheel Spire",
+      "aClass": "statue",
+      "allowed": "sky-landmarks",
+      "at": [
+        -120,
+        30,
+        320
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.The Brass Buoy",
+      "aClass": "statue",
+      "allowed": "sky-landmarks",
+      "at": [
+        150,
+        10,
+        -120
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.The Cinder Barge",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        339.9,
+        -10,
+        -110.07
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.The Gloom Arch",
+      "aClass": "statue",
+      "allowed": "sky-landmarks",
+      "at": [
+        250,
+        -20,
+        -380
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.The Sunken Dreadnought",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        700.03,
+        60,
+        -720
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Tidecrown Reef",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        -340,
+        -2,
+        470
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.AetherIsles.Skyways.Voidglass Reef",
+      "aClass": "rock",
+      "allowed": "sky-landmarks",
+      "at": [
+        600,
+        -24,
+        -420
+      ],
+      "depth": 50,
+      "island": "Skyways",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Agility course Brassfall Scaffold Circuit.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        252.62,
+        7.07,
+        103.93
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Agility course Brassfall Scaffold Circuit.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        216.21,
+        11.25,
+        109.04
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Agility course Brassfall Scaffold Circuit.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        220.95,
+        11.66,
+        111.77
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Shortcut path Skyreach Updraft Climb.Updraft hold",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        312.45,
+        8.65,
+        34.57
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Shortcut path Skyreach Updraft Climb.Updraft hold",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        324.41,
+        14.36,
+        43.11
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Shortcut path Skyreach Updraft Climb.Updraft hold",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        336.38,
+        20.08,
+        51.66
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Shortcut path Skyreach Updraft Climb.Updraft hold",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        348.37,
+        25.81,
+        60.21
+      ],
+      "depth": 50,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Agility course Quay Rigging Run.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -81.58,
+        6.27,
+        -121.97
+      ],
+      "depth": 50,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Agility course Quay Rigging Run.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -36.45,
+        10.59,
+        -131.47
+      ],
+      "depth": 50,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Agility course Quay Rigging Run.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -34.16,
+        10.18,
+        -126.51
+      ],
+      "depth": 50,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        408.1,
+        -8.93,
+        -545.07
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        462.43,
+        -9.97,
+        -567.76
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        472.21,
+        -8.95,
+        -545.16
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        413.7,
+        -5.48,
+        -558.79
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        411.79,
+        -5.07,
+        -554.16
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        468.21,
+        -5.05,
+        -535.85
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Agility course Gloomhollow Chasm Run.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        466.28,
+        -5.46,
+        -531.22
+      ],
+      "depth": 50,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Shortcut path Tidewater Stepping Stones.Drifting stone",
+      "aClass": "rock",
+      "allowed": "drifting",
+      "at": [
+        -414.63,
+        1.66,
+        353.81
+      ],
+      "depth": 50,
+      "island": "Meadow Reach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Shortcut path Tidewater Stepping Stones.Drifting stone",
+      "aClass": "rock",
+      "allowed": "drifting",
+      "at": [
+        -386.96,
+        1.38,
+        333.78
+      ],
+      "depth": 50,
+      "island": "Meadow Reach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Shortcut path Tidewater Stepping Stones.Drifting stone",
+      "aClass": "rock",
+      "allowed": "drifting",
+      "at": [
+        -359.29,
+        1.08,
+        313.73
+      ],
+      "depth": 50,
+      "island": "Meadow Reach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Shortcut path Tidewater Stepping Stones.Drifting stone",
+      "aClass": "rock",
+      "allowed": "drifting",
+      "at": [
+        -331.61,
+        0.79,
+        293.69
+      ],
+      "depth": 50,
+      "island": "Meadow Reach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Shortcut path Tidewater Stepping Stones.Drifting stone",
+      "aClass": "rock",
+      "allowed": "drifting",
+      "at": [
+        -303.91,
+        0.51,
+        273.65
+      ],
+      "depth": 50,
+      "island": "Meadow Reach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Agility course Mosswake Hedgerow Hop.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -252.41,
+        4.87,
+        -102.07
+      ],
+      "depth": 50,
+      "island": "Mosswake Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Agility course Mosswake Hedgerow Hop.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -252.52,
+        8.99,
+        -91.92
+      ],
+      "depth": 50,
+      "island": "Mosswake Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Agility course Mosswake Hedgerow Hop.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -252.51,
+        9.4,
+        -86.46
+      ],
+      "depth": 50,
+      "island": "Mosswake Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        418.98,
+        47.05,
+        181.17
+      ],
+      "depth": 50,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        417.27,
+        46.03,
+        207.19
+      ],
+      "depth": 50,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        475.17,
+        44.87,
+        197.1
+      ],
+      "depth": 50,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        469.02,
+        49.4,
+        182.82
+      ],
+      "depth": 50,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        471.14,
+        48.99,
+        187.86
+      ],
+      "depth": 50,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        568.1,
+        86.27,
+        -313.07
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        622.43,
+        86.03,
+        -335.76
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        632.21,
+        87.05,
+        -313.16
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        573.7,
+        89.72,
+        -326.79
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        571.79,
+        90.13,
+        -322.16
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        628.21,
+        90.95,
+        -303.85
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Agility course Tempest Stormrun.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        626.28,
+        90.54,
+        -299.22
+      ],
+      "depth": 50,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Agility course Tidewater Mastwalk.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -528.22,
+        8.03,
+        562.8
+      ],
+      "depth": 50,
+      "island": "Tidewater Shoals",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Agility course Tidewater Mastwalk.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -470.31,
+        8.27,
+        552.7
+      ],
+      "depth": 50,
+      "island": "Tidewater Shoals",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Agility course Tidewater Mastwalk.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -498.56,
+        10.65,
+        578.4
+      ],
+      "depth": 50,
+      "island": "Tidewater Shoals",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Agility course Tidewater Mastwalk.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -493.17,
+        11.06,
+        577.45
+      ],
+      "depth": 50,
+      "island": "Tidewater Shoals",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Agility course Windpine Canopy Loop.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -488.84,
+        30.27,
+        -275.96
+      ],
+      "depth": 50,
+      "island": "Windpine Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Agility course Windpine Canopy Loop.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -434.17,
+        30.03,
+        -256.01
+      ],
+      "depth": 50,
+      "island": "Windpine Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Agility course Windpine Canopy Loop.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -456.9,
+        33.06,
+        -285.89
+      ],
+      "depth": 50,
+      "island": "Windpine Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Agility course Windpine Canopy Loop.Stepping stone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -451.77,
+        32.65,
+        -284.01
+      ],
+      "depth": 50,
+      "island": "Windpine Grove",
+      "kind": "float",
+      "note": "nothing below",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Storm cloud",
+      "aClass": "prop",
+      "allowed": "clouds",
+      "at": [
+        626,
+        140,
+        -265.03
+      ],
+      "depth": 46.88,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "46.88 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Storm cloud",
+      "aClass": "prop",
+      "allowed": "clouds",
+      "at": [
+        574,
+        140,
+        -174.97
+      ],
+      "depth": 45.48,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "45.48 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Storm cloud",
+      "aClass": "prop",
+      "allowed": "clouds",
+      "at": [
+        652,
+        128,
+        -220
+      ],
+      "depth": 37.66,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "37.66 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown dais.Shattered crown.Circlet fragment",
+      "aClass": "prop",
+      "allowed": "shattered-crown",
+      "at": [
+        829.5,
+        159,
+        -597.55
+      ],
+      "depth": 34.2,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "34.20 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown dais.Shattered crown.Circlet fragment",
+      "aClass": "prop",
+      "allowed": "shattered-crown",
+      "at": [
+        829.5,
+        159,
+        -630.45
+      ],
+      "depth": 32.85,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "32.85 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown dais.Shattered crown.Circlet fragment",
+      "aClass": "prop",
+      "allowed": "shattered-crown",
+      "at": [
+        801,
+        159,
+        -614
+      ],
+      "depth": 32.36,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "32.36 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Storm cloud",
+      "aClass": "prop",
+      "allowed": "clouds",
+      "at": [
+        626,
+        134,
+        -174.97
+      ],
+      "depth": 31.4,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "31.40 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown dais.Shattered crown.Circlet fragment",
+      "aClass": "prop",
+      "allowed": "shattered-crown",
+      "at": [
+        810.5,
+        154,
+        -630.45
+      ],
+      "depth": 29.2,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "29.20 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown dais.Shattered crown.Circlet fragment",
+      "aClass": "prop",
+      "allowed": "shattered-crown",
+      "at": [
+        810.5,
+        154,
+        -597.55
+      ],
+      "depth": 27.85,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "27.85 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown dais.Shattered crown.Circlet fragment",
+      "aClass": "prop",
+      "allowed": "shattered-crown",
+      "at": [
+        839,
+        154,
+        -614
+      ],
+      "depth": 24.36,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "24.36 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Storm cloud",
+      "aClass": "prop",
+      "allowed": "clouds",
+      "at": [
+        548,
+        128,
+        -220
+      ],
+      "depth": 23.34,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "23.34 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Agility course Brassfall Scaffold Circuit.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        207.29,
+        8.13,
+        77.86
+      ],
+      "depth": 5.38,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "5.38 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Agility course Tidewater Mastwalk.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -526.51,
+        9.05,
+        536.78
+      ],
+      "depth": 4.22,
+      "island": "Tidewater Shoals",
+      "kind": "float",
+      "note": "4.22 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Agility course Windpine Canopy Loop.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -447.89,
+        31.05,
+        -234.17
+      ],
+      "depth": 3.91,
+      "island": "Windpine Grove",
+      "kind": "float",
+      "note": "3.91 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Agility course Quay Rigging Run.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -30.08,
+        6.03,
+        -117.5
+      ],
+      "depth": 2.84,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "2.84 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Agility course Mosswake Hedgerow Hop.Perch keel",
+      "aClass": "rock",
+      "allowed": "perches",
+      "at": [
+        -207.68,
+        5.53,
+        -76.14
+      ],
+      "depth": 2.47,
+      "island": "Mosswake Grove",
+      "kind": "float",
+      "note": "2.47 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Aether Museum.Curator's statue",
+      "aClass": "statue",
+      "at": [
+        46.14,
+        3.07,
+        46.14
+      ],
+      "depth": 2,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "2.00 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Lookout knoll.Brass spyglass",
+      "aClass": "prop",
+      "at": [
+        -60,
+        7.8,
+        -72
+      ],
+      "depth": 1.55,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "1.55 studs above support",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Guild Terrace.Tanning Rack.Stretched hide",
+      "aClass": "prop",
+      "at": [
+        -30.11,
+        3,
+        265.44
+      ],
+      "depth": 1.4,
+      "island": "Guild Terrace",
+      "kind": "float",
+      "note": "1.40 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Guild Terrace.Guild Hall.Sign Bestiary.Bestiary",
+      "aClass": "sign",
+      "allowed": "mounted",
+      "at": [
+        45.92,
+        6.59,
+        245.98
+      ],
+      "depth": 1.1,
+      "island": "Guild Terrace",
+      "kind": "float",
+      "note": "1.10 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Guild Terrace.Guild Hall.Sign Hall of Mastery.Skill Leaderboard",
+      "aClass": "sign",
+      "allowed": "mounted",
+      "at": [
+        45.92,
+        6.59,
+        218.02
+      ],
+      "depth": 1.1,
+      "island": "Guild Terrace",
+      "kind": "float",
+      "note": "1.10 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Stone Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        226.28,
+        5.9,
+        53.15
+      ],
+      "depth": 0.75,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Cinder Shelf.Ember Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        266.98,
+        -0.1,
+        -175.09
+      ],
+      "depth": 0.75,
+      "island": "Cinder Shelf",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Gale Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        34.35,
+        5.9,
+        -57.17
+      ],
+      "depth": 0.75,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Void Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        436.65,
+        -10.1,
+        -376.13
+      ],
+      "depth": 0.75,
+      "island": "Gloomhollow Caverns",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Guild Terrace.Spark Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        2.28,
+        5.9,
+        275.44
+      ],
+      "depth": 0.75,
+      "island": "Guild Terrace",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Vita Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -196.91,
+        5.9,
+        173.61
+      ],
+      "depth": 0.75,
+      "island": "Meadow Reach",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Tide Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -192.05,
+        5.9,
+        -28.6
+      ],
+      "depth": 0.75,
+      "island": "Mosswake Grove",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Astral Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        386.45,
+        45.9,
+        110.76
+      ],
+      "depth": 0.75,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Torrent Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        603.54,
+        85.9,
+        -179.55
+      ],
+      "depth": 0.75,
+      "island": "Tempest Spire",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Crown Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        774.95,
+        125.9,
+        -632.73
+      ],
+      "depth": 0.75,
+      "island": "The Shattered Crown",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Bind Altar.Altar keystone",
+      "aClass": "rock",
+      "allowed": "stepping-stones",
+      "at": [
+        -454.62,
+        29.9,
+        -179.26
+      ],
+      "depth": 0.75,
+      "island": "Windpine Grove",
+      "kind": "float",
+      "note": "0.75 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Commission Board.Glimmer cluster",
+      "aClass": "prop",
+      "at": [
+        191.09,
+        1.2,
+        -8.42
+      ],
+      "depth": 0.7,
+      "island": "Brassfall Quarry",
+      "kind": "float",
+      "note": "0.70 studs above support",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Summit.Cliff rock",
+      "aClass": "rock",
+      "allowed": "rim-dressing",
+      "at": [
+        443.74,
+        43.06,
+        124.26
+      ],
+      "depth": 0.59,
+      "island": "Skyreach",
+      "kind": "float",
+      "note": "0.59 studs above support",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Artisans' Rise.Alchemist tonic",
+      "aClass": "prop",
+      "allowed": "emblems",
+      "at": [
+        -45.97,
+        7.13,
+        58
+      ],
+      "depth": 0.44,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "0.44 studs above support",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Lookout knoll.Lookout bench",
+      "aClass": "prop",
+      "at": [
+        -66,
+        6.6,
+        -58
+      ],
+      "depth": 0.4,
+      "island": "Compass Quay",
+      "kind": "float",
+      "note": "0.40 studs above support",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.East crag.Cliff rock",
+      "aClass": "rock",
+      "allowed": "rim-dressing",
+      "at": [
+        56.36,
+        3.36,
+        -232.55
+      ],
+      "depth": 0.39,
+      "island": "Warden Reach",
+      "kind": "float",
+      "note": "0.39 studs above support",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Fisher.PropRod",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.2,
+      "island": "Hub",
+      "kind": "held-clip",
+      "note": "Fisher's PropRod (held) passes 0.20 studs into the RightUpperArm at 3.10s of the cast loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.NetMender.PropRod",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.2,
+      "island": "Tidewater",
+      "kind": "held-clip",
+      "note": "NetMender's PropRod (held) passes 0.20 studs into the RightUpperArm at 3.10s of the cast loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.TrophyKeeper.PropRod",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.2,
+      "island": "Tidewater",
+      "kind": "held-clip",
+      "note": "TrophyKeeper's PropRod (held) passes 0.20 studs into the RightUpperArm at 3.10s of the cast loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.UpdraftSupplier.PropRod",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.2,
+      "island": "Skyreach",
+      "kind": "held-clip",
+      "note": "UpdraftSupplier's PropRod (held) passes 0.20 studs into the RightUpperArm at 3.10s of the cast loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "map",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "mapBlock",
+      "bClass": "hud",
+      "depth": 156,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1366x768",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "map",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "mapBlock",
+      "bClass": "hud",
+      "depth": 156,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "map and mapBlock share 156x156 px (100% of the smaller) at 1920x1080",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "map",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "mapBlock",
+      "bClass": "hud",
+      "depth": 118,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "map and mapBlock share 118x118 px (100% of the smaller) at 844x390",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "coachChip",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "featureHud",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coachChip and featureHud share 183x44 px (99% of the smaller) at 844x390",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "coachChip",
+      "aClass": "hud",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "featureHud",
+      "bClass": "hud",
+      "depth": 42,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coachChip and featureHud share 42x44 px (11% of the smaller) at 1366x768",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "coachChip",
+      "aClass": "hud",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "featureHud",
+      "bClass": "hud",
+      "depth": 42,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "coachChip and featureHud share 42x44 px (11% of the smaller) at 1920x1080",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "action",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "band",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "action and band share 500x30 px (100% of the smaller) at 1366x768",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "action",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "band",
+      "bClass": "hud",
+      "depth": 30,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "action and band share 500x30 px (100% of the smaller) at 1920x1080",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "action",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "band",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "action and band share 436x26 px (100% of the smaller) at 844x390",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1366x768",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "band",
+      "aClass": "hud",
+      "allowed": "container",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "pouchChip",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "band and pouchChip share 220x26 px (100% of the smaller) at 1920x1080",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "duelHud",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 12,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "duelHud and shipHud share 296x12 px (11% of the smaller) at 844x390",
+      "owner": "hud",
+      "severity": "high"
+    },
+    {
+      "a": "shipHud",
+      "aClass": "hud",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 144,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "shipHud and toastStack share 420x144 px (100% of the smaller) at 1366x768 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "shipHud",
+      "aClass": "hud",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 144,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "shipHud and toastStack share 420x144 px (100% of the smaller) at 1920x1080 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 96,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and shipHud share 300x96 px (94% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "shipHud",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 92,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "shipHud and toastStack share 316x92 px (95% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "duelHud",
+      "bClass": "hud",
+      "depth": 89,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and duelHud share 384x89 px (75% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "levelBanner",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "shipHud",
+      "bClass": "hud",
+      "depth": 60,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "levelBanner and shipHud share 120x60 px (100% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "shipHud",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "xpToast",
+      "bClass": "hud",
+      "depth": 46,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "shipHud and xpToast share 170x46 px (89% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1366x768 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "exclusive-context",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "coachChip",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "coach and coachChip share 360x44 px (100% of the smaller) at 1920x1080 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "setChip",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 44,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "setChip and toastStack share 190x44 px (100% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "heartChip",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 31,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "heartChip and toastStack share 31x44 px (70% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "pouchChip",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "pouchChip and toastStack share 187x26 px (93% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "medium"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 107,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and toastStack share 352x107 px (62% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "levelBanner",
+      "bClass": "hud",
+      "depth": 60,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and levelBanner share 120x60 px (100% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "levelBanner",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 60,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "levelBanner and toastStack share 120x60 px (100% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "xpDrops",
+      "bClass": "hud",
+      "depth": 46,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and xpDrops share 66x46 px (55% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "xpToast",
+      "bClass": "hud",
+      "depth": 46,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and xpToast share 190x46 px (100% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "toastStack",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "xpToast",
+      "bClass": "hud",
+      "depth": 46,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "toastStack and xpToast share 190x46 px (100% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "at": [
+        1366,
+        768,
+        0
+      ],
+      "b": "featureHud",
+      "bClass": "hud",
+      "depth": 42,
+      "island": "desktop-768",
+      "kind": "hud-overlap",
+      "note": "coach and featureHud share 42x176 px (14% of the smaller) at 1366x768 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "at": [
+        1920,
+        1080,
+        0
+      ],
+      "b": "featureHud",
+      "bClass": "hud",
+      "depth": 42,
+      "island": "desktop-1080",
+      "kind": "hud-overlap",
+      "note": "coach and featureHud share 42x176 px (14% of the smaller) at 1920x1080 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "toastStack",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "xpDrops",
+      "bClass": "hud",
+      "depth": 26,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "toastStack and xpDrops share 26x46 px (21% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "duelHud",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "toastStack",
+      "bClass": "hud",
+      "depth": 8,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "duelHud and toastStack share 348x8 px (6% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "coach",
+      "aClass": "hud",
+      "allowed": "modal-coach",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "setChip",
+      "bClass": "hud",
+      "depth": 7,
+      "island": "phone-landscape",
+      "kind": "hud-overlap",
+      "note": "coach and setChip share 159x7 px (13% of the smaller) at 844x390 (transient)",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "IsleCrypts.CryptHud.Body.PipOssric.Short",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "IsleCrypts.CryptHud.Body.PipOssric.Rest",
+      "bClass": "hud",
+      "depth": 4,
+      "island": "Popup-LeaveCrypt @ phone-landscape",
+      "kind": "hud-text",
+      "note": "text boxes overlap 6x4 px",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "IsleCrypts.CryptHud.Body.PipVeyl.Short",
+      "aClass": "hud",
+      "at": [
+        844,
+        390,
+        0
+      ],
+      "b": "IsleCrypts.CryptHud.Body.PipVeyl.Rest",
+      "bClass": "hud",
+      "depth": 4,
+      "island": "Popup-LeaveCrypt @ phone-landscape",
+      "kind": "hud-text",
+      "note": "text boxes overlap 6x4 px",
+      "owner": "hud",
+      "severity": "low"
+    },
+    {
+      "a": "Compass Quay.Forgemaster",
+      "aClass": "npc",
+      "at": [
+        -58.06,
+        6.5,
+        43.23
+      ],
+      "b": "Workspace.Islands.Compass Quay.Artisans' Rise.Starforge.Counter",
+      "bClass": "stall",
+      "depth": 0.9,
+      "island": "Compass Quay",
+      "kind": "npc-embedded",
+      "note": "Forgemaster stands inside Counter",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "npc.Runebinder.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.32,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "Runebinder's Cloak (cape) passes 0.32 studs into the LeftUpperArm at 0.70s of the rune loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Barrowsmith.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.29,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "Barrowsmith's Cloak (cape) passes 0.29 studs into the RightUpperArm at 0.71s of the hammer loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.CouncilClerk.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.29,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "CouncilClerk's Cloak (cape) passes 0.29 studs into the RightUpperArm at 0.00s of the tally loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Astronomer.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Skyreach",
+      "kind": "outfit-clip",
+      "note": "Astronomer's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.05s of the read loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.CrownArchivist.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "ShatteredCrown",
+      "kind": "outfit-clip",
+      "note": "CrownArchivist's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.05s of the read loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Grovekeeper.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "Grovekeeper's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.50s of the channel loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Resonator.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "Resonator's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.50s of the channel loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SlayerVesper.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "SlayerVesper's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.50s of the channel loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StormScribe.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "StormScribe's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.05s of the read loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryArchivist.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "StoryArchivist's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.05s of the read loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryLoomwright.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "ShatteredCrown",
+      "kind": "outfit-clip",
+      "note": "StoryLoomwright's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.50s of the channel loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StorySeer.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "StorySeer's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.50s of the channel loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryStargazer.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Skyreach",
+      "kind": "outfit-clip",
+      "note": "StoryStargazer's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.05s of the read loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.WarpKeeper.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.28,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "WarpKeeper's Cloak (cape) passes 0.28 studs into the LeftUpperArm at 4.50s of the channel loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.CrystalReader.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.27,
+      "island": "Gloomhollow",
+      "kind": "outfit-clip",
+      "note": "CrystalReader's Cloak (cape) passes 0.27 studs into the RightUpperArm at 2.40s of the lantern loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Forager.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.27,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "Forager's Cloak (cape) passes 0.27 studs into the LeftUpperArm at 1.40s of the offer loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Guide.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.27,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "Guide's Cloak (cape) passes 0.27 studs into the LeftUpperArm at 3.10s of the wave loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SlayerMaelis.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.27,
+      "island": "Gloomhollow",
+      "kind": "outfit-clip",
+      "note": "SlayerMaelis's Cloak (cape) passes 0.27 studs into the RightUpperArm at 2.40s of the lantern loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryCaptain.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.27,
+      "island": "Tidewater",
+      "kind": "outfit-clip",
+      "note": "StoryCaptain's Cloak (cape) passes 0.27 studs into the RightUpperArm at 3.75s of the cast loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryWick.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.27,
+      "island": "Gloomhollow",
+      "kind": "outfit-clip",
+      "note": "StoryWick's Cloak (cape) passes 0.27 studs into the RightUpperArm at 2.40s of the lantern loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Shepherd.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "LeftUpperArm",
+      "depth": 0.26,
+      "island": "Meadow",
+      "kind": "outfit-clip",
+      "note": "Shepherd's Cloak (cape) passes 0.26 studs into the LeftUpperArm at 8.00s of the lean loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.CanopyWarden.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.23,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "CanopyWarden's Cloak (cape) passes 0.23 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Shardkeeper.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.23,
+      "island": "ShatteredCrown",
+      "kind": "outfit-clip",
+      "note": "Shardkeeper's Cloak (cape) passes 0.23 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Slayer.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.23,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "Slayer's Cloak (cape) passes 0.23 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SlayerCorvane.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.23,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "SlayerCorvane's Cloak (cape) passes 0.23 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SpireSentinel.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.23,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "SpireSentinel's Cloak (cape) passes 0.23 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryStormward.Cloak",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.23,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "StoryStormward's Cloak (cape) passes 0.23 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryQuarrymaster.Apron",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "Head",
+      "depth": 0.19,
+      "island": "Quarry",
+      "kind": "outfit-clip",
+      "note": "StoryQuarrymaster's Apron (apron) passes 0.19 studs into the Head at 2.20s of the mine loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.RoostKeeper.Apron",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "Head",
+      "depth": 0.18,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "RoostKeeper's Apron (apron) passes 0.18 studs into the Head at 2.40s of the lantern loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SlayerCorvane.HatHood",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.18,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "SlayerCorvane's HatHood (hat) passes 0.18 studs into the RightUpperArm at 2.40s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Shardkeeper.Tabard",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.17,
+      "island": "ShatteredCrown",
+      "kind": "outfit-clip",
+      "note": "Shardkeeper's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.Slayer.Tabard",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.17,
+      "island": "Hub",
+      "kind": "outfit-clip",
+      "note": "Slayer's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SlayerCorvane.Tabard",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.17,
+      "island": "Windpine",
+      "kind": "outfit-clip",
+      "note": "SlayerCorvane's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.SpireSentinel.Tabard",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.17,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "SpireSentinel's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StoryStormward.Tabard",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "RightUpperArm",
+      "depth": 0.17,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "StoryStormward's Tabard (tabard) passes 0.17 studs into the RightUpperArm at 4.00s of the guard loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "npc.StormScribe.HatHood",
+      "aClass": "outfit",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "b": "UpperTorso",
+      "depth": 0.15,
+      "island": "Tempest",
+      "kind": "outfit-clip",
+      "note": "StormScribe's HatHood (hat) passes 0.15 studs into the UpperTorso at 2.20s of the read loop",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Storm cloud",
+      "aClass": "prop",
+      "allowed": "clouds",
+      "at": [
+        581.99,
+        134,
+        -265.03
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Storm spire.Spire stone",
+      "bClass": "statue",
+      "depth": 6.97,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Pine tree.Trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -440,
+        30.17,
+        -140
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Towering windpine.Pine trunk",
+      "bClass": "tree",
+      "depth": 6.75,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Pine tree.Trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -560,
+        30.17,
+        -130
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Towering windpine.Pine trunk",
+      "bClass": "tree",
+      "depth": 5.3,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        722.8,
+        122.23,
+        -540.44
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "prop",
+      "depth": 3.39,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Grotto.Roof crag",
+      "aClass": "rock",
+      "allowed": "cave-roof",
+      "at": [
+        416.01,
+        9.07,
+        -425.57
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Grotto.Stalactite",
+      "bClass": "prop",
+      "depth": 2.7,
+      "island": "Gloomhollow Caverns",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        925.73,
+        127.93,
+        -664.79
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "prop",
+      "depth": 2.68,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Rock outcrop.Outcrop rock",
+      "aClass": "rock",
+      "at": [
+        -277.92,
+        1.57,
+        -31.45
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Pine tree.Trunk",
+      "bClass": "tree",
+      "depth": 2.67,
+      "island": "Mosswake Grove",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Rock outcrop.Outcrop rock",
+      "aClass": "rock",
+      "at": [
+        -256.01,
+        1.71,
+        53.51
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Pine tree.Trunk",
+      "bClass": "tree",
+      "depth": 2.26,
+      "island": "Mosswake Grove",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        884.79,
+        125.9,
+        -494.27
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "prop",
+      "depth": 2.18,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        846.61,
+        118.92,
+        -710.85
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "rock",
+      "depth": 1.87,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Vault pier",
+      "aClass": "prop",
+      "at": [
+        -3.1,
+        3.5,
+        -280.03
+      ],
+      "b": "Workspace.Islands.Warden Reach.ExpeditionGate",
+      "bClass": "prop",
+      "depth": 1.8,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Vault pier",
+      "aClass": "prop",
+      "at": [
+        3.1,
+        3.5,
+        -280.03
+      ],
+      "b": "Workspace.Islands.Warden Reach.ExpeditionGate",
+      "bClass": "prop",
+      "depth": 1.8,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Shore boulder",
+      "aClass": "rock",
+      "allowed": "rock-cluster",
+      "at": [
+        -598.79,
+        2.65,
+        402.76
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Dune.Cliff rock",
+      "bClass": "rock",
+      "depth": 1.78,
+      "island": "Tidewater Shoals",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Windpine.Sculpted windpine",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -191.24,
+        4.06,
+        30
+      ],
+      "b": "Mosswake Grove.Terrain WillowTree",
+      "bClass": "terrainTree",
+      "depth": 1.67,
+      "island": "Mosswake Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Vault lintel",
+      "aClass": "prop",
+      "at": [
+        0,
+        7.5,
+        -280.03
+      ],
+      "b": "Workspace.Islands.Warden Reach.ExpeditionGate",
+      "bClass": "prop",
+      "depth": 1.6,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        788.72,
+        133.4,
+        -469.7
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "rock",
+      "depth": 1.59,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        749.99,
+        131.97,
+        -714.25
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "prop",
+      "depth": 1.58,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        -178.82,
+        -1.25,
+        136.96
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Rock outcrop.Outcrop rock",
+      "bClass": "rock",
+      "depth": 1.53,
+      "island": "Meadow Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Aetherheart Log tree.Aetherheart trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -509.28,
+        33.75,
+        -178.89
+      ],
+      "b": "Windpine Grove.Terrain SpirePine",
+      "bClass": "terrainTree",
+      "depth": 1.49,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        950.3,
+        130.64,
+        -568.72
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "rock",
+      "depth": 1.45,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Signal prism",
+      "aClass": "prop",
+      "at": [
+        -16,
+        5.81,
+        -258
+      ],
+      "b": "Workspace.Islands.Warden Reach.Waystone",
+      "bClass": "statue",
+      "depth": 1.44,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Signal prism",
+      "aClass": "prop",
+      "at": [
+        16,
+        5.81,
+        -258
+      ],
+      "b": "Workspace.Islands.Warden Reach.Waystone",
+      "bClass": "statue",
+      "depth": 1.44,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Signal prism",
+      "aClass": "prop",
+      "at": [
+        -16,
+        5.81,
+        -202
+      ],
+      "b": "Workspace.Islands.Warden Reach.Waystone",
+      "bClass": "statue",
+      "depth": 1.44,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Signal prism",
+      "aClass": "prop",
+      "at": [
+        -16,
+        5.81,
+        -182
+      ],
+      "b": "Workspace.Islands.Warden Reach.Waystone",
+      "bClass": "statue",
+      "depth": 1.44,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Signal prism",
+      "aClass": "prop",
+      "at": [
+        16,
+        5.81,
+        -202
+      ],
+      "b": "Workspace.Islands.Warden Reach.Waystone",
+      "bClass": "statue",
+      "depth": 1.44,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Warden Reach.Signal prism",
+      "aClass": "prop",
+      "at": [
+        16,
+        5.81,
+        -182
+      ],
+      "b": "Workspace.Islands.Warden Reach.Waystone",
+      "bClass": "statue",
+      "depth": 1.44,
+      "island": "Warden Reach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Brassfall Skydock.Harbour board",
+      "aClass": "sign",
+      "at": [
+        283.11,
+        2.23,
+        41.91
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Rock outcrop.Outcrop rock",
+      "bClass": "rock",
+      "depth": 1.43,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Mote Shrine.Mote shrine stone",
+      "aClass": "statue",
+      "allowed": "fx-bits",
+      "at": [
+        413.96,
+        42.71,
+        138.54
+      ],
+      "b": "Workspace.Islands.Skyreach.Rich Aetherite seam.Rich Aetherite seam",
+      "bClass": "prop",
+      "depth": 1.4,
+      "island": "Skyreach",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shard crystal",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        699.43,
+        123.51,
+        -628.95
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "bClass": "rock",
+      "depth": 1.37,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Shore boulder",
+      "aClass": "rock",
+      "allowed": "rock-cluster",
+      "at": [
+        735.74,
+        121.43,
+        -637.47
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Rock outcrop.Outcrop rock",
+      "bClass": "rock",
+      "depth": 1.35,
+      "island": "The Shattered Crown",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Lamp post.Bronze mast",
+      "aClass": "lamp",
+      "at": [
+        -238,
+        1.93,
+        40
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Windpine.Sculpted windpine",
+      "bClass": "tree",
+      "depth": 1.17,
+      "island": "Mosswake Grove",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Towering windpine.Pine trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -495.95,
+        29.81,
+        -218.76
+      ],
+      "b": "Windpine Grove.Terrain BroadleafTree",
+      "bClass": "terrainTree",
+      "depth": 1.15,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        574.99,
+        83,
+        -245.46
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 1.11,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        625.9,
+        83,
+        -245.46
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 1.11,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        574.99,
+        83,
+        -194.54
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 1.11,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        625.9,
+        83,
+        -194.54
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 1.11,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Windpine.Sculpted windpine",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -189.93,
+        4.06,
+        30.88
+      ],
+      "b": "Mosswake Grove.Terrain WillowTree",
+      "bClass": "terrainTree",
+      "depth": 1.04,
+      "island": "Mosswake Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Windpine Log tree.Pine trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -549.35,
+        32.91,
+        -192.84
+      ],
+      "b": "Windpine Grove.Terrain SpirePine",
+      "bClass": "terrainTree",
+      "depth": 1.01,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Towering windpine.Pine trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -539.63,
+        29.34,
+        -201.63
+      ],
+      "b": "Windpine Grove.Terrain WillowTree",
+      "bClass": "terrainTree",
+      "depth": 0.97,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Shore boulder",
+      "aClass": "rock",
+      "allowed": "rock-cluster",
+      "at": [
+        290.08,
+        0.82,
+        35.74
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Rock outcrop.Outcrop rock",
+      "bClass": "rock",
+      "depth": 0.94,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Aetherheart Log tree.Aetherheart trunk",
+      "aClass": "tree",
+      "allowed": "canopy-merge",
+      "at": [
+        -510.35,
+        32.36,
+        -174.17
+      ],
+      "b": "Windpine Grove.Terrain SpirePine",
+      "bClass": "terrainTree",
+      "depth": 0.94,
+      "island": "Windpine Grove",
+      "kind": "overlap",
+      "owner": "terrain",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Shore boulder",
+      "aClass": "rock",
+      "allowed": "rock-cluster",
+      "at": [
+        408.96,
+        -14.85,
+        -368.22
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Rock outcrop.Outcrop rock",
+      "bClass": "rock",
+      "depth": 0.86,
+      "island": "Gloomhollow Caverns",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Lamp post.Aether lantern",
+      "aClass": "prop",
+      "at": [
+        -238,
+        4.14,
+        40
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Windpine.Sculpted windpine",
+      "bClass": "tree",
+      "depth": 0.81,
+      "island": "Mosswake Grove",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Artisans' Rise.Smith's pickaxe",
+      "aClass": "prop",
+      "at": [
+        -56.95,
+        7.86,
+        40.22
+      ],
+      "b": "Workspace.Islands.Compass Quay.Artisans' Rise.Starforge.Counter",
+      "bClass": "stall",
+      "depth": 0.8,
+      "island": "Compass Quay",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        574.26,
+        83,
+        -245.46
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 0.76,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        625.17,
+        83,
+        -245.46
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 0.76,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        574.26,
+        83,
+        -194.54
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 0.76,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Pylon brace",
+      "aClass": "prop",
+      "at": [
+        625.17,
+        83,
+        -194.54
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Pylon shaft",
+      "bClass": "statue",
+      "depth": 0.76,
+      "island": "Tempest Spire",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Guild Terrace.Skyway dais",
+      "aClass": "prop",
+      "at": [
+        -31.56,
+        0.15,
+        288.05
+      ],
+      "b": "Workspace.Islands.Guild Terrace.Pine tree.Trunk",
+      "bClass": "tree",
+      "depth": 0.7,
+      "island": "Guild Terrace",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Old crane",
+      "aClass": "prop",
+      "at": [
+        206.36,
+        4.93,
+        40
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Hoist support",
+      "bClass": "statue",
+      "depth": 0.43,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Artisans' Rise.Smith's blade",
+      "aClass": "prop",
+      "at": [
+        -65.99,
+        6.78,
+        51.97
+      ],
+      "b": "Workspace.Islands.Compass Quay.Artisans' Rise.Bladesmith rack",
+      "bClass": "prop",
+      "depth": 0.43,
+      "island": "Compass Quay",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Old crane",
+      "aClass": "prop",
+      "at": [
+        214,
+        4.85,
+        40
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Hoist support",
+      "bClass": "prop",
+      "depth": 0.3,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Old crane",
+      "aClass": "prop",
+      "at": [
+        222,
+        4.85,
+        40
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Hoist support",
+      "bClass": "prop",
+      "depth": 0.3,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Old crane",
+      "aClass": "prop",
+      "at": [
+        230,
+        4.85,
+        40
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Hoist support",
+      "bClass": "prop",
+      "depth": 0.3,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Old crane",
+      "aClass": "prop",
+      "at": [
+        237.82,
+        4.85,
+        40
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Hoist support",
+      "bClass": "prop",
+      "depth": 0.3,
+      "island": "Brassfall Quarry",
+      "kind": "overlap",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "rig.serpent",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.03,
+      "island": "(rig serpent)",
+      "kind": "rig-ground",
+      "note": "strike pose: lowest point -3.23 sinks below the ground -2.20",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.lurker",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.89,
+      "island": "(rig lurker)",
+      "kind": "rig-ground",
+      "note": "strike pose: lowest point -2.49 sinks below the ground -1.60",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.crab",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.67,
+      "island": "(rig crab)",
+      "kind": "rig-ground",
+      "note": "windup pose: lowest point -2.07 sinks below the ground -1.40",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.crawler",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.58,
+      "island": "(rig crawler)",
+      "kind": "rig-ground",
+      "note": "strike pose: lowest point -1.68 sinks below the ground -1.10",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.crawler",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.55,
+      "island": "(rig crawler)",
+      "kind": "rig-ground",
+      "note": "windup pose: lowest point -1.65 sinks below the ground -1.10",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.lurker",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.53,
+      "island": "(rig lurker)",
+      "kind": "rig-ground",
+      "note": "windup pose: lowest point -2.13 sinks below the ground -1.60",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.mite",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.38,
+      "island": "(rig mite)",
+      "kind": "rig-ground",
+      "note": "strike pose: lowest point -1.68 sinks below the ground -1.30",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.blob",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.37,
+      "island": "(rig blob)",
+      "kind": "rig-ground",
+      "note": "strike pose: lowest point -1.87 sinks below the ground -1.50",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 2.05,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "gait 90 pose: Z extent 6.85 is 2.28x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "high"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.98,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "strike pose: Z extent 6.78 is 2.26x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "high"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.81,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "gait 90 pose: Z extent 8.21 is 2.05x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "high"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.72,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "strike pose: Z extent 8.12 is 2.03x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "high"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.64,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "gait 0 pose: Z extent 6.44 is 2.15x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "high"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.55,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "windup pose: Z extent 7.95 is 1.99x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "high"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.32,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "gait 0 pose: Z extent 7.72 is 1.93x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.25,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "windup pose: Z extent 6.05 is 2.02x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.23,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "gait 180 pose: Z extent 6.03 is 2.01x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 1.21,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "flinch pose: Z extent 6.01 is 2.00x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.92,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "gait 270 pose: Z extent 5.72 is 1.91x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.82,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "gait 180 pose: Z extent 7.22 is 1.81x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.81,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "flinch pose: Z extent 7.21 is 1.80x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.gargant",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.68,
+      "island": "(rig gargant)",
+      "kind": "rig-hitbox",
+      "note": "windup pose: Z extent 7.08 is 1.77x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.46,
+      "island": "(rig sovereign)",
+      "kind": "rig-hitbox",
+      "note": "gait 270 pose: Z extent 6.86 is 1.71x its 4.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.serpent",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.09,
+      "island": "(rig serpent)",
+      "kind": "rig-hitbox",
+      "note": "strike pose: Y extent 7.13 is 1.62x its 4.4 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.07,
+      "island": "(rig sentinel)",
+      "kind": "rig-hitbox",
+      "note": "rest pose: Z extent 4.87 is 1.62x its 3.0 hitbox side (limit 1.6x)",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.sentinel",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.77,
+      "island": "(rig sentinel)",
+      "kind": "rig-self",
+      "note": "windup pose: StoneArm #3 / CrystalShard #8 interpenetrate",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.sovereign",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.73,
+      "island": "(rig sovereign)",
+      "kind": "rig-self",
+      "note": "windup pose: SovereignArm #4 / CrystalShard #7 interpenetrate",
+      "owner": "art",
+      "severity": "medium"
+    },
+    {
+      "a": "rig.spider",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.59,
+      "island": "(rig spider)",
+      "kind": "rig-self",
+      "note": "gait 270 pose: SpiderLeg #5 / SpiderLeg #7 interpenetrate",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.wyrm",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.51,
+      "island": "(rig wyrm)",
+      "kind": "rig-self",
+      "note": "gait 270 pose: DrakeWing #2 / DrakeWing #7 interpenetrate",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.seer",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.5,
+      "island": "(rig seer)",
+      "kind": "rig-self",
+      "note": "windup pose: WraithArm #1 / CrystalShard #6 interpenetrate",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.stalker",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.46,
+      "island": "(rig stalker)",
+      "kind": "rig-self",
+      "note": "gait 90 pose: PawLeg #2 / PawLeg #4 interpenetrate",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.serpent",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.39,
+      "island": "(rig serpent)",
+      "kind": "rig-self",
+      "note": "gait 180 pose: SerpentCoil #2 / SerpentTail #4 interpenetrate",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "rig.crab",
+      "aClass": "creature",
+      "at": [
+        0,
+        0,
+        0
+      ],
+      "depth": 0.34,
+      "island": "(rig crab)",
+      "kind": "rig-self",
+      "note": "windup pose: ChitinLeg #2 / CrabClaw #8 interpenetrate",
+      "owner": "art",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Drifting shard",
+      "aClass": "prop",
+      "allowed": "drifting",
+      "at": [
+        722.8,
+        119.36,
+        -540.44
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Floating foundation",
+      "depth": 13.6,
+      "island": "The Shattered Crown",
+      "kind": "sink",
+      "note": "17.13 of 23.53 studs below the surface (limit 3.53)",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Brassfall Skydock.Mooring bollard",
+      "aClass": "prop",
+      "at": [
+        297.35,
+        1.72,
+        46.1
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Brassfall Skydock.Skydock pier",
+      "depth": 1.37,
+      "island": "Brassfall Quarry",
+      "kind": "sink",
+      "note": "1.72 of 2.34 studs below the surface (limit 0.35)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Compass Quay Skydock.Mooring bollard",
+      "aClass": "prop",
+      "at": [
+        115.17,
+        1.72,
+        42.07
+      ],
+      "b": "Workspace.Islands.Compass Quay.Compass Quay Skydock.Skydock pier",
+      "depth": 1.37,
+      "island": "Compass Quay",
+      "kind": "sink",
+      "note": "1.72 of 2.34 studs below the surface (limit 0.35)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Skyreach Skydock.Mooring bollard",
+      "aClass": "prop",
+      "at": [
+        430,
+        41.72,
+        183.63
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "depth": 1.37,
+      "island": "Skyreach",
+      "kind": "sink",
+      "note": "1.72 of 2.34 studs below the surface (limit 0.35)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Tidewater Skydock.Mooring bollard",
+      "aClass": "prop",
+      "at": [
+        -443.82,
+        3.72,
+        375.87
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Tidewater Skydock.Skydock pier",
+      "depth": 1.37,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "1.72 of 2.34 studs below the surface (limit 0.35)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Windpine Skydock.Mooring bollard",
+      "aClass": "prop",
+      "at": [
+        -411.81,
+        25.72,
+        -131.72
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Windpine Skydock.Skydock pier",
+      "depth": 1.37,
+      "island": "Windpine Grove",
+      "kind": "sink",
+      "note": "1.72 of 2.34 studs below the surface (limit 0.35)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        566.43,
+        79.29,
+        -283.65
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Floating foundation",
+      "depth": 0.89,
+      "island": "Tempest Spire",
+      "kind": "sink",
+      "note": "1.14 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        537.33,
+        79.29,
+        -186.21
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Floating foundation",
+      "depth": 0.89,
+      "island": "Tempest Spire",
+      "kind": "sink",
+      "note": "1.14 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        652.89,
+        79.29,
+        -267.81
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Floating foundation",
+      "depth": 0.89,
+      "island": "Tempest Spire",
+      "kind": "sink",
+      "note": "1.14 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        621.66,
+        79.29,
+        -152.13
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Floating foundation",
+      "depth": 0.89,
+      "island": "Tempest Spire",
+      "kind": "sink",
+      "note": "1.14 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Tempest Spire.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        657.96,
+        79.29,
+        -178.5
+      ],
+      "b": "Workspace.Islands.Tempest Spire.Floating foundation",
+      "depth": 0.89,
+      "island": "Tempest Spire",
+      "kind": "sink",
+      "note": "1.14 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Chute rail",
+      "aClass": "prop",
+      "at": [
+        428.51,
+        43.4,
+        172.6
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "depth": 0.88,
+      "island": "Skyreach",
+      "kind": "sink",
+      "note": "2.62 of 11.60 studs below the surface (limit 1.74)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Chute rail",
+      "aClass": "prop",
+      "at": [
+        430.15,
+        43.4,
+        174.87
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "depth": 0.88,
+      "island": "Skyreach",
+      "kind": "sink",
+      "note": "2.62 of 11.60 studs below the surface (limit 1.74)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.AetherIsles.Shardhollow.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        1469.23,
+        199.27,
+        1441.66
+      ],
+      "b": "Workspace.AetherIsles.Shardhollow.Floating foundation",
+      "depth": 0.87,
+      "island": "Shardhollow",
+      "kind": "sink",
+      "note": "1.12 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.AetherIsles.Shardhollow.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        1442.61,
+        199.27,
+        1530.94
+      ],
+      "b": "Workspace.AetherIsles.Shardhollow.Floating foundation",
+      "depth": 0.87,
+      "island": "Shardhollow",
+      "kind": "sink",
+      "note": "1.12 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.AetherIsles.Shardhollow.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        1548.44,
+        199.27,
+        1456.22
+      ],
+      "b": "Workspace.AetherIsles.Shardhollow.Floating foundation",
+      "depth": 0.87,
+      "island": "Shardhollow",
+      "kind": "sink",
+      "note": "1.12 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.AetherIsles.Shardhollow.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        1519.84,
+        199.27,
+        1562.16
+      ],
+      "b": "Workspace.AetherIsles.Shardhollow.Floating foundation",
+      "depth": 0.87,
+      "island": "Shardhollow",
+      "kind": "sink",
+      "note": "1.12 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.AetherIsles.Shardhollow.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        1553.08,
+        199.27,
+        1538.01
+      ],
+      "b": "Workspace.AetherIsles.Shardhollow.Floating foundation",
+      "depth": 0.87,
+      "island": "Shardhollow",
+      "kind": "sink",
+      "note": "1.12 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Cinder Shelf.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        171.63,
+        -6.74,
+        -194.86
+      ],
+      "b": "Workspace.Islands.Cinder Shelf.Floating foundation",
+      "depth": 0.86,
+      "island": "Cinder Shelf",
+      "kind": "sink",
+      "note": "1.11 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Cinder Shelf.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        262.43,
+        -6.74,
+        -235.43
+      ],
+      "b": "Workspace.Islands.Cinder Shelf.Floating foundation",
+      "depth": 0.86,
+      "island": "Cinder Shelf",
+      "kind": "sink",
+      "note": "1.11 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Cinder Shelf.Shore ledge",
+      "aClass": "prop",
+      "allowed": "rim-dressing",
+      "at": [
+        277.13,
+        -6.74,
+        -149.01
+      ],
+      "b": "Workspace.Islands.Cinder Shelf.Floating foundation",
+      "depth": 0.86,
+      "island": "Cinder Shelf",
+      "kind": "sink",
+      "note": "1.11 of 1.20 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Grotto.Abyss Koi fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        409.93,
+        -15.26,
+        -422.88
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Grotto.Abyss Koi fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Gloomhollow Caverns",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Gloomhollow Caverns.Grotto.Abyss Koi fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        409.13,
+        -15.26,
+        -420.2
+      ],
+      "b": "Workspace.Islands.Gloomhollow Caverns.Grotto.Abyss Koi fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Gloomhollow Caverns",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Lanternray fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -559.6,
+        2.74,
+        428.6
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Lanternray fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Lanternray fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -559.6,
+        2.74,
+        431.4
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Lanternray fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Leviathan Scale fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -482.4,
+        2.74,
+        460.6
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Leviathan Scale fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Leviathan Scale fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -482.4,
+        2.74,
+        463.4
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Leviathan Scale fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -547.4,
+        2.74,
+        414.4
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -544.6,
+        2.74,
+        414.4
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -491.4,
+        2.74,
+        473.6
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        -488.6,
+        2.74,
+        473.6
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Stormeel fishing spot.Fishing pier",
+      "depth": 0.47,
+      "island": "Tidewater Shoals",
+      "kind": "sink",
+      "note": "0.74 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Riftfin fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        817.6,
+        120.73,
+        -561.4
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Riftfin fishing spot.Fishing pier",
+      "depth": 0.46,
+      "island": "The Shattered Crown",
+      "kind": "sink",
+      "note": "0.73 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.The Shattered Crown.Riftfin fishing spot.Pier post",
+      "aClass": "prop",
+      "at": [
+        817.6,
+        120.73,
+        -558.6
+      ],
+      "b": "Workspace.Islands.The Shattered Crown.Riftfin fishing spot.Fishing pier",
+      "depth": 0.46,
+      "island": "The Shattered Crown",
+      "kind": "sink",
+      "note": "0.73 of 1.80 studs below the surface (limit 0.27)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Shore boulder",
+      "aClass": "rock",
+      "allowed": "rocks-bedded",
+      "at": [
+        429.32,
+        41.72,
+        172.82
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "depth": 0.38,
+      "island": "Skyreach",
+      "kind": "sink",
+      "note": "2.42 of 3.72 studs below the surface (limit 2.05)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Fence post",
+      "aClass": "prop",
+      "at": [
+        -272.93,
+        0,
+        143.2
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Meadow",
+      "depth": 0.1,
+      "island": "Meadow Reach",
+      "kind": "sink",
+      "note": "0.40 of 2.00 studs below the surface (limit 0.30)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Fence post",
+      "aClass": "prop",
+      "at": [
+        -279.77,
+        0,
+        151.36
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Meadow",
+      "depth": 0.1,
+      "island": "Meadow Reach",
+      "kind": "sink",
+      "note": "0.40 of 2.00 studs below the surface (limit 0.30)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Fence post",
+      "aClass": "prop",
+      "at": [
+        -281.99,
+        0,
+        161.77
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Meadow",
+      "depth": 0.1,
+      "island": "Meadow Reach",
+      "kind": "sink",
+      "note": "0.40 of 2.00 studs below the surface (limit 0.30)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -205.35,
+        0.3,
+        9.34
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -204.29,
+        0.3,
+        8.53
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -205.37,
+        0.3,
+        10.62
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -203.05,
+        0.3,
+        8.84
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -204.34,
+        0.3,
+        11.46
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -203.09,
+        0.3,
+        11.19
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -263.35,
+        3.3,
+        23.34
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -262.29,
+        3.3,
+        22.53
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -263.37,
+        3.3,
+        24.62
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -261.05,
+        3.3,
+        22.84
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -262.34,
+        3.3,
+        25.46
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Sculpted moonbloom",
+      "aClass": "prop",
+      "at": [
+        -261.09,
+        3.3,
+        25.19
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Moss terrace.Meadow Herb patch.Herb bed",
+      "depth": 0.03,
+      "island": "Mosswake Grove",
+      "kind": "sink",
+      "note": "0.28 of 1.38 studs below the surface (limit 0.25)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Fence post",
+      "aClass": "prop",
+      "at": [
+        -276.85,
+        0,
+        146.86
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Meadow",
+      "depth": 0.02,
+      "island": "Meadow Reach",
+      "kind": "sink",
+      "note": "0.32 of 2.00 studs below the surface (limit 0.30)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Fence post",
+      "aClass": "prop",
+      "at": [
+        -281.52,
+        0,
+        156.43
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Meadow",
+      "depth": 0.02,
+      "island": "Meadow Reach",
+      "kind": "sink",
+      "note": "0.32 of 2.00 studs below the surface (limit 0.30)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Meadow Reach.Fence post",
+      "aClass": "prop",
+      "at": [
+        -281.15,
+        0,
+        167.06
+      ],
+      "b": "Workspace.Islands.Meadow Reach.Meadow",
+      "depth": 0.02,
+      "island": "Meadow Reach",
+      "kind": "sink",
+      "note": "0.32 of 2.00 studs below the surface (limit 0.30)",
+      "owner": "layout",
+      "severity": "low"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Edge guard",
+      "aClass": "collider",
+      "at": [
+        292.53,
+        3.02,
+        40.69
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Brassfall Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 5.7,
+      "island": "Brassfall Quarry",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Edge guard",
+      "aClass": "collider",
+      "at": [
+        430,
+        43.03,
+        174.84
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 5.7,
+      "island": "Skyreach",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Tidewater Shoals.Edge guard",
+      "aClass": "collider",
+      "at": [
+        -449.53,
+        5.02,
+        381.09
+      ],
+      "b": "Workspace.Islands.Tidewater Shoals.Tidewater Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 5.7,
+      "island": "Tidewater Shoals",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Edge guard",
+      "aClass": "collider",
+      "at": [
+        -419.98,
+        27.02,
+        -133.92
+      ],
+      "b": "Workspace.Islands.Windpine Grove.Windpine Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 5.7,
+      "island": "Windpine Grove",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Edge guard",
+      "aClass": "collider",
+      "at": [
+        -427.14,
+        26.91,
+        -115.32
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Shortcut path Windpine Rope Bridge.Rope bridge deck",
+      "bClass": "walk",
+      "depth": 4.68,
+      "island": "Mosswake Grove",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Edge guard",
+      "aClass": "collider",
+      "at": [
+        104.74,
+        3.02,
+        41.04
+      ],
+      "b": "Workspace.Islands.Compass Quay.Compass Quay Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 4.61,
+      "island": "Compass Quay",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Edge guard",
+      "aClass": "collider",
+      "at": [
+        -283.3,
+        3.67,
+        -49.36
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Shortcut path Windpine Rope Bridge.Rope bridge deck",
+      "bClass": "walk",
+      "depth": 4,
+      "island": "Mosswake Grove",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Rock outcrop.Outcrop rock",
+      "aClass": "collider",
+      "at": [
+        286.54,
+        2.06,
+        37.69
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Brassfall Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 3.42,
+      "island": "Brassfall Quarry",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Rock outcrop.Outcrop rock",
+      "aClass": "rock",
+      "at": [
+        287.02,
+        2.76,
+        40.1
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Brassfall Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 3.02,
+      "island": "Brassfall Quarry",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Sweetbun Stall.Counter",
+      "aClass": "stall",
+      "at": [
+        56.96,
+        2.91,
+        2.08
+      ],
+      "b": "Workspace.Islands.Compass Quay.Path",
+      "bClass": "walk",
+      "depth": 2.89,
+      "island": "Compass Quay",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Shore boulder",
+      "aClass": "rock",
+      "at": [
+        429.49,
+        41.68,
+        172.81
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 2.68,
+      "island": "Skyreach",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Sweetbun Stall.Guard coat",
+      "aClass": "collider",
+      "at": [
+        56.29,
+        1.42,
+        0.31
+      ],
+      "b": "Workspace.Islands.Compass Quay.Path",
+      "bClass": "walk",
+      "depth": 2.37,
+      "island": "Compass Quay",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Chute rail",
+      "aClass": "prop",
+      "at": [
+        430,
+        43.24,
+        173.24
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 2.01,
+      "island": "Skyreach",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Brassfall Quarry.Commission Board.Forgeheart anvil",
+      "aClass": "station",
+      "at": [
+        190.51,
+        1.01,
+        1.56
+      ],
+      "b": "Workspace.Islands.Brassfall Quarry.Path",
+      "bClass": "walk",
+      "depth": 1.57,
+      "island": "Brassfall Quarry",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Edge guard",
+      "aClass": "collider",
+      "at": [
+        110.38,
+        3.02,
+        36.4
+      ],
+      "b": "Workspace.Islands.Compass Quay.Compass Quay Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 1.57,
+      "island": "Compass Quay",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "high"
+    },
+    {
+      "a": "Workspace.Islands.Windpine Grove.Floating foundation",
+      "aClass": "collider",
+      "at": [
+        -428.39,
+        20.94,
+        -114.42
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Shortcut path Windpine Rope Bridge.Rope bridge deck",
+      "bClass": "walk",
+      "depth": 1.38,
+      "island": "Mosswake Grove",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Compass Quay.Shore boulder",
+      "aClass": "rock",
+      "at": [
+        106.62,
+        1.84,
+        35.71
+      ],
+      "b": "Workspace.Islands.Compass Quay.Compass Quay Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 1.04,
+      "island": "Compass Quay",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Skyreach.Agility course Skyreach Updraft Course.Chute rail",
+      "aClass": "prop",
+      "at": [
+        430,
+        43.24,
+        174.87
+      ],
+      "b": "Workspace.Islands.Skyreach.Skyreach Skydock.Skydock pier",
+      "bClass": "walk",
+      "depth": 1.02,
+      "island": "Skyreach",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Windpine.Sculpted windpine",
+      "aClass": "tree",
+      "at": [
+        -233.26,
+        2.94,
+        42
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Path",
+      "bClass": "walk",
+      "depth": 0.68,
+      "island": "Mosswake Grove",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "medium"
+    },
+    {
+      "a": "Workspace.Islands.Mosswake Grove.Skyward vent",
+      "aClass": "float",
+      "allowed": "floaters",
+      "at": [
+        -226.81,
+        0.63,
+        42.67
+      ],
+      "b": "Workspace.Islands.Mosswake Grove.Path",
+      "bClass": "walk",
+      "depth": 0.49,
+      "island": "Mosswake Grove",
+      "kind": "walkway",
+      "note": "inside the walkable volume",
+      "owner": "layout",
+      "severity": "low"
+    }
+  ],
+  "generated_by": "verify-clipping.luau",
+  "scanned": {
+    "anchors": 163,
+    "bodies": 6116,
+    "dressing": 509,
+    "heldSamples": 138,
+    "hudSlotPairs": 716,
+    "meshes": 1259,
+    "npcs": 59,
+    "outfitSamples": 2205,
+    "poses": 8,
+    "prompts": 282,
+    "rigs": 34,
+    "spawnSamples": 198,
+    "terrain": 1494,
+    "uiShots": 56
+  },
+  "tolerances": {
+    "bands": 4,
+    "bury": {
+      "building": [
+        0.6,
+        0.1
+      ],
+      "crop": [
+        0.6,
+        0.5
+      ],
+      "lamp": [
+        0.5,
+        0.2
+      ],
+      "node": [
+        0.8,
+        0.6
+      ],
+      "ore": [
+        0.8,
+        0.6
+      ],
+      "plant": [
+        0.5,
+        0.4
+      ],
+      "prop": [
+        0.25,
+        0.15
+      ],
+      "rock": [
+        0.6,
+        0.55
+      ],
+      "sign": [
+        1,
+        0.3
+      ],
+      "stall": [
+        0.4,
+        0.2
+      ],
+      "station": [
+        0.35,
+        0.2
+      ],
+      "statue": [
+        0.4,
+        0.15
+      ],
+      "tree": [
+        1.2,
+        0.3
+      ]
+    },
+    "contact": 0.06,
+    "creature": 0.5,
+    "float": 0.35,
+    "npc": {
+      "feet": 0.45,
+      "tol": 0.25
+    },
+    "outfit": 0.15,
+    "overlap": {
+      "agility": 0.4,
+      "building": 0.35,
+      "crop": 0.6,
+      "float": 0.4,
+      "lamp": 0.25,
+      "node": 0.6,
+      "ore": 0.6,
+      "plant": 0.5,
+      "prop": 0.3,
+      "rock": 0.8,
+      "sign": 0.25,
+      "stall": 0.3,
+      "station": 0.3,
+      "statue": 0.3,
+      "terrainRock": 0.9,
+      "terrainTree": 0.8,
+      "tree": 0.6
+    },
+    "rigSelf": 0.3,
+    "severity": {
+      "high": 1.5,
+      "medium": 0.6
+    },
+    "walk": {
+      "floor": 0.15,
+      "headroom": 5.5,
+      "inset": 0.4,
+      "tol": 0.3
+    }
+  },
+  "version": 1
+}
