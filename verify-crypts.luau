@@ -1382,7 +1382,7 @@ end
 do
 	-- L7: the exact static part count.
 	local WH = require("./tools/world-harness")
-	eq(WH.staticParts(), 3396, "L7: static world parts with the Hollow Crypts (3,396 + Colosseum 28 = 3,424)")
+	eq(WH.staticParts(), 3397, "L7: static world parts with the Hollow Crypts and the §63 Surge Warden anchor (3,397 + Colosseum 28 = 3,425)")
 end
 do
 	-- H1 (shutdown, last: the harness's journals close for good): a hidden Warden

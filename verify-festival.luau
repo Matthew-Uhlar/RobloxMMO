@@ -23,6 +23,9 @@ local function loadModule(path, env)
 	return luau.load(source, { debugName = path, environment = env or {}, injectGlobals = true })()
 end
 local Data = loadModule("shared/GameData.lua")
+-- §63 QC L7: this suite pins festival XP / yield exactly; Sky Surges (their own suite) never run here,
+-- whatever the calendar times, so SG.EPOCH / SG.OFFSET can move freely.
+Data.Surges.enabled = false
 local Progression = loadModule("shared/Progression.lua", { script = nil })
 Progression.useData(Data)
 local Cal = Data.Calendar

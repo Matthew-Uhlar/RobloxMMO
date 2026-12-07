@@ -1884,10 +1884,10 @@ function Theme.fit(frame, opts)
 	return fit
 end
 -- QC L5: one panel per shared HUD slot. Every script that wants a slot
--- (featureHud: story fight 4 > crypt 3 > raid 2 > rift 1) claims it each
+-- (featureHud: story fight 4 > crypt 3 > raid 2 > rift 1 > surge 0.5) claims it each
 -- draw; the highest-priority claim holds it and the rest stay hidden. The
 -- holder is published as the LocalPlayer attribute IsleSlot_<slot>.
-Theme.SLOT_PRIORITY = {featureHud = {story = 4, crypt = 3, raid = 2, rift = 1}}
+Theme.SLOT_PRIORITY = {featureHud = {story = 4, crypt = 3, raid = 2, rift = 1, surge = 0.5}} -- §63: the Sky Surge panel yields to all of them
 Theme.CLAIMS = {}
 function Theme.claimSlot(slot, owner, want, player)
 	local claims = Theme.CLAIMS[slot] or {}
